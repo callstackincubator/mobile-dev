@@ -2,15 +2,19 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Baguette } from "../src/baguette.ts";
 import { isRepeatedFailure } from "../../shared/src/error-reporting.ts";
 import { deviceCommandTags } from "../../shared/src/device-command-diagnostics.ts";
 import { UDID } from "../../test-support/fixtures.ts";
 
 const DEVICES = JSON.stringify({ running: [], available: [{ udid: UDID, name: "iPhone 17", state: "Shutdown", runtime: "iOS 26.0" }] });
+const EMPTY = JSON.stringify({ running: [], available: [] });
 // What Baguette prints before it exits when another process holds its port.
 const PORT_TAKEN = 'process.stderr.write("Error: bind(descriptor:ptr:bytes:): Address already in use) (errno: 48)\\n"); process.exitCode = 1;';
 
@@ -29,21 +33,63 @@ function baguetteProcess(t: TestContext, script = "setInterval(() => {}, 60000)"
 }
 
 /** A started bundled Baguette whose device list answers with `backend.status` after `backend.latency` ms. */
-async function startedBaguette(t: TestContext) {
+async function startedBaguette(t: TestContext, frameworkPath?: string, firstDevices = DEVICES) {
   const backend = { status: 200, latency: 0, requests: 0, launches: [] as string[] };
   const baguette = new Baguette(undefined, undefined, async (_host, port) => {
     backend.launches.push(port);
+    const devices = backend.launches.length === 1 ? firstDevices : DEVICES;
     await listen(t, Number(port), (_request, response) => {
       backend.requests++;
       response.statusCode = backend.status;
-      setTimeout(() => response.end(DEVICES), backend.latency);
+      setTimeout(() => response.end(devices), backend.latency);
     });
     return baguetteProcess(t);
-  });
+  }, frameworkPath);
   t.after(() => baguette.dispose());
   assert.equal((await baguette.start()).managed, true);
   return { baguette, backend };
 }
+
+async function testFramework(t: TestContext) {
+  const root = tmpdir();
+  const prefix = join(root, "mobile-dev-coresimulator-");
+  const directory = await mkdtemp(prefix);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "CoreSimulator");
+  await writeFile(path, "");
+  return path;
+}
+
+test("concurrent device lookups restart one managed Baguette after Xcode replaces CoreSimulator", async t => {
+  const framework = await testFramework(t);
+  const { baguette, backend } = await startedBaguette(t, framework, EMPTY);
+  const replacement = framework + ".new";
+  await writeFile(replacement, "");
+  await rm(framework);
+  const updating = baguette.start();
+  await assert.rejects(updating, /CoreSimulator is unavailable/);
+  assert.equal(backend.launches.length, 1);
+  await rename(replacement, framework);
+
+  const first = baguette.start();
+  const second = baguette.start();
+  const statuses = await Promise.all([first, second]);
+  for (const status of statuses) assert.equal(status.devices[0]?.udid, UDID);
+  const refreshed = await baguette.start();
+  assert.equal(refreshed.devices[0]?.udid, UDID);
+  assert.equal(backend.launches.length, 2);
+});
+
+test("an empty inventory keeps its managed Baguette while CoreSimulator is unchanged", async t => {
+  const framework = await testFramework(t);
+  const { baguette, backend } = await startedBaguette(t, framework, EMPTY);
+  for (let index = 0; index < 2; index++) {
+    const status = await baguette.start();
+    assert.equal(status.connected, true);
+    assert.deepEqual(status.devices, []);
+  }
+  assert.equal(backend.launches.length, 1);
+});
 
 test("a running Baguette whose device list is slow or fails is never treated as a port conflict", async t => {
   const { baguette, backend } = await startedBaguette(t);

@@ -51,6 +51,12 @@ export function recordBaguetteDiscoveryTime(operation: "xcode-select" | "otool" 
   Sentry.metrics.distribution("baguette.runtime.command.duration", duration, { unit: "millisecond", attributes });
 }
 
+export function recordBaguetteFrameworkRestart(outcome: "restarted" | "failed") {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", outcome };
+  Sentry.metrics.count("baguette.framework_restart", 1, { attributes });
+}
+
 export function recordIosMirrorSharing(captures: number, subscribers: number, dropped: number) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical" };

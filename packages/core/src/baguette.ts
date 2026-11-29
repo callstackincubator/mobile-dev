@@ -1,7 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { ChildProcess } from "node:child_process";
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
+import { once } from "node:events";
 import { constants } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,7 +19,7 @@ import { annotateDeviceCommand, backendCommand, inheritDeviceCommand } from "@mo
 import { errorReportSignature } from "@mobile-dev/shared/telemetry.ts";
 import { baguetteEnvironment } from "./baguette-runtime.ts";
 import { panelRuntimePath } from "./panel-runtime.ts";
-import { captureServerError, recordAccessibilityBridgeRestart } from "./telemetry.ts";
+import { captureServerError, recordAccessibilityBridgeRestart, recordBaguetteFrameworkRestart } from "./telemetry.ts";
 import type { ResourceSaving } from "./resource-saving.ts";
 
 type DescribedUi = { tree?: { label?: unknown } };
@@ -32,6 +33,7 @@ function unnamedRoot(described: DescribedUi): boolean {
 }
 const BRIDGE_RESTART_INTERVAL = 10000;
 const PORT_ATTEMPTS = 3;
+const CORE_SIMULATOR_BINARY = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/Current/CoreSimulator";
 // A failed device list keeps its request's error, so errors built from the status say how the request failed.
 const listFailures = new WeakMap<Status, unknown>();
 
@@ -86,6 +88,8 @@ export class Baguette {
   resourceSaving?: ResourceSaving;
   readonly baseUrl: URL;
   private child?: ChildProcess;
+  private launchedFrameworkId?: string;
+  private readonly frameworkPath: string;
   private starting?: Promise<Status>;
   private readonly lifecycle = new AbortController();
   private readonly deviceChanges = new Map<string, Promise<Status>>();
@@ -96,11 +100,12 @@ export class Baguette {
   private readonly launchBackend: (host: string, port: string, signal: AbortSignal) => Promise<ChildProcess>;
   private readonly startFailures = new FailureEpisodes();
 
-  constructor(baseUrl?: string, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette) {
+  constructor(baseUrl?: string, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette, frameworkPath = CORE_SIMULATOR_BINARY) {
     this.embedded = baseUrl == null;
     this.baseUrl = parseBaseUrl(baseUrl ?? "http://127.0.0.1:0");
     this.kickstartBridge = kickstartBridge;
     this.launchBackend = launchBackend;
+    this.frameworkPath = frameworkPath;
   }
 
   async json(path: string, options: RequestInit = {}, timeout = 10000): Promise<unknown> {
@@ -218,9 +223,50 @@ export class Baguette {
 
   private async ensureStarted(): Promise<Status> {
     const current = await this.status();
-    if (current.connected) return current;
+    if (current.connected) {
+      const child = this.child;
+      if (current.devices.length > 0 || child === undefined) return current;
+      const installedId = await this.frameworkId();
+      if (installedId === this.launchedFrameworkId) return current;
+      if (installedId === undefined) throw new Error("CoreSimulator is unavailable. Wait for Xcode to finish installing its components.");
+      return this.restartAfterFrameworkUpdate(child);
+    }
     // The port is our running Baguette's own, so its failed device list is not a port conflict.
     if (this.child) throw listError(current);
+    return this.startBackend();
+  }
+
+  private async frameworkId() {
+    try {
+      const file = await stat(this.frameworkPath, { bigint: true });
+      return `${file.dev}:${file.ino}`;
+    } catch (error) {
+      if (isMissingFile(error)) return undefined;
+      throw error;
+    }
+  }
+
+  // A running Baguette can still answer HTTP with an empty list after Xcode replaces its loaded framework.
+  private async restartAfterFrameworkUpdate(child: ChildProcess) {
+    try {
+      if (this.child === child) {
+        const deadline = AbortSignal.timeout(5000);
+        const signal = AbortSignal.any([deadline, this.lifecycle.signal]);
+        const exit = once(child, "exit", { signal });
+        child.kill("SIGTERM");
+        await exit;
+      }
+      this.lifecycle.signal.throwIfAborted();
+      const status = await this.startBackend();
+      recordBaguetteFrameworkRestart("restarted");
+      return status;
+    } catch (error) {
+      if (this.disposed === false) recordBaguetteFrameworkRestart("failed");
+      throw error;
+    }
+  }
+
+  private async startBackend(): Promise<Status> {
     if (this.embedded === false) {
       // Refuse to start over a listener that is slow or is not Baguette.
       if (await this.portInUse()) throw new Error(`Port ${this.baseUrl.port || "80"} is in use, but its listener did not return a Baguette device list.`);
@@ -252,12 +298,14 @@ export class Baguette {
     // Each attempt keeps its own output, so a failed attempt's late output can't explain the next one.
     let diagnostics = "";
     const host = this.baseUrl.hostname.replace(/^\[|\]$/g, "");
+    const frameworkId = await this.frameworkId();
     const child = await this.launchBackend(host, this.baseUrl.port || "80", this.lifecycle.signal);
     if (this.disposed) {
       child.kill("SIGTERM");
       throw new Error("The plugin server has closed.");
     }
     this.child = child;
+    this.launchedFrameworkId = frameworkId;
     let launchError: Error | undefined;
     const exited = new AbortController();
     child.on("error", error => { launchError = error; });

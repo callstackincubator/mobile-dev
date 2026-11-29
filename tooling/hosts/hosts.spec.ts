@@ -101,6 +101,32 @@ test.describe("MCP Apps hosts", () => {
     await expect(picker.getByText(/Install Android SDK Platform-Tools.*SDK Manager/)).toBeVisible();
   });
 
+  test("the device picker distinguishes a failed simulator lookup from an empty list", async ({ openView, server }) => {
+    test.skip(hasPanel(server) === false, "This target opens the workspace in a separate browser tab.");
+    const callTool = server.client.callTool.bind(server.client);
+    let failed = true;
+    server.client.callTool = async (request, ...options) => {
+      if (request.name === "mobile_list_ios_devices") return { content: [], structuredContent: { physicalDevices: [] } };
+      if (request.name === "mobile_list_simulators") {
+        if (failed) return { isError: true, content: [{ type: "text", text: "Simulator backend could not restart" }] };
+        return { content: [], structuredContent: { connected: true, managed: true, baseUrl: "", devices: [] } };
+      }
+      return callTool(request, ...options);
+    };
+    const { view } = await openView("mobile_open_simulator");
+    const addDevice = view.getByRole("button", { name: "Add device" });
+    await addDevice.click();
+    const picker = view.getByRole("dialog", { name: "Choose devices" });
+    const ios = picker.getByRole("region", { name: "iOS" });
+    const error = ios.getByText("Could not load iOS simulators.");
+    const empty = ios.getByText("No devices found");
+    await expect(error).toBeVisible();
+    await expect(empty).toBeHidden();
+    failed = false;
+    await expect(empty).toBeVisible();
+    await expect(error).toBeHidden();
+  });
+
   test("the workspace opens every tool without errors", async ({ openView, pageErrors, server }) => {
     test.skip(hasPanel(server) === false, "This target's server renders no panel in the chat.");
     const { view } = await openView("mobile_open_workspace");
