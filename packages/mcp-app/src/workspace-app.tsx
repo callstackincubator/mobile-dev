@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { Workspace } from "./components/workspace";
 import { DisplayModeButton } from "./components/display-mode-button";
 import { ContextAttachments } from "./components/context-attachments";
-import { panelTargetSchema } from "@mobile-dev/shared/panel-target.ts";
+import { panelDisplayModes, panelTargetSchema } from "@mobile-dev/shared/panel-target.ts";
 import { DeviceWorkspace } from "@mobile-dev/ui/device-workspace.ts";
 import { WorkspaceTools } from "@mobile-dev/ui/workspace-tools.ts";
 import type { ToolName } from "@mobile-dev/ui/workspace-tools.ts";
@@ -23,7 +23,9 @@ import { applyHostStyles } from "./host-styles.ts";
 
 /** Starts the device workspace: the panel MCP Apps hosts open beside the chat. */
 export function startWorkspaceApp(options: WorkspaceOptions = {}) {
-  const app = new App({ name: "mobile-dev-ui", version: PLUGIN_VERSION }, { availableDisplayModes: ["inline", "fullscreen"] }, { autoResize: false });
+  const sidebarOnly = document.documentElement.hasAttribute("data-sidebar-only");
+  const availableDisplayModes = panelDisplayModes(sidebarOnly);
+  const app = new App({ name: "mobile-dev-ui", version: PLUGIN_VERSION }, { availableDisplayModes }, { autoResize: false });
   startUiTelemetry(app);
   const extensions = new OpenAIExtensions(app);
   // Codex shows context as composer attachments through OpenAI's extension.

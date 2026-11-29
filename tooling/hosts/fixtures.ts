@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test as base, expect, type FrameLocator, type Page } from "@playwright/test";
+import { OpenAIUiResourceMetadataSchema } from "@openai/mcp-extensions/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { CallToolResult, JSONRPCMessage, Tool } from "@modelcontextprotocol/sdk/types.js";
@@ -112,7 +113,7 @@ export const test = base.extend<Fixtures>({
       }
       return server.client.callTool(params);
     });
-    await use(async (name, { arguments: args = {}, theme = "light", displayMode = "fullscreen", width, initiallyHidden, inventory: devices } = {}) => {
+    await use(async (name, { arguments: args = {}, theme = "light", displayMode, width, initiallyHidden, inventory: devices } = {}) => {
       inventory = devices;
       const tool = server.tools.find(candidate => candidate.name === name);
       const uri = (tool?._meta?.ui as { resourceUri?: string } | undefined)?.resourceUri;
@@ -122,7 +123,13 @@ export const test = base.extend<Fixtures>({
       const html = (resource.contents[0] as { text: string }).text;
       await page.emulateMedia({ colorScheme: theme });
       if (width !== undefined) await page.setViewportSize({ width, height: page.viewportSize()!.height });
-      const context = host.context(theme, displayMode);
+      const metadata = OpenAIUiResourceMetadataSchema.parse(resource.contents[0]._meta?.["openai/ui"]);
+      const mode = displayMode ?? metadata.preferredDisplayMode;
+      if (mode !== "inline" && mode !== "fullscreen") throw new Error(`Unsupported display mode for ${name}: ${mode}`);
+      const context = host.context(theme, mode);
+      const supported = context.availableDisplayModes?.filter(value => metadata.availableDisplayModes?.includes(value));
+      if (!supported?.includes(mode)) throw new Error(`${name} cannot open in ${mode}`);
+      context.availableDisplayModes = supported;
       context.containerDimensions = { ...page.viewportSize()! };
       await page.goto(`${HOST_ORIGIN}/host.html`);
       await page.evaluate(options => window.harness.open(options), {

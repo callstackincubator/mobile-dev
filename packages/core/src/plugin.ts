@@ -147,7 +147,15 @@ export async function createPlugin(html: string | (() => Promise<UIResource>), o
   registerTestingAgentTools(server, testingDevices, testingRecordings);
 
   const resource = async () => typeof html === "string" ? { html } : await html();
-  const page = async () => configureUI((await resource()).html);
+  function configurePanelPage(content: string) {
+    const configured = configureUI(content);
+    if (panel?.placement === "sidebar") return configured.replace('data-view="panel"', 'data-sidebar-only data-view="panel"');
+    return configured;
+  }
+  const page = async () => {
+    const current = await resource();
+    return configurePanelPage(current.html);
+  };
   server.registerResource("mobile-dev-live", new ResourceTemplate(`${LIVE_UI_URI}?after={revision}`, { list: undefined }), {
     mimeType: "application/json",
     description: "Read a changed local development UI through MCP. Unchanged reads omit the HTML.",
@@ -155,12 +163,15 @@ export async function createPlugin(html: string | (() => Promise<UIResource>), o
     const { html: content, liveRevision: revision } = await resource();
     return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify({
       revision,
-      html: revision && revision !== uri.searchParams.get("after") ? configureUI(content) : undefined,
+      html: revision && revision !== uri.searchParams.get("after") ? configurePanelPage(content) : undefined,
     }) }] };
   });
   const readCard = (view: string) => async (uri: URL) => {
     // Cards from a server whose panel opens recordings in the workspace can open them there.
-    const content = (await page()).replace('data-view="panel"', `data-view="${view}"${panel?.inline ? " data-workspace" : ""}`);
+    const current = await resource();
+    const html = configureUI(current.html);
+    const workspace = panel && panel.placement !== "browser" ? " data-workspace" : "";
+    const content = html.replace('data-view="panel"', `data-view="${view}"${workspace}`);
     return { contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: content, _meta: {
       ui: { prefersBorder: true, permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },
       "openai/ui": { preferredDisplayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },

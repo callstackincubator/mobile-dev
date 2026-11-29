@@ -19,7 +19,7 @@ if (!process.env.MOBILE_DEV_E2E_RUNTIME?.trim()) {
   const release = panelRuntimeReleaseSchema.parse(metadata);
   useDownloadedTestingRuntime(release);
 }
-const inline = panelPlacement("inline") === "inline";
-const panelContext = inline ? panelSelection : browserPanel({ always: true });
+const placement = panelPlacement("inline") === "browser" ? "browser" : "sidebar";
+const panelContext = placement === "sidebar" ? panelSelection : browserPanel({ always: true });
 const features = [agentDeviceTools(readAgentDeviceCatalog()), codexUpdates, panelContext];
-await runStdioServer({ panel: createPanel({ inline }), features });
+await runStdioServer({ panel: createPanel({ placement }), features });

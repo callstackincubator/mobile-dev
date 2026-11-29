@@ -269,7 +269,7 @@ test("MCP tools expose native entrypoints and complete the simulator workflow", 
   // Cards from a server with the workspace can open recordings there.
   assert.match(recordingResource.contents[0].text as string, /data-view="recording" data-workspace/);
   // A panel beside the chat opens no recordings, so its cards offer no workspace.
-  const besideChat = await createTestPlugin('<html data-view="panel"></html>', { panel: createPanel({ inline: false }) });
+  const besideChat = await createTestPlugin('<html data-view="panel"></html>', { panel: createPanel({ placement: "browser" }) });
   const [besideChatClientTransport, besideChatServerTransport] = InMemoryTransport.createLinkedPair();
   const besideChatClient = new Client({ name: "browser-panel-host", version: "1" });
   t.after(async () => { await besideChatClient.close(); await besideChat.close(); });

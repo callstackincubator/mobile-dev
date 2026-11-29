@@ -10,7 +10,7 @@ import { PLUGIN_VERSION } from "@mobile-dev/shared/version.ts";
 import { SENTRY_ORIGIN } from "@mobile-dev/shared/telemetry.ts";
 import { errorMessage, streamMessageSchema, udidSchema } from "@mobile-dev/shared/protocol.ts";
 import type { Status } from "@mobile-dev/shared/protocol.ts";
-import { PANEL_PAGE_META, panelTargetSchema } from "@mobile-dev/shared/panel-target.ts";
+import { PANEL_PAGE_META, panelDisplayModes, panelTargetSchema } from "@mobile-dev/shared/panel-target.ts";
 import type { PanelTarget } from "@mobile-dev/shared/panel-target.ts";
 import type { PanelOpener } from "./server-feature.ts";
 import { captureServerError } from "./telemetry.ts";
@@ -81,8 +81,7 @@ const INSTRUCTIONS = "Use mobile_open_simulator before the first device launch o
 
 /** Mobile Dev's own device views, which a host adds to the server it runs (see createPanel). */
 export type Panel = {
-  /** Whether the panel renders in the chat, where it can also open recordings in the workspace. */
-  readonly inline: boolean;
+  readonly placement: "inline" | "sidebar" | "browser";
   instructions: string;
   simulatorForeground: SimulatorForeground;
   register(server: McpServer, shared: PanelShared): () => Promise<void>;
@@ -109,12 +108,8 @@ export type PanelOptions = {
   simulatorInput?: SimulatorInput;
   copyScreenshot?: typeof copyPNGToClipboard;
   resourceSaving?: ResourceSaving;
-  /**
-   * Whether MCP Apps hosts render the panel in the chat from its opening tools. A host that
-   * shows it beside the chat instead, in a browser, passes false: the tools then name their
-   * page under PANEL_PAGE_META, which hosts ignore and the browser panel reads.
-   */
-  inline?: boolean;
+  /** Native tool results may open inline or only in the sidebar. Browser placement uses a separate page. */
+  placement?: Panel["placement"];
 };
 
 /**
@@ -124,19 +119,19 @@ export type PanelOptions = {
  * the workspace and asking for devices in a native form. Hosts that show devices
  * themselves, such as Claude, leave it out.
  */
-export function createPanel({ baguette = new Baguette(), simulatorInput, copyScreenshot = copyPNGToClipboard, resourceSaving = new ResourceSaving(), inline = true }: PanelOptions = {}): Panel {
+export function createPanel({ baguette = new Baguette(), simulatorInput, copyScreenshot = copyPNGToClipboard, resourceSaving = new ResourceSaving(), placement = "inline" }: PanelOptions = {}): Panel {
   return {
-    inline,
+    placement,
     instructions: INSTRUCTIONS,
     simulatorForeground: foregroundSimulatorPid,
     register: (server, shared) => registerPanel(server, shared, {
-      baguette, copyScreenshot, resourceSaving, inline, simulatorInput: simulatorInput ?? new SimulatorInputService(udid => baguette.repairInput(udid)),
+      baguette, copyScreenshot, resourceSaving, placement, simulatorInput: simulatorInput ?? new SimulatorInputService(udid => baguette.repairInput(udid)),
     }),
   };
 }
 
 function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, showRecording, opened, reopenNotice }: PanelShared,
-  { baguette, simulatorInput, copyScreenshot, resourceSaving, inline }: Required<PanelOptions>) {
+  { baguette, simulatorInput, copyScreenshot, resourceSaving, placement }: Required<PanelOptions>) {
   const streams = new StreamSessions(baguette);
   const closeIosMirror = registerIosMirrorTools(server, APP_URI);
   const closeInspection = registerInspectionTools(server, baguette, android);
@@ -148,9 +143,10 @@ function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, sh
   const closeDeviceSettings = registerDeviceSettingsTools(server, baguette, android);
   registerResourceSavingTools(server, baguette, android, resourceSaving);
   registerPanelAppControlTools(server, drivers);
-  // Opening a recording renders the workspace in the chat; beside the chat, recordings stay cards.
-  if (inline) registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
+  // Native panels can open a saved recording in the workspace. Browser panels keep recordings in cards.
+  if (placement !== "browser") registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
 
+  const availableDisplayModes = panelDisplayModes(placement === "sidebar");
   const readApp = async (uri: URL): Promise<ReadResourceResult> => {
     const content = await page();
     return { contents: [{
@@ -159,7 +155,7 @@ function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, sh
         : content,
       _meta: {
         ui: { permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },
-        "openai/ui": { preferredDisplayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] },
+        "openai/ui": { preferredDisplayMode: "fullscreen", availableDisplayModes },
       },
     }] };
   };
@@ -251,14 +247,13 @@ function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, sh
     return response;
   });
 
-  // Inline, the host renders each opening tool's page in the chat; otherwise the tool only
-  // names it, and a host feature such as the browser panel shows it.
+  // Native hosts open the tool's UI resource. Browser placement gives the page URI only to the browser panel.
   const openingTool = (name: string, config: { description: string; resourceUri: string; entrypoint: "global" | "thread"; defaults?: Partial<PanelTarget>; startBackend?: boolean }) => {
     const definition = {
       title: "Mobile Dev", description: config.description,
       inputSchema: panelTargetSchema, outputSchema: { ...statusOutput, panelTarget: panelTargetSchema, browserPanel: browserPanelOutput }, annotations: write,
     };
-    if (inline === false) {
+    if (placement === "browser") {
       server.registerTool(name, { ...definition, _meta: { [PANEL_PAGE_META]: { resourceUri: config.resourceUri } } }, openPanel(name, config.defaults, config.startBackend));
       return;
     }
