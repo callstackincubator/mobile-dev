@@ -31,6 +31,10 @@ export function isRecordableDevice(device?: SimulatorDevice): boolean {
   return device.platform === "android" ? device.kind === "emulator" : device.platform === "ios" || device.platform === undefined;
 }
 
+export function panelDisplayModes(sidebarOnly: boolean): ("inline" | "fullscreen")[] {
+  return sidebarOnly ? ["fullscreen"] : ["inline", "fullscreen"];
+}
+
 export type PanelTarget = z.infer<typeof panelTargetSchema>;
 
 export function panelTargetPlatform(target: PanelTarget): "ios" | "android" | undefined {

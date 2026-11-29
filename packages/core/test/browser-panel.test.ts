@@ -169,7 +169,7 @@ test("a panel that never renders inline links the browser page for MCP Apps host
   t.after(() => fake.close());
   const [hostSide, serverSide] = InMemoryTransport.createLinkedPair();
   const shared = new SharedTransport(serverSide);
-  const panel = createPanel({ baguette: new Baguette(fake.url), simulatorInput: fakeSimulatorInput(), inline: false });
+  const panel = createPanel({ baguette: new Baguette(fake.url), simulatorInput: fakeSimulatorInput(), placement: "browser" });
   const plugin = await createTestPlugin("<html></html>", { panel, features: [browserPanel({ template: pathToFileURL(page), always: true })], connections: shared });
   // The desktop app's Code tab renders MCP Apps.
   const host = new Client({ name: "claude-code", version: "1" }, { capabilities: { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } } as ClientCapabilities });

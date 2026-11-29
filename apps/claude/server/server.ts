@@ -18,4 +18,4 @@ if (pinned !== undefined) {
   const download = downloadedPanelRuntime(release);
   usePanelRuntime(download.ensure);
 }
-await runStdioServer({ panel: createPanel({ inline: false }), features: [agentDeviceTools(readAgentDeviceCatalog()), browserPanel({ always: true })] });
+await runStdioServer({ panel: createPanel({ placement: "browser" }), features: [agentDeviceTools(readAgentDeviceCatalog()), browserPanel({ always: true })] });

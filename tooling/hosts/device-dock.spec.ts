@@ -35,7 +35,7 @@ async function drag(page: Page, source: Locator, destination: Locator, x: number
 
 for (const theme of ["light", "dark"] as const) {
   test(`mixed device tab groups in ${theme} @visual`, async ({ page, openView, pageErrors }) => {
-    const { view } = await openView("mobile_open_simulator", { arguments: { deviceId: iphone.udid }, displayMode: "inline", theme, width: 900, inventory });
+    const { view } = await openView("mobile_open_simulator", { arguments: { deviceId: iphone.udid }, theme, width: 900, inventory });
     await selectAndroid(view);
     const pane = view.locator("[data-device-pane]:visible");
     await expect(pane).toHaveCount(1);
@@ -52,7 +52,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("rounded dock overlays do not resize a device that fits", async ({ openView, server }) => {
   test.skip(hasPanel(server) === false, "This target opens the workspace in a separate browser tab.");
-  const { view } = await openView("mobile_open_simulator", { arguments: { deviceId: iphone.udid }, displayMode: "inline", width: 720, inventory });
+  const { view } = await openView("mobile_open_simulator", { arguments: { deviceId: iphone.udid }, width: 720, inventory });
   const dock = view.locator("#simulator-panels");
   await dock.getByRole("tab", { name: iphone.name }).waitFor();
   await dock.evaluate(element => { element.style.width = "706.67px"; });
@@ -74,7 +74,7 @@ test("rounded dock overlays do not resize a device that fits", async ({ openView
 
 test("choosing a device dismisses the picker and keeps Add device centered in narrow groups", async ({ page, openView, server }) => {
   test.skip(hasPanel(server) === false, "This target opens the workspace in a separate browser tab.");
-  const { view } = await openView("mobile_open_simulator", { displayMode: "inline", width: 360, inventory });
+  const { view } = await openView("mobile_open_simulator", { width: 360, inventory });
   await view.getByRole("button", { name: "Add device" }).click();
   const picker = view.getByRole("dialog");
   await picker.getByRole("button", { name: /Pixel 9/ }).press("Enter");
@@ -102,7 +102,7 @@ test("choosing a device dismisses the picker and keeps Add device centered in na
 
 test("devices split at every edge, nest, rejoin and reorder without replacing their canvases", async ({ page, openView, pageErrors, server }) => {
   test.skip(hasPanel(server) === false, "This target opens the workspace in a separate browser tab.");
-  const { view } = await openView("mobile_open_simulator", { arguments: { deviceId: iphone.udid }, displayMode: "inline", width: 1000, inventory });
+  const { view } = await openView("mobile_open_simulator", { arguments: { deviceId: iphone.udid }, width: 1000, inventory });
   await selectAndroid(view);
   const dock = view.locator("#simulator-panels");
   const tab = (name: string) => dock.getByRole("tab", { name, exact: true });

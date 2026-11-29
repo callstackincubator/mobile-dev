@@ -39,7 +39,7 @@ export type BrowserPanelOptions = {
   template?: URL;
   /**
    * Offers the page to every host, also those that render MCP Apps in the chat, for a
-   * server whose panel does not render inline (see createPanel's `inline`).
+   * server using browser placement.
    */
   always?: boolean;
 };

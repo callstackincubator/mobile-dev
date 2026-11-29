@@ -4,8 +4,7 @@ import { setTimeout } from "node:timers/promises";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
-// Both hosts advertise inline and fullscreen. Claude has no control of its own to
-// leave the expanded view, so the shared panel offers one; Codex has its own.
+// The shared panel can return to chat. Codex closes its sidebar through the host tab.
 for (const [host, entry, shown] of [
   ["shared MCP Apps panel", "packages/mcp-app/src/main.tsx", true],
   ["Codex panel", "apps/codex-plugin/ui/main.tsx", false],
@@ -14,7 +13,8 @@ for (const [host, entry, shown] of [
     entryPoints: [entry], bundle: true, write: false, format: "iife", platform: "browser", jsx: "automatic",
     loader: { ".css": "empty", ".woff2": "empty", ".woff": "empty" }, define: { "process.env.NODE_ENV": '"production"' },
   });
-  const dom = new JSDOM('<html data-view="workspace"><head><meta name="mobile-dev-environment" content="development"><meta name="mobile-dev-telemetry" content="off"></head><body><div id="root"></div></body></html>', {
+  const placement = shown ? "" : "data-sidebar-only";
+  const dom = new JSDOM(`<html ${placement} data-view="workspace"><head><meta name="mobile-dev-environment" content="development"><meta name="mobile-dev-telemetry" content="off"></head><body><div id="root"></div></body></html>`, {
     pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/",
   });
   const window = dom.window;
@@ -23,17 +23,20 @@ for (const [host, entry, shown] of [
   window.HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
   Object.defineProperty(window.HTMLElement.prototype, "clientWidth", { get: () => 400 });
   Object.defineProperty(window.HTMLElement.prototype, "clientHeight", { get: () => 800 });
+  let advertisedModes: string[] | undefined;
   let initialized = false;
   let tornDown = false;
   function send(message: object) {
     window.dispatchEvent(new window.MessageEvent("message", { data: { jsonrpc: "2.0", ...message }, source: window }));
   }
   window.postMessage = message => {
-    if (message.method === "ui/initialize") send({ id: message.id, result: {
-      protocolVersion: "2026-01-26", hostInfo: { name: "test", version: "1" }, hostCapabilities: { serverTools: {}, serverResources: {} },
-      hostContext: { displayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] },
-    } });
-    else if (message.method === "ui/notifications/initialized") initialized = true;
+    if (message.method === "ui/initialize") {
+      advertisedModes = message.params.appCapabilities.availableDisplayModes;
+      send({ id: message.id, result: {
+        protocolVersion: "2026-01-26", hostInfo: { name: "test", version: "1" }, hostCapabilities: { serverTools: {}, serverResources: {} },
+        hostContext: { displayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] },
+      } });
+    } else if (message.method === "ui/notifications/initialized") initialized = true;
     else if (message.id === "teardown") tornDown = true;
     else if (message.id !== undefined) send({ id: message.id, result: { content: [] } });
   };
@@ -48,6 +51,7 @@ for (const [host, entry, shown] of [
   });
   window.eval(built.outputFiles[0].text);
   await until(() => initialized);
+  assert.deepEqual(Array.from(advertisedModes ?? []), shown ? ["inline", "fullscreen"] : ["fullscreen"]);
   await until(() => window.document.querySelector(".workspace-toolbar") !== null);
   // Hosts follow the handshake with context changes; the control reacts to those.
   send({ method: "ui/notifications/host-context-changed", params: { displayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] } });
