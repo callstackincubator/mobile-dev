@@ -54,6 +54,7 @@ export function DevicePicker({ workspace, children }: { workspace: DeviceWorkspa
     const { items, status, error: discoveryError } = workspace.inventory[platform];
     const setupHint = status?.setupHint || (platform === "android" ? status?.error : undefined);
     const emptyMessage = status?.localIosSupported === false ? "Local iOS devices require macOS." : setupHint || (status ? "No devices found" : "Finding devices…");
+    const simulatorListFailed = platform === "ios" && status?.localIosSupported !== false && status?.connected === false && Boolean(status.error);
     const label = platform === "ios" ? "iOS" : "Android";
     const missing = state.panes.filter(pane => pane.platform === platform && !pane.device);
     return <section key={platform} aria-label={label} className="min-w-0 p-2">
@@ -78,7 +79,7 @@ export function DevicePicker({ workspace, children }: { workspace: DeviceWorkspa
         </Fragment>;
       })}
       {missing.map(pane => <PopoverClose asChild key={pane.key}><Button variant="ghost" aria-pressed="true" className="w-full justify-between" onClick={() => workspace.remove(pane.key)}>{pane.last.name} · Offline<CheckIcon /></Button></PopoverClose>)}
-      {!items.length && !missing.length && <p className="px-2 py-3 text-xs text-muted-foreground">{emptyMessage}</p>}
+      {(simulatorListFailed || (!items.length && !missing.length)) && <p className="px-2 py-3 text-xs text-muted-foreground">{simulatorListFailed ? "Could not load iOS simulators." : emptyMessage}</p>}
       {discoveryError && discoveryError !== emptyMessage && <details className="mt-1 px-2 text-xs text-muted-foreground"><summary className="cursor-pointer">Discovery details</summary><p className="mt-1 break-words">{discoveryError}</p></details>}
     </section>;
   }
