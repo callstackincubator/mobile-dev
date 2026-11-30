@@ -3,5 +3,5 @@
   "napi": 8,
   "target": "darwin-arm64",
   "sourceSHA256": "d67400e1bdf3021b6807b29cce0d8db276fca6589cc51a466dbaa0227a722084",
-  "binarySHA256": "5721cf004deebb78ca906886cba158b60cdad16829b983e3675927625ee04fbc"
+  "binarySHA256": "9c91a71fa13cbd15f2877797fce06e83d0acee7986552b98c3af50cb1fdc4fac"
 }

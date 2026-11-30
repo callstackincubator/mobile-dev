@@ -1,5 +1,5 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="b67a9f36-bb7d-56ed-9384-059fe1b650f4")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="358dfc7f-c595-5730-a6d9-81a13f5b687a")}catch(e){}}();
 ;(function(){var g=globalThis.__SENTRY_ORCHESTRION__=globalThis.__SENTRY_ORCHESTRION__||{};g.bundler=g.bundler||new Set();})();import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -17508,7 +17508,7 @@ var require_mock_interceptor = __commonJS({
 var require_mock_client = __commonJS({
   "node_modules/undici/lib/mock/mock-client.js"(exports, module2) {
     "use strict";
-    var { promisify: promisify26 } = __require("node:util");
+    var { promisify: promisify28 } = __require("node:util");
     var Client3 = require_client();
     var { buildMockDispatch } = require_mock_utils();
     var {
@@ -17556,7 +17556,7 @@ var require_mock_client = __commonJS({
         this[kDispatches] = [];
       }
       async [kClose]() {
-        await promisify26(this[kOriginalClose])();
+        await promisify28(this[kOriginalClose])();
         this[kConnected] = 0;
         this[kMockAgent][Symbols.kClients].delete(this[kOrigin]);
       }
@@ -17769,7 +17769,7 @@ var require_mock_call_history = __commonJS({
 var require_mock_pool = __commonJS({
   "node_modules/undici/lib/mock/mock-pool.js"(exports, module2) {
     "use strict";
-    var { promisify: promisify26 } = __require("node:util");
+    var { promisify: promisify28 } = __require("node:util");
     var Pool = require_pool();
     var { buildMockDispatch } = require_mock_utils();
     var {
@@ -17817,7 +17817,7 @@ var require_mock_pool = __commonJS({
         this[kDispatches] = [];
       }
       async [kClose]() {
-        await promisify26(this[kOriginalClose])();
+        await promisify28(this[kOriginalClose])();
         this[kConnected] = 0;
         this[kMockAgent][Symbols.kClients].delete(this[kOrigin]);
       }
@@ -18159,8 +18159,8 @@ var require_snapshot_utils = __commonJS({
 var require_snapshot_recorder = __commonJS({
   "node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module2) {
     "use strict";
-    var { writeFile: writeFile22, readFile: readFile33, mkdir: mkdir19 } = __require("node:fs/promises");
-    var { dirname: dirname20, resolve: resolve13 } = __require("node:path");
+    var { writeFile: writeFile23, readFile: readFile34, mkdir: mkdir20 } = __require("node:fs/promises");
+    var { dirname: dirname22, resolve: resolve13 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError, UndiciError } = require_errors();
     var { setHeader } = require_util();
@@ -18377,7 +18377,7 @@ var require_snapshot_recorder = __commonJS({
           throw new InvalidArgumentError("Snapshot path is required");
         }
         try {
-          const data = await readFile33(resolve13(path), "utf8");
+          const data = await readFile34(resolve13(path), "utf8");
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed)) {
             this.#snapshots.clear();
@@ -18407,12 +18407,12 @@ var require_snapshot_recorder = __commonJS({
           throw new InvalidArgumentError("Snapshot path is required");
         }
         const resolvedPath = resolve13(path);
-        await mkdir19(dirname20(resolvedPath), { recursive: true });
+        await mkdir20(dirname22(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash5, snapshot2]) => ({
           hash: hash5,
           snapshot: snapshot2
         }));
-        await writeFile22(resolvedPath, JSON.stringify(data, null, 2), { flush: true });
+        await writeFile23(resolvedPath, JSON.stringify(data, null, 2), { flush: true });
       }
       /**
        * Clears all recorded snapshots
@@ -23794,10 +23794,10 @@ var require_headers = __commonJS({
         const lowercaseName = isLowerCase ? name2 : name2.toLowerCase();
         const exists = this.headersMap.get(lowercaseName);
         if (exists) {
-          const delimiter3 = lowercaseName === "cookie" ? "; " : ", ";
+          const delimiter4 = lowercaseName === "cookie" ? "; " : ", ";
           this.headersMap.set(lowercaseName, {
             name: exists.name,
-            value: `${exists.value}${delimiter3}${value}`
+            value: `${exists.value}${delimiter4}${value}`
           });
         } else {
           this.headersMap.set(lowercaseName, { name: name2, value });
@@ -31786,7 +31786,7 @@ function snipLine(line, colno) {
   }
   return newLine;
 }
-function safeJoin(input2, delimiter3) {
+function safeJoin(input2, delimiter4) {
   if (!Array.isArray(input2)) {
     return "";
   }
@@ -31801,7 +31801,7 @@ function safeJoin(input2, delimiter3) {
       output2.push(stringifyValue(void 0, value));
     }
   }
-  return output2.join(delimiter3);
+  return output2.join(delimiter4);
 }
 function isMatchingPattern(value, pattern, requireExactStringMatch = false) {
   if (!isString(value)) {
@@ -47006,13 +47006,13 @@ function toSqlDialect(system) {
   }
   return "standard";
 }
-function findQuotedRunEnd(sql, start, delimiter3, backslashEscapes) {
+function findQuotedRunEnd(sql, start, delimiter4, backslashEscapes) {
   for (let i2 = start + 1; i2 < sql.length; i2++) {
     const char = sql[i2];
     if (backslashEscapes && char === "\\") {
       i2++;
-    } else if (char === delimiter3) {
-      if (sql[i2 + 1] !== delimiter3) {
+    } else if (char === delimiter4) {
+      if (sql[i2 + 1] !== delimiter4) {
         return i2 + 1;
       }
       i2++;
@@ -64542,8 +64542,8 @@ function setup(env2) {
     }
     return debug4;
   }
-  function extend3(namespace, delimiter3) {
-    const newDebug = createDebug2(this.namespace + (typeof delimiter3 === "undefined" ? ":" : delimiter3) + namespace);
+  function extend3(namespace, delimiter4) {
+    const newDebug = createDebug2(this.namespace + (typeof delimiter4 === "undefined" ? ":" : delimiter4) + namespace);
     newDebug.log = this.log;
     return newDebug;
   }
@@ -64826,9 +64826,9 @@ function dump(code, filename) {
   const path = require$$14;
   const fs = require$$04;
   const base2 = process.env.TRACING_DUMP_DIR ?? os4.tmpdir();
-  const dirname20 = path.dirname(filename);
+  const dirname22 = path.dirname(filename);
   const basename12 = path.basename(filename);
-  const targetDir = path.join(base2, dirname20.slice(path.parse(dirname20).root.length));
+  const targetDir = path.join(base2, dirname22.slice(path.parse(dirname22).root.length));
   const targetFile = path.join(targetDir, basename12);
   debug2("Dumping patched code to: %s", targetFile);
   fs.mkdirSync(targetDir, { recursive: true });
@@ -65804,7 +65804,7 @@ var PLUGIN_VERSION;
 var init_version3 = __esm({
   "packages/shared/src/version.ts"() {
     "use strict";
-    PLUGIN_VERSION = "0.1.197";
+    PLUGIN_VERSION = "0.1.199";
   }
 });
 
@@ -67782,8 +67782,8 @@ var init_regexes = __esm({
     _emoji = `^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$`;
     ipv4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
     ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-    mac = (delimiter3) => {
-      const escapedDelim = escapeRegex(delimiter3 ?? ":");
+    mac = (delimiter4) => {
+      const escapedDelim = escapeRegex(delimiter4 ?? ":");
       return new RegExp(`^(?:[0-9A-F]{2}${escapedDelim}){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}${escapedDelim}){5}[0-9a-f]{2}$`);
     };
     cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
@@ -87086,10 +87086,19 @@ function parseBaseUrl(value, label = "BAGUETTE_URL") {
   }
   return url3;
 }
-function errorMessage(error113) {
-  return error113 instanceof Error ? error113.message : String(error113);
+function errorHint(error113) {
+  if (error113 === null || typeof error113 !== "object" || !("details" in error113)) return void 0;
+  const details = error113.details;
+  const hint = details !== null && typeof details === "object" ? details.hint : void 0;
+  if (typeof hint !== "string" || !hint.trim()) return void 0;
+  return hint.replace(LOCAL_PATH, "<path>").trim();
 }
-var udidSchema, point, size, duration3, dimensions, edge, touchInputSchema, inputSchema, streamMessageSchema;
+function errorMessage(error113) {
+  const message3 = error113 instanceof Error ? error113.message : String(error113);
+  const hint = errorHint(error113);
+  return hint && !message3.includes(hint) ? `${message3} ${hint}` : message3;
+}
+var udidSchema, point, size, duration3, dimensions, edge, touchInputSchema, inputSchema, streamMessageSchema, LOCAL_PATH;
 var init_protocol = __esm({
   "packages/shared/src/protocol.ts"() {
     "use strict";
@@ -87129,6 +87138,7 @@ var init_protocol = __esm({
       external_exports.object({ type: external_exports.literal("set_fps"), fps: external_exports.number().int().min(1).max(60) }).strict(),
       external_exports.object({ type: external_exports.literal("set_scale"), scale: external_exports.number().int().min(1).max(4) }).strict()
     ]);
+    LOCAL_PATH = /(?:~|\/)[^\s"'`()<>]*\/[^\s"'`()<>]*/g;
   }
 });
 
@@ -87336,6 +87346,11 @@ function recordBaguetteDiscoveryTime(operation, duration6) {
   const attributes2 = { component: "server", operation };
   public_api_exports.distribution("baguette.runtime.command.duration", duration6, { unit: "millisecond", attributes: attributes2 });
 }
+function recordBaguetteFrameworkRestart(outcome) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes2 = { component: "server", outcome };
+  public_api_exports.count("baguette.framework_restart", 1, { attributes: attributes2 });
+}
 function recordIosHitchOperation(operation, outcome, duration6) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes2 = { component: "server", surface: "recording", device_platform: "ios", operation, outcome };
@@ -87365,6 +87380,16 @@ function recordTestingAgentRead(outcome, duration6, elements, platform7) {
   public_api_exports.count("testing.agent.screen.samples", 1, { attributes: attributes2 });
   public_api_exports.distribution("testing.agent.screen.duration", Math.max(0, duration6), { unit: "millisecond", attributes: attributes2 });
   if (outcome === "success") public_api_exports.gauge("testing.agent.screen.elements", elements, { attributes: attributes2 });
+}
+function recordTestingDeviceSettle(outcome, duration6) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes2 = { component: "server", surface: "testing", platform: "ios", outcome };
+  public_api_exports.count("testing.device.settle.samples", 1, { attributes: attributes2 });
+  public_api_exports.distribution("testing.device.settle.duration", Math.max(0, duration6), { unit: "millisecond", attributes: attributes2 });
+}
+function countTestingLaunchRetry(outcome) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  public_api_exports.count("testing.run.launch_retry", 1, { attributes: { component: "server", surface: "testing", platform: "ios", outcome } });
 }
 function recordTestingSetupOperation(operation, outcome, provider2 = "none") {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
@@ -103054,7 +103079,7 @@ var require_websocket2 = __commonJS({
     var http5 = __require("http");
     var net3 = __require("net");
     var tls2 = __require("tls");
-    var { randomBytes: randomBytes13, createHash: createHash21 } = __require("crypto");
+    var { randomBytes: randomBytes13, createHash: createHash23 } = __require("crypto");
     var { Duplex, Readable: Readable4 } = __require("stream");
     var { URL: URL3 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate2();
@@ -103735,7 +103760,7 @@ var require_websocket2 = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash21("sha1").update(key2 + GUID).digest("base64");
+        const digest = createHash23("sha1").update(key2 + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -104104,7 +104129,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter4 = __require("events");
     var http5 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash21 } = __require("crypto");
+    var { createHash: createHash23 } = __require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate2();
     var subprotocol2 = require_subprotocol();
@@ -104411,7 +104436,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash21("sha1").update(key2 + GUID).digest("base64");
+        const digest = createHash23("sha1").update(key2 + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -107196,7 +107221,7 @@ function agentInstall(key2, leaseMs, limits) {
   agent = {
     invoke: function(commandJson, reply2) {
       var replied = false;
-      var once2 = function(value) {
+      var once3 = function(value) {
         if (replied) return;
         replied = true;
         try {
@@ -107209,27 +107234,27 @@ function agentInstall(key2, leaseMs, limits) {
       try {
         command3 = JSON.parse(commandJson);
       } catch (error113) {
-        once2({ error: "invalid-command" });
+        once3({ error: "invalid-command" });
         return;
       }
       if (command3 && command3.type === "restore") {
         restore();
-        once2({ restored: true });
+        once3({ restored: true });
         return;
       }
       if (stopped) {
-        once2({ stopped: true });
+        once3({ stopped: true });
         return;
       }
       renewLease();
       if (stopped) {
-        once2({ stopped: true });
+        once3({ stopped: true });
         return;
       }
       try {
-        dispatch(command3, once2);
+        dispatch(command3, once3);
       } catch (error113) {
-        once2({
+        once3({
           error: "command-failed",
           detail: String(error113 && error113.message).slice(0, 200)
         });
@@ -118580,15 +118605,15 @@ var require_windows = __commonJS({
       }
       return false;
     }
-    function checkStat(stat16, path, options) {
-      if (!stat16.isSymbolicLink() && !stat16.isFile()) {
+    function checkStat(stat18, path, options) {
+      if (!stat18.isSymbolicLink() && !stat18.isFile()) {
         return false;
       }
       return checkPathExt(path, options);
     }
     function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat16) {
-        cb(er, er ? false : checkStat(stat16, path, options));
+      fs.stat(path, function(er, stat18) {
+        cb(er, er ? false : checkStat(stat18, path, options));
       });
     }
     function sync(path, options) {
@@ -118604,20 +118629,20 @@ var require_mode = __commonJS({
     isexe.sync = sync;
     var fs = __require("fs");
     function isexe(path, options, cb) {
-      fs.stat(path, function(er, stat16) {
-        cb(er, er ? false : checkStat(stat16, options));
+      fs.stat(path, function(er, stat18) {
+        cb(er, er ? false : checkStat(stat18, options));
       });
     }
     function sync(path, options) {
       return checkStat(fs.statSync(path), options);
     }
-    function checkStat(stat16, options) {
-      return stat16.isFile() && checkMode(stat16, options);
+    function checkStat(stat18, options) {
+      return stat18.isFile() && checkMode(stat18, options);
     }
-    function checkMode(stat16, options) {
-      var mod = stat16.mode;
-      var uid2 = stat16.uid;
-      var gid = stat16.gid;
+    function checkMode(stat18, options) {
+      var mod = stat18.mode;
+      var uid2 = stat18.uid;
+      var gid = stat18.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u3 = parseInt("100", 8);
@@ -119219,7 +119244,7 @@ client?.on("spanStart", (span) => {
 });
 
 // apps/codex-plugin/server/index.ts
-import { readFile as readFile32 } from "node:fs/promises";
+import { readFile as readFile33 } from "node:fs/promises";
 
 // packages/core/src/e2e-runtime.ts
 init_error_reporting();
@@ -119533,7 +119558,7 @@ async function projectRuntimeDescriptor(projectPath4) {
 }
 
 // packages/core/src/stdio-server.ts
-import { readFile as readFile25 } from "node:fs/promises";
+import { readFile as readFile26 } from "node:fs/promises";
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 import process2 from "node:process";
@@ -131255,8 +131280,8 @@ function emoji3() {
 }
 var ipv43 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
 var ipv63 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-var mac3 = (delimiter3) => {
-  const escapedDelim = escapeRegex2(delimiter3 ?? ":");
+var mac3 = (delimiter4) => {
+  const escapedDelim = escapeRegex2(delimiter4 ?? ":");
   return new RegExp(`^(?:[0-9A-F]{2}${escapedDelim}){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}${escapedDelim}){5}[0-9a-f]{2}$`);
 };
 var cidrv43 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
@@ -147131,6 +147156,24 @@ async function runningPhysicalApps(deviceId3, signal, run5 = execute5) {
   const results = await Promise.all([installed2, running]);
   return parsePhysicalApps(results[0].stdout, results[1].stdout);
 }
+function parsePhysicalBundleForPid(apps, processes2, pid3) {
+  const installed2 = appResponse.parse(JSON.parse(apps));
+  const running = processResponse.parse(JSON.parse(processes2));
+  const process5 = running.result.runningProcesses.find((entry2) => entry2.processIdentifier === pid3 && entry2.executable !== void 0);
+  if (process5?.executable === void 0) return void 0;
+  const directory2 = dirname6(devicePath(process5.executable));
+  for (const app of installed2.result.apps) if (devicePath(app.url) === directory2) return app.bundleIdentifier;
+  return void 0;
+}
+async function physicalBundleForPid(deviceId3, pid3, signal, run5 = execute5) {
+  const prefix3 = ["devicectl", "device", "info"];
+  const options = ["--device", deviceId3, "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json", "--json-output", "-"];
+  const settings = { encoding: "utf8", timeout: 15e3, maxBuffer: 8 * 1024 * 1024, signal };
+  const installed2 = runDiscoveryCommand("ios_physical_apps", "/usr/bin/xcrun", [...prefix3, "apps", "--include-all-apps", ...options], settings, run5);
+  const running = runDiscoveryCommand("ios_physical_processes", "/usr/bin/xcrun", [...prefix3, "processes", ...options], settings, run5);
+  const results = await Promise.all([installed2, running]);
+  return parsePhysicalBundleForPid(results[0].stdout, results[1].stdout, pid3);
+}
 function parseRunningApps(output2, includeSystem = false) {
   const apps = [];
   for (const line of output2.split("\n")) {
@@ -151679,10 +151722,51 @@ var TestDraftStore = class {
 
 // packages/core/src/testing-device.ts
 init_error_reporting();
+import { createHash as createHash15 } from "node:crypto";
 import { existsSync as existsSync9 } from "node:fs";
 import { join as join39 } from "node:path";
 import { pathToFileURL as pathToFileURL4 } from "node:url";
 init_telemetry2();
+
+// packages/core/src/physical-ios-settle.ts
+init_telemetry2();
+import { execFile as execFile14 } from "node:child_process";
+import { promisify as promisify12 } from "node:util";
+var execute10 = promisify12(execFile14);
+function isHardwareUdid(deviceId3) {
+  return /^[0-9A-F]{8}-[0-9A-F]{16}$/i.test(deviceId3) || /^[0-9a-f]{40}$/i.test(deviceId3);
+}
+var RUNNER = /AgentDeviceRunner/;
+var BOUND_MS = 1e4;
+var POLL_MS = 500;
+var GRACE_MS = 750;
+async function settlePhysicalIos(deviceId3, run5 = execute10, sleep3 = (ms2) => new Promise((resolve13) => setTimeout(resolve13, ms2)), now = Date.now) {
+  const startedAt = now();
+  const args = ["devicectl", "device", "info", "processes", "--device", deviceId3, "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json", "--json-output", "-"];
+  while (true) {
+    let running;
+    try {
+      const { stdout } = await run5("/usr/bin/xcrun", args, { timeout: 15e3, maxBuffer: 4 * 1024 * 1024 });
+      const parsed = JSON.parse(stdout);
+      running = (parsed.result?.runningProcesses ?? []).some((entry2) => typeof entry2.executable === "string" && RUNNER.test(entry2.executable));
+    } catch {
+      recordTestingDeviceSettle("unavailable", now() - startedAt);
+      return;
+    }
+    if (!running) {
+      await sleep3(GRACE_MS);
+      recordTestingDeviceSettle("settled", now() - startedAt);
+      return;
+    }
+    if (now() - startedAt >= BOUND_MS) {
+      recordTestingDeviceSettle("timeout", now() - startedAt);
+      return;
+    }
+    await sleep3(POLL_MS);
+  }
+}
+
+// packages/core/src/testing-device.ts
 var SESSION = "mobile-dev-recorder";
 function pinStateDir() {
   if (process.env.AGENT_DEVICE_STATE_DIR?.trim()) return;
@@ -151756,16 +151840,33 @@ function depthOf(entry2) {
   for (let parent = entry2.parent; parent; parent = parent.parent) depth += 1;
   return depth;
 }
+function stableId(component2, seen) {
+  const { x: x2, y: y3, width, height } = component2.bounds;
+  const key2 = [component2.role, component2.label, component2.text, component2.identifier, component2.placeholder, Math.round(x2), Math.round(y3), Math.round(width), Math.round(height)].join("\0");
+  const occurrence = seen.get(key2) ?? 0;
+  seen.set(key2, occurrence + 1);
+  return `s${createHash15("sha1").update(key2).digest("hex").slice(0, 10)}${occurrence ? `-${occurrence}` : ""}`;
+}
 function projectedComponents(projection, nodes) {
   let minted = 0;
   const snapshot2 = projection.projectSnapshot(nodes, { mintId: () => `n${++minted}` });
   const tree = [];
   const refs = {};
+  const ids2 = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Map();
   for (const entry2 of snapshot2.index) {
     const component2 = toComponent(entry2, depthOf(entry2));
     if (!component2) continue;
+    const id3 = stableId(component2, seen);
+    ids2.set(entry2.id, id3);
+    component2.nodeId = id3;
+    if (component2.parentId !== void 0) {
+      const parent = ids2.get(component2.parentId);
+      if (parent) component2.parentId = parent;
+      else delete component2.parentId;
+    }
     tree.push(component2);
-    if (entry2.ref) refs[entry2.id] = entry2.ref.startsWith("@") ? entry2.ref : `@${entry2.ref}`;
+    if (entry2.ref) refs[id3] = entry2.ref.startsWith("@") ? entry2.ref : `@${entry2.ref}`;
   }
   return { tree, refs, ...snapshot2.viewport ? { screen: snapshot2.viewport } : {} };
 }
@@ -151778,11 +151879,17 @@ var TestingDevices = class {
   projections = /* @__PURE__ */ new Map();
   /** The device an attached session is on, so a second read reuses it instead of reopening. */
   attached;
+  lastRefs = {};
   /** Serialises reads: agent-device answers one command per session at a time. */
   queue = Promise.resolve();
   load;
-  constructor(load2 = loadVendoredAgentDevice) {
+  /** Lets a physical iPhone finish tearing the recorder's runner down once its session is closed. */
+  settle;
+  /** The device the attached session holds, kept so its release knows whether to settle. */
+  attachedDevice;
+  constructor(load2 = loadVendoredAgentDevice, settle3 = settlePhysicalIos) {
     this.load = load2;
+    this.settle = settle3;
   }
   async connect() {
     pinStateDir();
@@ -151807,6 +151914,7 @@ var TestingDevices = class {
    * every simulator anyone has been working on.
    */
   async attach(client2, target3) {
+    if (this.attached !== void 0 && this.attached !== this.key(target3)) await this.releaseOnce();
     await client2.apps.open({
       ...this.selector(target3),
       session: SESSION,
@@ -151816,6 +151924,7 @@ var TestingDevices = class {
       timeoutMs: 12e4
     });
     this.attached = this.key(target3);
+    this.attachedDevice = { deviceId: target3.deviceId, platform: target3.platform };
   }
   /** The runner's own snapshot call, with the runner's own options: a different tree is a different test. */
   snapshot(client2, target3) {
@@ -151847,7 +151956,28 @@ var TestingDevices = class {
       snapshot2 = await this.snapshot(client2, target3);
     }
     if (!Array.isArray(snapshot2.nodes)) throw new Error("The device snapshot returned no nodes.");
-    return projectedComponents(projection, snapshot2.nodes);
+    const projected = projectedComponents(projection, snapshot2.nodes);
+    this.lastRefs = projected.refs;
+    return projected;
+  }
+  /**
+   * Enters the recorded text into the field the panel named.
+   *
+   * The panel's fill is fire-and-forget behind its own refresh, so a read can be queued ahead of
+   * it and the refs from the read the panel acted on are gone. The field is therefore found again
+   * on a fresh snapshot, by its stable id, and the fill waits its turn in the queue like any read.
+   * A field that moved or went away is refused, never filled on a neighbour.
+   */
+  async fillNode(target3, nodeId, text9) {
+    const fill2 = async () => {
+      await this.readOnce(target3);
+      const ref = this.lastRefs[nodeId];
+      if (!ref) throw new ExpectedOperationError("invalid_input", "The selected text field is no longer on the current screen. Read the screen and record the step again.");
+      await this.performOnce(target3, { kind: "type", ref, text: text9 });
+    };
+    const run5 = this.queue.then(fill2, fill2);
+    this.queue = run5.catch(() => void 0);
+    await run5;
   }
   /**
    * Takes the step an agent recording just recorded, on the same session the read used.
@@ -151856,7 +151986,7 @@ var TestingDevices = class {
    * better half of the trade anyway — agent-device places the action on the element's own ref, so
    * the tap lands where the runner's locator action will land rather than on a coordinate someone
    * computed from a rectangle. The mirror shows every change regardless, because the video stream
-   * and the snapshot hold the same simulator at once.
+   * and the snapshot hold the same device at once.
    *
    * Every action asks agent-device to **settle** afterwards. The step the agent records next is
    * resolved against the screen this one produced, and a screen mid-transition answers with refs
@@ -151916,21 +152046,53 @@ var TestingDevices = class {
    * devices, so a recorder on some other device keeps its session.
    */
   async releaseOn(deviceIds) {
-    const held = this.attached?.split("\0")[1];
-    if (held !== void 0 && deviceIds.includes(held)) await this.release();
+    const close2 = async () => {
+      const held = this.attached?.split("\0")[1];
+      if (held !== void 0 && deviceIds.includes(held)) await this.releaseOnce();
+    };
+    const run5 = this.queue.then(close2, close2);
+    this.queue = run5.catch(() => void 0);
+    await run5;
   }
   async releaseOnce() {
     if (this.attached === void 0 || this.client === void 0) return;
     this.attached = void 0;
+    this.lastRefs = {};
+    const held = this.attachedDevice;
+    this.attachedDevice = void 0;
     try {
       await (await this.client).sessions.close({ session: SESSION });
     } catch (error113) {
       captureServerError(error113, "testing.release");
     }
+    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId).catch(() => void 0);
   }
 };
 
+// packages/core/src/coredevice-errors.ts
+var GENERIC_HINT = /(?:Hint:\s*)?Ensure the iOS device is unlocked, trusted, and available in Xcode > Devices, then retry\.?/i;
+function coreDeviceLaunchCode(text9) {
+  const match2 = /CoreDeviceError error (10002|10004)\b/.exec(text9);
+  return match2 ? match2[1] : void 0;
+}
+function isAppleBundle(appId) {
+  return appId !== void 0 && /^com\.apple\./i.test(appId);
+}
+function coreDeviceLaunchHint(code, appId) {
+  if (code === "10004")
+    return "The app was starting or stopping as it was opened, so the phone could not report its process. This usually clears within a few seconds: wait a moment and try again. If it repeats, open the app on the phone once to check that it does not quit at launch.";
+  if (isAppleBundle(appId))
+    return "The phone refused to open this Apple app from the Mac (the phone itself is reachable). Open it on the phone yourself and try again; if it still fails, pick one of your own apps instead.";
+  return "The phone refused to start the app although it is reachable. Check the phone for a prompt, make sure the screen is on, and that the app is installed and its developer profile is trusted (Settings \u2192 General \u2192 VPN & Device Management), then try again.";
+}
+function rewriteCoreDeviceHint(text9, appId, knownCode) {
+  const code = knownCode ?? coreDeviceLaunchCode(text9);
+  if (code === void 0 || !GENERIC_HINT.test(text9)) return text9;
+  return text9.replace(GENERIC_HINT, coreDeviceLaunchHint(code, appId)).trim();
+}
+
 // packages/core/src/testing-run.ts
+init_telemetry2();
 import { spawn as spawn6 } from "node:child_process";
 import { existsSync as existsSync10, readFileSync as readFileSync9 } from "node:fs";
 import { mkdir as mkdir11, mkdtemp as mkdtemp2, readFile as readFile19, readdir as readdir14, realpath as realpath2, rm as rm6, symlink, writeFile as writeFile12 } from "node:fs/promises";
@@ -152145,6 +152307,29 @@ function refusedTheConfig(result4) {
   return result4.status !== "passed" && result4.steps.length === 0 && /config/i.test(result4.output ?? "");
 }
 async function runRecordedTest(request2, deps = {}) {
+  let result4 = await dispatchRun(request2, deps);
+  if (launchRacedShutdown(result4)) {
+    await new Promise((resolve13) => setTimeout(resolve13, deps.retryDelayMs ?? 2e3));
+    if (!deps.signal?.aborted) {
+      const retried = await dispatchRun(request2, deps);
+      countTestingLaunchRetry(retried.status === "passed" || !launchRacedShutdown(retried) ? "recovered" : "failed");
+      result4 = retried;
+    }
+  }
+  return explainLaunchFailure(result4, request2.bundledTarget?.bundleId);
+}
+function launchRacedShutdown(result4) {
+  if (result4.status === "passed" || result4.steps.some((step) => step.status === "passed")) return false;
+  return coreDeviceLaunchCode(`${result4.error ?? ""}
+${result4.steps.map((step) => step.error ?? "").join("\n")}`) === "10004";
+}
+function explainLaunchFailure(result4, appId) {
+  if (result4.status === "passed") return result4;
+  const rewrite = (text9) => text9 === void 0 ? void 0 : rewriteCoreDeviceHint(text9, appId);
+  const error113 = rewrite(result4.error);
+  return { ...result4, ...error113 === void 0 ? {} : { error: error113 }, steps: result4.steps.map((step) => step.error === void 0 ? step : { ...step, error: rewrite(step.error) }) };
+}
+async function dispatchRun(request2, deps) {
   if (request2.runtime?.mode === "bundled") return runBundledTest(request2, deps);
   if (request2.projectLane) return runProjectLane(request2, deps);
   if (request2.untilSource !== void 0) return runProjectPreview(request2, deps);
@@ -152191,7 +152376,18 @@ async function runProjectPreview(request2, deps) {
   }
 }
 function quoted(value) {
-  return JSON.stringify(value);
+  return JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (char) => ({
+    "<": "\\u003c",
+    ">": "\\u003e",
+    "\u2028": "\\u2028",
+    "\u2029": "\\u2029"
+  })[char]);
+}
+var POOL_DEVICE_ID = /^(?:[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}|emulator-\d+)$/i;
+function devicePinSource(device3) {
+  if (POOL_DEVICE_ID.test(device3)) return quoted(device3);
+  const id3 = quoted(device3);
+  return `{ name: "mobile-dev-pinned-device", acquire: async () => ({ id: ${id3}, deviceId: ${id3}, client: {} }), release: async () => {} }`;
 }
 var LANE_FILE_PREFIX = ".e2e.mobile-dev-lane-";
 function skipLiteral(source, index) {
@@ -152263,7 +152459,7 @@ function rewriteLaneConfig(source, targetName, device3, session) {
     const close2 = closingBracket(source, open3);
     if (close2 < 0) throw refuse("its mobile(...) call could not be read.");
     const original = source.slice(open3 + 1, close2).trim();
-    const pinned = `device: ${quoted(device3)}, session: ${quoted(session)}`;
+    const pinned = `device: ${devicePinSource(device3)}, session: ${quoted(session)}`;
     return `${source.slice(0, open3 + 1)}{ ${original ? `...(${original}), ` : ""}${pinned} }${source.slice(close2)}`;
   }
   throw refuse(`the config has no target with that name.`);
@@ -152308,6 +152504,7 @@ async function runProjectLane(request2, deps) {
     configName: config4,
     output: output2,
     target: lane.target,
+    ...lane.stateDir ? { stateDir: lane.stateDir } : {},
     timeoutMs: request2.timeoutMs,
     spawner: deps.spawner ?? spawn6,
     onProgress,
@@ -152368,7 +152565,7 @@ function bundledConfigSource(target3, model) {
     "",
     "export default {",
     ...selected ? ["  agents: { default: {", `    model: ${selected.field},`, "    system: 'You are a thorough QA agent. Verify every outcome.',", "  } },"] : [],
-    `  targets: [{ name: ${quoted(bundledTargetName(target3))}, engine: mobile({ platform: ${quoted(target3.platform)}${target3.device ? `, device: ${quoted(target3.device)}` : ""} }), app: { bundleId: ${quoted(target3.bundleId)} } }],`,
+    `  targets: [{ name: ${quoted(bundledTargetName(target3))}, engine: mobile({ platform: ${quoted(target3.platform)}${target3.device ? `, device: ${devicePinSource(target3.device)}` : ""} }), app: { bundleId: ${quoted(target3.bundleId)} } }],`,
     "  workers: 1,",
     "};",
     ""
@@ -152614,6 +152811,7 @@ var MatrixRegistry = class {
         deviceId: device3.deviceId,
         deviceName: device3.name ?? device3.deviceId,
         platform: device3.platform,
+        ...device3.kind ? { kind: device3.kind } : {},
         state: "queued",
         progress: []
       }))
@@ -152706,10 +152904,264 @@ function snapshotMatrix(run5) {
   return { ...run5, lanes: run5.lanes.map((lane) => ({ ...lane, progress: [...lane.progress] })) };
 }
 
+// packages/core/src/ios-signing.ts
+init_error_reporting();
+import { execFile as execFile15 } from "node:child_process";
+import { createHash as createHash16, randomUUID as randomUUID11 } from "node:crypto";
+import { mkdir as mkdir12, readdir as readdir15, readFile as readFile20, rename as rename8, unlink as unlink8, writeFile as writeFile13 } from "node:fs/promises";
+import { dirname as dirname17, join as join41 } from "node:path";
+import { promisify as promisify13 } from "node:util";
+var execute11 = promisify13(execFile15);
+var defaultCommand = async (file4, args) => (await execute11(file4, args, { encoding: "utf8", timeout: 15e3, maxBuffer: 4 * 1024 * 1024 })).stdout;
+var TEAM_ID = /^[A-Z0-9]{10}$/;
+var SIGNING_SETUP_HINT = "Choose your signing team in E2E setup \u2192 Devices (or set MOBILE_DEV_IOS_TEAM_ID to your 10-character Apple Developer Team ID; find it in Xcode \u2192 Settings \u2192 Accounts), then try again.";
+var SIGNING_TEAM_FILE = join41(TESTING_DIRECTORY, "ios-signing-team.json");
+async function readSavedIosTeam(file4 = SIGNING_TEAM_FILE) {
+  try {
+    const team = String(JSON.parse(await readFile20(file4, "utf8")).teamId ?? "").trim().toUpperCase();
+    return TEAM_ID.test(team) ? team : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function saveIosTeam(teamId, file4 = SIGNING_TEAM_FILE) {
+  if (!teamId) {
+    await unlink8(file4).catch(() => void 0);
+    return;
+  }
+  const team = teamId.trim().toUpperCase();
+  if (!TEAM_ID.test(team)) throw new ExpectedOperationError("invalid_input", "A signing team is 10 letters or digits.");
+  await mkdir12(dirname17(file4), { recursive: true, mode: 448 });
+  const temporary = `${file4}.${randomUUID11()}.tmp`;
+  try {
+    await writeFile13(temporary, JSON.stringify({ teamId: team }, null, 2) + "\n", { mode: 384 });
+    await rename8(temporary, file4);
+  } finally {
+    await unlink8(temporary).catch(() => void 0);
+  }
+}
+var TEAM_ENV_VARS = ["MOBILE_DEV_IOS_TEAM_ID", "AGENT_DEVICE_IOS_TEAM_ID"];
+function configuredTeam(env2 = process.env) {
+  for (const envVar of TEAM_ENV_VARS) {
+    const team = env2[envVar]?.trim().toUpperCase();
+    if (team && TEAM_ID.test(team)) return { teamId: team, envVar };
+  }
+  return void 0;
+}
+function developmentTeams(pbxproj) {
+  const teams = /* @__PURE__ */ new Set();
+  for (const match2 of pbxproj.matchAll(/DEVELOPMENT_TEAM\s*=\s*"?([A-Z0-9]{10})"?\s*;/g)) teams.add(match2[1]);
+  return [...teams];
+}
+async function projectTeam(projectPath4) {
+  const teams = /* @__PURE__ */ new Set();
+  for (const directory2 of [projectPath4, join41(projectPath4, "ios")]) {
+    const entries = await readdir15(directory2).catch(() => []);
+    for (const entry2 of entries.filter((name2) => name2.endsWith(".xcodeproj"))) {
+      const text9 = await readFile20(join41(directory2, entry2, "project.pbxproj"), "utf8").catch(() => "");
+      for (const team of developmentTeams(text9)) teams.add(team);
+    }
+  }
+  return teams.size === 1 ? [...teams][0] : void 0;
+}
+function developmentIdentities(output2) {
+  const names = /* @__PURE__ */ new Set();
+  for (const match2 of output2.matchAll(/^\s*\d+\)\s+[0-9A-F]{40}\s+"((?:Apple Development|iPhone Developer):[^"]+)"/gm)) names.add(match2[1]);
+  return [...names];
+}
+function teamFromSubject(subject) {
+  const match2 = /OU\s*=\s*([A-Z0-9]{10})/.exec(subject);
+  return match2?.[1];
+}
+function teamNameFromSubject(subject) {
+  const match2 = /(?:^|[,/\s])O\s*=\s*((?:\\.|[^,/\n])+)/.exec(subject);
+  const name2 = match2?.[1]?.replace(/\\(.)/g, "$1").trim();
+  return name2 || void 0;
+}
+async function identityTeams(run5) {
+  let output2;
+  try {
+    output2 = await run5("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]);
+  } catch {
+    return [];
+  }
+  const teams = /* @__PURE__ */ new Map();
+  for (const name2 of developmentIdentities(output2)) {
+    try {
+      const pem = await run5("/usr/bin/security", ["find-certificate", "-c", name2, "-p"]);
+      const subject = await new Promise((resolve13, reject) => {
+        const child = execFile15("/usr/bin/openssl", ["x509", "-noout", "-subject", "-nameopt", "RFC2253"], { encoding: "utf8", timeout: 1e4 }, (error113, stdout) => error113 ? reject(error113) : resolve13(stdout));
+        child.stdin?.end(pem);
+      });
+      const id3 = teamFromSubject(subject);
+      if (id3 && !teams.get(id3)?.name) teams.set(id3, { id: id3, ...teamNameFromSubject(subject) ? { name: teamNameFromSubject(subject) } : {} });
+    } catch {
+    }
+  }
+  return [...teams.values()];
+}
+function runnerBundleId(teamId) {
+  return `com.mobiledev.agentdevice.${teamId.toLowerCase()}`;
+}
+var exportedTeamId;
+function userEnvironment(env2) {
+  if (env2) return env2;
+  if (exportedTeamId && process.env.AGENT_DEVICE_IOS_TEAM_ID?.trim().toUpperCase() === exportedTeamId) return { ...process.env, AGENT_DEVICE_IOS_TEAM_ID: void 0 };
+  return process.env;
+}
+async function resolveIosTeam(options = {}) {
+  const explicit = configuredTeam(userEnvironment(options.env));
+  if (explicit) return { ...explicit, source: "env" };
+  const saved = await readSavedIosTeam(options.savedTeamFile);
+  if (saved) return { teamId: saved, source: "user" };
+  const project = options.projectPath ? await projectTeam(options.projectPath) : void 0;
+  if (project) return { teamId: project, source: "project" };
+  const teams = await identityTeams(options.run ?? defaultCommand);
+  if (teams.length === 1) return { teamId: teams[0].id, source: "keychain" };
+  if (teams.length === 0)
+    throw new ExpectedOperationError("invalid_input", `Testing on an iPhone needs a signing team for the test runner, and none was found: this project does not name a DEVELOPMENT_TEAM and the keychain has no Apple Development identity. Sign in to Xcode with your Apple ID, then ${SIGNING_SETUP_HINT}`);
+  throw new ExpectedOperationError("invalid_input", `The keychain has Apple Development identities for ${teams.length} teams (${teams.map((team) => team.name ? `${team.name} ${team.id}` : team.id).join(", ")}), so Mobile Dev cannot choose the one that signs the test runner. ${SIGNING_SETUP_HINT}`);
+}
+async function iosSigningStatus(options = {}) {
+  const teams = await identityTeams(options.run ?? defaultCommand);
+  const saved = await readSavedIosTeam(options.savedTeamFile);
+  const status = { teams, ...saved ? { saved } : {} };
+  try {
+    const { teamId, source, envVar } = await resolveIosTeam(options);
+    const known = teams.find((team) => team.id === teamId);
+    status.resolved = { id: teamId, ...known?.name ? { name: known.name } : {}, source, ...envVar ? { envVar } : {} };
+  } catch (error113) {
+    status.error = error113 instanceof Error ? error113.message : String(error113);
+  }
+  return status;
+}
+function iosSigningEnv(teamId, userBundleId) {
+  return {
+    AGENT_DEVICE_IOS_TEAM_ID: teamId,
+    AGENT_DEVICE_IOS_BUNDLE_ID: userBundleId?.trim() || runnerBundleId(teamId)
+  };
+}
+var SIGNING_ENV_KEYS = ["AGENT_DEVICE_IOS_TEAM_ID", "AGENT_DEVICE_IOS_BUNDLE_ID", "AGENT_DEVICE_IOS_SIGNING_IDENTITY", "AGENT_DEVICE_IOS_PROVISIONING_PROFILE"];
+var exportedBundleId;
+async function ensureIosSigning(options = {}) {
+  const { teamId, source } = await resolveIosTeam(options);
+  if (options.env) return teamId;
+  exportedTeamId = source === "env" ? void 0 : teamId;
+  const current = process.env.AGENT_DEVICE_IOS_BUNDLE_ID;
+  const user = current && current !== exportedBundleId ? current : void 0;
+  const signing = iosSigningEnv(teamId, user);
+  Object.assign(process.env, signing);
+  exportedBundleId = user ? void 0 : signing.AGENT_DEVICE_IOS_BUNDLE_ID;
+  const signature = JSON.stringify(signing);
+  if (checkedSigning !== signature) {
+    checkedSigning = signature;
+    await restartStaleDaemons(signing, options.daemons).catch(() => []);
+  }
+  return teamId;
+}
+var defaultProcessEnvironment = async (pid3) => (await execute11("/bin/ps", ["eww", "-o", "command=", "-p", String(pid3)], { encoding: "utf8", timeout: 5e3 })).stdout;
+async function restartStaleDaemons(signing, options = {}) {
+  const read12 = options.readFile ?? ((path) => readFile20(path, "utf8"));
+  const environmentOf = options.processEnvironment ?? defaultProcessEnvironment;
+  const kill = options.kill ?? ((pid3) => process.kill(pid3, "SIGTERM"));
+  const dirs = options.stateDirs ?? await mobileDevStateDirs();
+  const stopped = [];
+  for (const dir of dirs) {
+    let pid3 = NaN;
+    try {
+      pid3 = Number(JSON.parse(await read12(join41(dir, "daemon.json"))).pid);
+    } catch {
+      continue;
+    }
+    if (!Number.isInteger(pid3) || pid3 <= 1 || stopped.includes(pid3)) continue;
+    const environment = await environmentOf(pid3).catch(() => "");
+    if (!/agent-device/.test(environment) || !/daemon/.test(environment)) continue;
+    const carries = Object.entries(signing).every(([key2, value]) => environment.includes(`${key2}=${value}`));
+    if (carries) continue;
+    try {
+      kill(pid3);
+      stopped.push(pid3);
+    } catch {
+    }
+  }
+  return stopped;
+}
+var checkedSigning;
+var PROJECT_STATE_ROOT = join41(APP_FLOW_DIRECTORY, "agent-device-projects");
+function projectStateDir(projectPath4) {
+  return join41(PROJECT_STATE_ROOT, createHash16("sha256").update(projectPath4).digest("hex").slice(0, 16));
+}
+async function mobileDevStateDirs() {
+  const projects = await readdir15(PROJECT_STATE_ROOT, { withFileTypes: true }).catch(() => []);
+  return [join41(APP_FLOW_DIRECTORY, "agent-device"), ...projects.filter((entry2) => entry2.isDirectory()).map((entry2) => join41(PROJECT_STATE_ROOT, entry2.name))];
+}
+var USER_FIXABLE_REASONS = /^(?:signing_|bundle_identifier_already_registered|devtools_security_|developer_mode|device_locked|not_ready)/;
+function withAgentDeviceHint(error113, hint, message3) {
+  if (error113 instanceof ExpectedOperationError || error113 === null || typeof error113 !== "object") return error113;
+  const explained = explainCoreDeviceLaunch(error113, message3);
+  if (explained !== void 0) return explained;
+  const details = error113.details;
+  const reason = typeof details?.reason === "string" ? details.reason : "";
+  if (!USER_FIXABLE_REASONS.test(reason) || !hint(error113)) return error113;
+  return new ExpectedOperationError(reason.startsWith("signing_") || reason.startsWith("bundle_") ? "invalid_input" : "device_unavailable", message3(error113));
+}
+function explainCoreDeviceLaunch(error113, message3) {
+  const details = error113.details;
+  if (typeof details?.reason === "string" && USER_FIXABLE_REASONS.test(details.reason)) return void 0;
+  const text9 = message3(error113);
+  const code = coreDeviceLaunchCode(`${text9}
+${JSON.stringify(details ?? "")}`);
+  const appId = typeof details?.appBundleId === "string" ? details.appBundleId : void 0;
+  const rewritten = code === void 0 ? text9 : rewriteCoreDeviceHint(text9, appId, code);
+  if (code === void 0 || rewritten === text9) return void 0;
+  return code === "10002" ? new ExpectedOperationError("device_unavailable", rewritten) : new Error(rewritten, { cause: error113 });
+}
+
 // packages/core/src/testing-prepare.ts
 init_error_reporting();
 init_protocol();
-import { join as join41 } from "node:path";
+import { join as join43 } from "node:path";
+
+// packages/core/src/ios-device-build.ts
+import { readdir as readdir16, stat as stat12 } from "node:fs/promises";
+import { homedir as homedir9 } from "node:os";
+import { join as join42 } from "node:path";
+async function modified(path) {
+  return (await stat12(path).catch(() => void 0))?.mtimeMs ?? 0;
+}
+async function appsIn(directory2) {
+  const entries = await readdir16(directory2).catch(() => []);
+  return entries.filter((name2) => name2.endsWith(".app")).map((name2) => join42(directory2, name2));
+}
+async function deviceProductDirectories(projectPath4, home3 = homedir9()) {
+  const products = [];
+  const productsOf = async (root) => {
+    for (const configuration of await readdir16(root).catch(() => [])) {
+      if (configuration.endsWith("-iphoneos")) products.push(join42(root, configuration));
+    }
+  };
+  if (projectPath4) await productsOf(join42(projectPath4, "ios", "build", "Build", "Products"));
+  const derived2 = join42(home3, "Library", "Developer", "Xcode", "DerivedData");
+  for (const project of await readdir16(derived2).catch(() => [])) await productsOf(join42(derived2, project, "Build", "Products"));
+  return products;
+}
+async function findDeviceBuild(appId, commands2, projectPath4, home3) {
+  const candidates = [];
+  for (const directory2 of await deviceProductDirectories(projectPath4, home3)) {
+    for (const app of await appsIn(directory2)) candidates.push({ path: app, time: await modified(app) });
+  }
+  candidates.sort((a2, b2) => b2.time - a2.time);
+  for (const { path } of candidates) {
+    try {
+      const identifier3 = (await commands2.run("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", join42(path, "Info.plist")], { timeout: 5e3 })).trim();
+      if (identifier3 === appId) return path;
+    } catch {
+    }
+  }
+  return void 0;
+}
+
+// packages/core/src/testing-prepare.ts
 var LAUNCHER_APP = /^com\.apple\.springboard$|^com\.android\.systemui$|launcher/i;
 function createLaneExecutor(deps) {
   return {
@@ -152717,6 +153169,35 @@ function createLaneExecutor(deps) {
       const appId = deps.apps[lane.platform];
       if (!appId) throw new ExpectedOperationError("invalid_input", `No ${lane.platform === "ios" ? "iOS bundle id" : "Android package"} was given for this run, so ${lane.deviceName} cannot run it.`);
       let deviceId3 = lane.deviceId;
+      if (lane.kind === "physical" && lane.platform === "android") {
+        const physical3 = deps.ops.physicalAndroid;
+        if (!physical3?.installFrom) throw new ExpectedOperationError("unsupported_platform", "Physical Android runs are unavailable on this server.");
+        await physical3.ready(deviceId3, { projectPath: deps.projectPath });
+        signal.throwIfAborted();
+        if (!await physical3.hasApp(deviceId3, appId)) {
+          setState("installing");
+          const sources = await androidSources(deps.ops, lane, lanes, deviceId3, appId);
+          const result4 = await physical3.installFrom(deviceId3, appId, sources);
+          if (result4 === "no_source") throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no other connected device has it to copy. Build and install it on this phone (for an Expo app, \`npx expo run:android --device\`), then run again.`);
+        }
+        signal.throwIfAborted();
+        if (!deps.projectMode) await physical3.launch(deviceId3, appId);
+        return deviceId3;
+      }
+      if (lane.kind === "physical") {
+        if (!deps.ops.physicalIos) throw new ExpectedOperationError("unsupported_platform", "Physical iOS runs are unavailable on this server.");
+        const physical3 = deps.ops.physicalIos;
+        await physical3.ready(deviceId3, { projectPath: deps.projectPath });
+        signal.throwIfAborted();
+        if (!await physical3.hasApp(deviceId3, appId)) {
+          setState("installing");
+          const result4 = physical3.install ? await physical3.install(deviceId3, appId, { projectPath: deps.projectPath }) : "no_build";
+          if (result4 === "no_build") throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no device build of it was found on this Mac. Build it for a physical device (for an Expo app, \`npx expo run:ios --device\`), then run again.`);
+        }
+        signal.throwIfAborted();
+        if (!deps.projectMode) await deps.ops.physicalIos.launch(deviceId3, appId);
+        return deviceId3;
+      }
       if (!await deps.ops.isBooted(lane.platform, deviceId3)) {
         setState("booting");
         deviceId3 = await deps.ops.boot(lane.platform, deviceId3, signal);
@@ -152748,7 +153229,7 @@ async function findSource(ops, lane, lanes, own2, appId) {
     }
   };
   for (const other of lanes) {
-    if (other.runId === lane.runId || other.platform !== lane.platform) continue;
+    if (other.runId === lane.runId || other.platform !== lane.platform || other.kind === "physical") continue;
     const candidate = other.resolvedDeviceId ?? other.deviceId;
     if (await usable(candidate)) return candidate;
   }
@@ -152756,19 +153237,208 @@ async function findSource(ops, lane, lanes, own2, appId) {
   for (const device3 of booted) if (await usable(device3.deviceId)) return device3.deviceId;
   return void 0;
 }
+async function androidSources(ops, lane, lanes, own2, appId) {
+  const found = [];
+  const usable = async (candidate, physical3) => {
+    if (candidate === own2 || found.includes(candidate)) return;
+    try {
+      const has = physical3 ? ops.physicalAndroid && await ops.physicalAndroid.hasApp(candidate, appId) : await ops.isBooted("android", candidate) && await ops.hasApp("android", candidate, appId);
+      if (has) found.push(candidate);
+    } catch {
+    }
+  };
+  const others = lanes.filter((other) => other.runId !== lane.runId && other.platform === "android");
+  for (const other of others.filter((entry2) => entry2.kind === "physical")) await usable(other.resolvedDeviceId ?? other.deviceId, true);
+  for (const other of others.filter((entry2) => entry2.kind !== "physical")) await usable(other.resolvedDeviceId ?? other.deviceId, false);
+  for (const device3 of await ops.bootedDevices?.("android").catch(() => []) ?? []) await usable(device3.deviceId, false);
+  return found;
+}
+async function developerModeDisabledWith(run5, deviceId3) {
+  try {
+    const output2 = await run5("/usr/bin/xcrun", ["devicectl", "device", "info", "details", "--device", deviceId3, "--quiet", "--timeout", "10", "--json-output", "-"], { timeout: 15e3 });
+    const status = JSON.parse(output2).result?.deviceProperties?.developerModeStatus;
+    return typeof status === "string" && status.toLowerCase() === "disabled";
+  } catch {
+    return false;
+  }
+}
+function physicalIosError(error113, action2, appId) {
+  if (error113 instanceof ExpectedOperationError) return error113;
+  const output2 = commandOutput(error113);
+  if (/\blocked\b|passcode|DeviceLocked/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the device is locked. Unlock it and keep the screen on, then try again.`);
+  if (/Developer Mode/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: Developer Mode is off. Turn it on in Settings \u2192 Privacy & Security \u2192 Developer Mode, restart the phone, then try again.`);
+  if (/not been explicitly trusted|profile has not been|invalid code signature|untrusted developer|0xe8008018/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the developer profile is not trusted on the device. Trust it in Settings \u2192 General \u2192 VPN & Device Management, then try again.`);
+  if (/provisioning profile|not provisioned|entitlement|0xe8008015|0xe800801f|doesn't include|not.*included in the profile/i.test(output2))
+    return new ExpectedOperationError("app_unavailable", `${action2} failed: this build is not provisioned for the device${appId ? ` (${appId})` : ""}. Rebuild it with automatic signing while the device is connected (for an Expo app, \`npx expo run:ios --device\`).`);
+  if (/not installed|could not be found|no such app|ApplicationNotFound|is not an installed/i.test(output2))
+    return new ExpectedOperationError("app_unavailable", `${action2} failed: ${appId ?? "the app"} is not installed on the device. Build and install it (for an Expo app, \`npx expo run:ios --device\`), then try again.`);
+  if (/no devices matched|device not found|unavailable|not connected|tunnel/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the device is not reachable. Reconnect it, unlock it, and refresh Devices.`);
+  const launch = coreDeviceLaunchCode(output2);
+  if (launch === "10002") return new ExpectedOperationError("device_unavailable", `${action2} failed: ${coreDeviceLaunchHint(launch, appId)}`);
+  const failure5 = commandError(error113, action2, "devicectl");
+  if (launch === "10004" && !(failure5 instanceof ExpectedOperationError)) failure5.message = `${failure5.message} ${coreDeviceLaunchHint(launch, appId)}`;
+  return failure5;
+}
 var APK_PATH = /^\/[\w\-./=+@~]+\.apk$/;
 function parsePmPaths(output2) {
   return output2.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.startsWith("package:")).map((line) => line.slice("package:".length)).filter((path) => APK_PATH.test(path));
+}
+function apkAbis(entries) {
+  const abis = /* @__PURE__ */ new Set();
+  for (const entry2 of entries) {
+    const lib2 = /^lib\/([^/]+)\//.exec(entry2);
+    if (lib2) abis.add(lib2[1]);
+  }
+  return [...abis];
+}
+function splitNameAbis(fileNames) {
+  const names = ["arm64_v8a", "armeabi_v7a", "x86_64", "x86", "armeabi", "mips64", "mips"];
+  const abis = /* @__PURE__ */ new Set();
+  for (const file4 of fileNames) {
+    const match2 = /config\.([a-z0-9_]+)\.apk$/i.exec(file4);
+    if (match2 && names.includes(match2[1])) abis.add(match2[1].replace(/_/g, "-"));
+  }
+  return [...abis];
+}
+function abiCompatible(device3, apk) {
+  return apk.length === 0 || apk.some((abi) => device3.includes(abi));
+}
+function androidScreenBlock(power, window2) {
+  if (/mWakefulness=(Asleep|Dozing)/.test(power)) return "asleep";
+  if (/(?:mShowingLockscreen|isStatusBarKeyguard|mKeyguardShowing|showingLockscreen)=true|mDreamingLockscreen=true/.test(window2)) return "locked";
+  return null;
+}
+function androidInstallError(error113, action2, appId) {
+  if (error113 instanceof ExpectedOperationError) return error113;
+  const output2 = commandOutput(error113);
+  if (/INSTALL_FAILED_NO_MATCHING_ABIS/.test(output2))
+    return new ExpectedOperationError("app_unavailable", `${action2} failed: this build has no native code for the phone's CPU. Build and install it on this phone (for an Expo app, \`npx expo run:android --device\`).`);
+  if (/UPDATE_INCOMPATIBLE|INSTALL_FAILED_VERSION_DOWNGRADE|signatures do not match/i.test(output2))
+    return new ExpectedOperationError("app_unavailable", `${action2} failed: a different build of ${appId ?? "the app"} is already on the phone. Uninstall it, or build and install it on this phone (for an Expo app, \`npx expo run:android --device\`).`);
+  if (/INSTALL_FAILED_USER_RESTRICTED|INSTALL_FAILED_ABORTED|Install canceled|Auto Blocker|Install via USB|USER_RESTRICTED/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the phone blocks installs over USB. Turn on "Install via USB" (Xiaomi, in Developer options), turn off Auto Blocker (Samsung), or accept the prompt on the phone, then try again.`);
+  if (/INSUFFICIENT_STORAGE/.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the phone is out of storage.`);
+  if (/unauthorized/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the phone has not authorized this Mac. Unlock it and accept the USB debugging prompt.`);
+  if (/offline|device .* not found|no devices/i.test(output2))
+    return new ExpectedOperationError("device_unavailable", `${action2} failed: the phone is not reachable. Reconnect it, unlock it, and refresh Devices.`);
+  return commandError(error113, action2, "adb");
 }
 function systemDeviceOps(deps) {
   const commands2 = deps.commands ?? systemCommands;
   const simctl = (args, timeout = 3e4) => commands2.run("xcrun", ["simctl", ...args], { timeout });
   const adb = async (serial, args, timeout = 3e4) => commands2.run(await commands2.adb(), ["-s", serial, ...args], { timeout });
   const ios3 = (id3) => {
-    udidSchema.parse(id3);
+    if (!udidSchema.safeParse(id3).success) throw new ExpectedOperationError("invalid_input", "Use an iOS simulator UDID here. For a connected iPhone or iPad, select kind physical from device discovery.");
     return id3;
   };
+  const wireless = (serial) => /:\d+$|\._adb(?:-tls-connect)?\._tcp\.?$/.test(serial);
+  const adbShell = async (serial, args, timeout = 1e4) => adb(serial, ["shell", ...args], timeout);
   return {
+    physicalAndroid: {
+      async ready(deviceId3) {
+        const listing2 = await commands2.run(await commands2.adb(), ["devices"], { timeout: 1e4 }).catch((error113) => {
+          throw androidInstallError(error113, "Reading the connected Android devices");
+        });
+        const state2 = listing2.split(/\r?\n/).map((line) => line.trim().split(/\s+/)).find((parts) => parts[0] === deviceId3)?.[1];
+        if (!state2) throw new ExpectedOperationError("device_unavailable", wireless(deviceId3) ? "This wireless Android device is no longer connected; its address changes when it reconnects. Reconnect it and refresh Devices to pick it again." : "The Android phone is no longer connected. Reconnect it with USB debugging on and refresh Devices.");
+        if (state2 === "unauthorized") throw new ExpectedOperationError("device_unavailable", "The Android phone has not authorized this Mac. Unlock it and accept the USB debugging prompt, then try again.");
+        if (state2 === "offline") throw new ExpectedOperationError("device_unavailable", "The Android phone is offline. Reconnect the cable, or toggle USB debugging, then refresh Devices.");
+        if (state2 !== "device") throw new ExpectedOperationError("device_unavailable", `The Android phone is ${state2}. Reconnect it and refresh Devices.`);
+        const [power, window2] = await Promise.all([adbShell(deviceId3, ["dumpsys", "power"]), adbShell(deviceId3, ["dumpsys", "window"], 15e3)].map((read12) => read12.catch(() => "")));
+        const block = androidScreenBlock(power, window2);
+        if (block) throw new ExpectedOperationError("device_unavailable", `The Android phone is ${block === "asleep" ? "asleep" : "locked"}. Unlock it and keep the screen on (Developer options \u2192 Stay awake), then try again.`);
+      },
+      async hasApp(deviceId3, appId) {
+        const user = (await adbShell(deviceId3, ["am", "get-current-user"]).catch(() => "0")).trim();
+        const args = /^\d+$/.test(user) ? ["--user", user] : [];
+        try {
+          return parsePmPaths(await adbShell(deviceId3, ["pm", "path", ...args, appId])).length > 0;
+        } catch {
+          return false;
+        }
+      },
+      async launch(deviceId3, appId) {
+        try {
+          await adbShell(deviceId3, ["monkey", "-p", appId, "-c", "android.intent.category.LAUNCHER", "1"], 3e4);
+        } catch (error113) {
+          throw androidInstallError(error113, "Opening the app", appId);
+        }
+      },
+      async installFrom(deviceId3, appId, sources) {
+        const abis = (await adbShell(deviceId3, ["getprop", "ro.product.cpu.abilist"]).catch(() => "")).trim().split(",").filter(Boolean);
+        let mismatch = false;
+        for (const source of sources) {
+          const remotes = parsePmPaths(await adbShell(source, ["pm", "path", appId]).catch(() => ""));
+          if (remotes.length === 0) continue;
+          let installed2 = false;
+          await withTemporaryDirectory(async (directory2) => {
+            const files = [];
+            for (const [index, remote] of remotes.entries()) {
+              const local = join43(directory2, `${index}-${remote.split("/").at(-1)}`);
+              await adb(source, ["pull", remote, local], 12e4);
+              files.push(local);
+            }
+            const entries = [];
+            for (const file4 of files) entries.push(...(await commands2.run("unzip", ["-Z1", file4], { timeout: 3e4 }).catch(() => "")).split(/\r?\n/));
+            const shipped = [...apkAbis(entries), ...splitNameAbis(files)];
+            if (abis.length > 0 && !abiCompatible(abis, shipped)) {
+              mismatch = true;
+              return;
+            }
+            try {
+              await adb(deviceId3, files.length === 1 ? ["install", "-r", files[0]] : ["install-multiple", "-r", ...files], 3e5);
+            } catch (error113) {
+              throw androidInstallError(error113, "Installing the app", appId);
+            }
+            installed2 = true;
+          });
+          if (installed2) return "installed";
+        }
+        if (mismatch) throw new ExpectedOperationError("app_unavailable", `${appId} on the other devices has no native code for this phone's CPU (${abis.join(", ")}). Build and install it on this phone (for an Expo app, \`npx expo run:android --device\`).`);
+        return "no_source";
+      }
+    },
+    physicalIos: {
+      async ready(deviceId3, options) {
+        const device3 = (await listIosDevices()).find((entry2) => entry2.udid === deviceId3);
+        if (!device3) throw new ExpectedOperationError("device_unavailable", "The iPhone or iPad is no longer in device discovery. Reconnect it and refresh Devices.");
+        if (device3.state !== "connected" || device3.pairingState !== "paired") throw new ExpectedOperationError("device_unavailable", `${device3.name} is not connected and paired. Reconnect and trust this Mac, then refresh Devices.`);
+        if (await developerModeDisabledWith(commands2.run, deviceId3)) throw new ExpectedOperationError("device_unavailable", `Developer Mode is off on ${device3.name}. Turn it on in Settings \u2192 Privacy & Security \u2192 Developer Mode, restart the phone, then try again.`);
+        await ensureIosSigning({ projectPath: options?.projectPath });
+      },
+      async hasApp(deviceId3, appId) {
+        try {
+          const output2 = await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "info", "apps", "--device", deviceId3, "--include-all-apps", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json", "--json-output", "-"], { timeout: 15e3 });
+          const parsed = JSON.parse(output2);
+          return parsed.result?.apps?.some((app) => app.bundleIdentifier === appId) ?? false;
+        } catch (error113) {
+          throw physicalIosError(error113, "Reading the apps on the device");
+        }
+      },
+      async launch(deviceId3, appId) {
+        try {
+          await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "process", "launch", "--device", deviceId3, appId], { timeout: 3e4 });
+        } catch (error113) {
+          throw physicalIosError(error113, "Opening the app", appId);
+        }
+      },
+      async install(deviceId3, appId, options) {
+        const build = await findDeviceBuild(appId, commands2, options?.projectPath);
+        if (!build) return "no_build";
+        try {
+          await commands2.run("/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", deviceId3, build], { timeout: 3e5 });
+        } catch (error113) {
+          throw physicalIosError(error113, "Installing the app", appId);
+        }
+        return "installed";
+      }
+    },
     async isBooted(platform7, deviceId3) {
       if (platform7 === "ios") return (await deps.simulators.device(ios3(deviceId3))).state === "Booted";
       return (await deps.android.device(deviceId3)).state === "Booted";
@@ -152814,7 +153484,7 @@ function systemDeviceOps(deps) {
         const files = [];
         for (const [index, remote] of remotes.entries()) {
           signal.throwIfAborted();
-          const local = join41(directory2, `${index}-${remote.split("/").at(-1)}`);
+          const local = join43(directory2, `${index}-${remote.split("/").at(-1)}`);
           await adb(from, ["pull", remote, local], 12e4);
           files.push(local);
         }
@@ -152846,15 +153516,18 @@ var panelTargetSchema = external_exports.object({ platform: platform5, kind: kin
     context3.addIssue({ code: "custom", path: ["kind"], message: "Use simulator for iOS or emulator for Android." });
   }
 });
+function panelDisplayModes(sidebarOnly) {
+  return sidebarOnly ? ["fullscreen"] : ["inline", "fullscreen"];
+}
 var PANEL_PAGE_META = "mobile-dev/panel";
 
 // packages/core/src/testing-setup.ts
 init_error_reporting();
 import { spawn as spawn7 } from "node:child_process";
-import { createHash as createHash15, randomUUID as randomUUID11 } from "node:crypto";
+import { createHash as createHash17, randomUUID as randomUUID12 } from "node:crypto";
 import { existsSync as existsSync11 } from "node:fs";
-import { lstat as lstat3, mkdir as mkdir12, readFile as readFile20, readdir as readdir15, rename as rename8, unlink as unlink8, writeFile as writeFile13 } from "node:fs/promises";
-import { dirname as dirname17, isAbsolute as isAbsolute13, join as join42, relative as relative9, resolve as resolve10 } from "node:path";
+import { lstat as lstat3, mkdir as mkdir13, readFile as readFile21, readdir as readdir17, rename as rename9, unlink as unlink9, writeFile as writeFile14 } from "node:fs/promises";
+import { dirname as dirname18, isAbsolute as isAbsolute13, join as join44, relative as relative9, resolve as resolve10 } from "node:path";
 import { pathToFileURL as pathToFileURL6 } from "node:url";
 var SETUP_PROVIDERS = [
   { id: "none", label: "None (deterministic tests)" },
@@ -152866,15 +153539,15 @@ var SETUP_PROVIDERS = [
   { id: "opencode-console", label: "OpenCode Console", subscription: "opencode-console", defaultModel: "deepseek-v4.1-flash" },
   { id: "grok", label: "SuperGrok", subscription: "spacexai", defaultModel: "grok-4" }
 ];
-var PREFERENCE_FILE = join42(TESTING_DIRECTORY, "model-preference.json");
+var PREFERENCE_FILE = join44(TESTING_DIRECTORY, "model-preference.json");
 function hash4(value) {
-  return createHash15("sha256").update(value).digest("hex");
+  return createHash17("sha256").update(value).digest("hex");
 }
 async function fileHash(path) {
   const info3 = await lstat3(path).catch(() => void 0);
   if (!info3) return "missing";
   if (!info3.isFile()) return `blocked:${info3.isSymbolicLink() ? "symlink" : "other"}`;
-  return hash4(await readFile20(path));
+  return hash4(await readFile21(path));
 }
 function cleanText(value) {
   const next = value?.trim();
@@ -152887,8 +153560,8 @@ var SUBSCRIPTION_IDS = ["openai", "github-copilot", "opencode-console", "spacexa
 async function readTestingLoginStatus() {
   const status = Object.fromEntries(SUBSCRIPTION_IDS.map((id3) => [id3, false]));
   try {
-    const root = testingRuntimeDownload ? join42(testingRuntimeDownload.target, "e2e") : await bundledE2eRoot();
-    const store2 = join42(root, "node_modules/e2e/dist/oauth/store.js");
+    const root = testingRuntimeDownload ? join44(testingRuntimeDownload.target, "e2e") : await bundledE2eRoot();
+    const store2 = join44(root, "node_modules/e2e/dist/oauth/store.js");
     const url3 = pathToFileURL6(store2);
     const module2 = await import(url3.href);
     const stored = new Set(await module2.defaultCredentialStore().list());
@@ -152914,7 +153587,7 @@ function detectedModel(source) {
   return compatible ? { provider: "openai-compatible", endpoint: compatible[1], model: compatible[2] } : {};
 }
 async function dependencyVersion(root, name2, manifest) {
-  const installed2 = await readFile20(join42(root, "node_modules", name2, "package.json"), "utf8").then((value) => JSON.parse(value).version, () => void 0).catch(() => void 0);
+  const installed2 = await readFile21(join44(root, "node_modules", name2, "package.json"), "utf8").then((value) => JSON.parse(value).version, () => void 0).catch(() => void 0);
   if (typeof installed2 === "string") return installed2;
   for (const field2 of ["dependencies", "devDependencies"]) {
     const entries = manifest[field2];
@@ -152927,15 +153600,15 @@ function hasE2eRegistration(value) {
   return Boolean(servers && typeof servers === "object" && servers.e2e);
 }
 async function inspectTestingSetup(root, configPath) {
-  const manifest = await readFile20(join42(root, "package.json"), "utf8").then((value) => JSON.parse(value), () => ({})).catch(() => ({}));
-  const source = configPath ? await readFile20(configPath, "utf8").catch(() => "") : "";
+  const manifest = await readFile21(join44(root, "package.json"), "utf8").then((value) => JSON.parse(value), () => ({})).catch(() => ({}));
+  const source = configPath ? await readFile21(configPath, "utf8").catch(() => "") : "";
   const [e2eVersion, mobileVersion] = await Promise.all([
     dependencyVersion(root, "e2e", manifest),
     dependencyVersion(root, "@e2e-dev/mobile", manifest)
   ]);
   const mcpRegistrations = [];
   for (const relativePath of [".mcp.json", ".cursor/mcp.json"]) {
-    const registered2 = await readFile20(join42(root, relativePath), "utf8").then((value) => hasE2eRegistration(JSON.parse(value)), () => false).catch(() => false);
+    const registered2 = await readFile21(join44(root, relativePath), "utf8").then((value) => hasE2eRegistration(JSON.parse(value)), () => false).catch(() => false);
     if (registered2) mcpRegistrations.push(relativePath);
   }
   return {
@@ -152944,14 +153617,14 @@ async function inspectTestingSetup(root, configPath) {
       ...e2eVersion ? { e2e: e2eVersion } : {},
       ...mobileVersion ? { mobile: mobileVersion } : {}
     },
-    skillInstalled: await lstat3(join42(root, ".agents/skills/e2e/SKILL.md")).then((value) => value.isFile(), () => false),
+    skillInstalled: await lstat3(join44(root, ".agents/skills/e2e/SKILL.md")).then((value) => value.isFile(), () => false),
     mcpRegistrations,
     loginStatus: await readTestingLoginStatus()
   };
 }
 async function readTestingModelPreference() {
   try {
-    const parsed = JSON.parse(await readFile20(PREFERENCE_FILE, "utf8"));
+    const parsed = JSON.parse(await readFile21(PREFERENCE_FILE, "utf8"));
     const providerId = parsed.provider;
     if (!provider(providerId) || providerId === "none" || !cleanText(parsed.model)) return;
     return { provider: providerId, model: parsed.model.trim(), ...cleanText(parsed.endpoint) ? { endpoint: parsed.endpoint.trim() } : {} };
@@ -152960,18 +153633,18 @@ async function readTestingModelPreference() {
   }
 }
 async function saveTestingModelPreference(preference) {
-  await mkdir12(TESTING_DIRECTORY, { recursive: true, mode: 448 });
+  await mkdir13(TESTING_DIRECTORY, { recursive: true, mode: 448 });
   if (!preference) {
-    await unlink8(PREFERENCE_FILE).catch(() => void 0);
+    await unlink9(PREFERENCE_FILE).catch(() => void 0);
     return;
   }
   if (!provider(preference.provider) || !cleanText(preference.model)) throw new ExpectedOperationError("invalid_input", "Choose a supported provider and model.");
-  const temporary = `${PREFERENCE_FILE}.${randomUUID11()}.tmp`;
+  const temporary = `${PREFERENCE_FILE}.${randomUUID12()}.tmp`;
   try {
-    await writeFile13(temporary, JSON.stringify({ provider: preference.provider, model: preference.model.trim(), ...cleanText(preference.endpoint) ? { endpoint: preference.endpoint.trim() } : {} }, null, 2) + "\n", { mode: 384 });
-    await rename8(temporary, PREFERENCE_FILE);
+    await writeFile14(temporary, JSON.stringify({ provider: preference.provider, model: preference.model.trim(), ...cleanText(preference.endpoint) ? { endpoint: preference.endpoint.trim() } : {} }, null, 2) + "\n", { mode: 384 });
+    await rename9(temporary, PREFERENCE_FILE);
   } finally {
-    await unlink8(temporary).catch(() => void 0);
+    await unlink9(temporary).catch(() => void 0);
   }
 }
 function modelSource(options) {
@@ -153023,20 +153696,20 @@ var IGNORE = ["node_modules/", ".e2e/artifacts/", ".e2e/cache/", ".e2e/sessions/
 function packageManager(root, manifest) {
   const declared = typeof manifest.packageManager === "string" ? manifest.packageManager.split("@")[0] : "";
   if (declared === "pnpm" || declared === "yarn" || declared === "bun" || declared === "npm") return declared;
-  if (existsSync11(join42(root, "pnpm-lock.yaml"))) return "pnpm";
-  if (existsSync11(join42(root, "yarn.lock"))) return "yarn";
-  if (existsSync11(join42(root, "bun.lock")) || existsSync11(join42(root, "bun.lockb"))) return "bun";
+  if (existsSync11(join44(root, "pnpm-lock.yaml"))) return "pnpm";
+  if (existsSync11(join44(root, "yarn.lock"))) return "yarn";
+  if (existsSync11(join44(root, "bun.lock")) || existsSync11(join44(root, "bun.lockb"))) return "bun";
   return "npm";
 }
 async function skillFiles() {
   const runtime2 = await bundledE2eRoot();
-  const root = join42(runtime2, "node_modules/e2e/skills/e2e");
+  const root = join44(runtime2, "node_modules/e2e/skills/e2e");
   const files = [];
   const walk3 = async (directory2) => {
-    for (const entry2 of await readdir15(directory2, { withFileTypes: true })) {
-      const child = join42(directory2, entry2.name);
+    for (const entry2 of await readdir17(directory2, { withFileTypes: true })) {
+      const child = join44(directory2, entry2.name);
       if (entry2.isDirectory()) await walk3(child);
-      else if (entry2.isFile()) files.push({ relative: relative9(root, child), content: await readFile20(child, "utf8") });
+      else if (entry2.isFile()) files.push({ relative: relative9(root, child), content: await readFile21(child, "utf8") });
     }
   };
   await walk3(root);
@@ -153064,8 +153737,8 @@ async function planTestingSetup(projectPath4, input2) {
     if (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && ["127.0.0.1", "localhost", "::1"].includes(endpoint.hostname))) throw new ExpectedOperationError("invalid_input", "Use HTTPS unless the model endpoint is loopback.");
   }
   const options = { ...input2, targets, ...cleanText(input2.model) ? { model: input2.model.trim() } : {}, ...cleanText(input2.endpoint) ? { endpoint: input2.endpoint.trim() } : {} };
-  const packagePath = join42(root, "package.json");
-  const originalPackage = await readFile20(packagePath, "utf8").catch(() => "{}\n");
+  const packagePath = join44(root, "package.json");
+  const originalPackage = await readFile21(packagePath, "utf8").catch(() => "{}\n");
   let manifest;
   try {
     manifest = JSON.parse(originalPackage);
@@ -153080,7 +153753,7 @@ async function planTestingSetup(projectPath4, input2) {
   const writes = [];
   const actions = [];
   const add = async (relativePath, content, kind4 = "file", preserve = false) => {
-    const path = join42(root, relativePath);
+    const path = join44(root, relativePath);
     const existing = await fileHash(path);
     if (existing.startsWith("blocked:")) throw new ExpectedOperationError("invalid_input", `${relativePath} is not a regular file; setup will not replace it.`);
     if (preserve && existing !== "missing") {
@@ -153097,21 +153770,21 @@ async function planTestingSetup(projectPath4, input2) {
   await add("package.json", nextPackage);
   await add("e2e.config.ts", setupConfigSource(options), "file", true);
   await add("tests/example.e2e.ts", EXAMPLE, "file", true);
-  const ignorePath = join42(root, ".gitignore");
-  const ignore = await readFile20(ignorePath, "utf8").catch(() => "");
+  const ignorePath = join44(root, ".gitignore");
+  const ignore = await readFile21(ignorePath, "utf8").catch(() => "");
   const missing = IGNORE.filter((entry2) => !ignore.split(/\r?\n/).includes(entry2));
   if (missing.length) await add(".gitignore", `${ignore}${ignore && !ignore.endsWith("\n") ? "\n" : ""}${missing.join("\n")}
 `);
   else actions.push({ action: "skip", path: ".gitignore", detail: "E2E outputs are already ignored." });
   if (options.installSkill) {
-    const skillRoot = join42(root, ".agents/skills/e2e");
+    const skillRoot = join44(root, ".agents/skills/e2e");
     const existing = await lstat3(skillRoot).catch(() => void 0);
     if (existing) actions.push({ action: "skip", path: ".agents/skills/e2e", detail: "Existing skill is preserved." });
-    else for (const file4 of await skillFiles()) await add(join42(".agents/skills/e2e", file4.relative), file4.content, "skill");
+    else for (const file4 of await skillFiles()) await add(join44(".agents/skills/e2e", file4.relative), file4.content, "skill");
   }
   if (options.registerMcp) {
     for (const relativePath of [".mcp.json", ".cursor/mcp.json"]) {
-      const source = await readFile20(join42(root, relativePath), "utf8").catch(() => "{}");
+      const source = await readFile21(join44(root, relativePath), "utf8").catch(() => "{}");
       let mcp;
       try {
         mcp = JSON.parse(source);
@@ -153128,7 +153801,7 @@ async function planTestingSetup(projectPath4, input2) {
   if (options.installDependencies) actions.push({ action: "update", path: manager === "npm" ? "package-lock.json" : manager === "pnpm" ? "pnpm-lock.yaml" : manager === "yarn" ? "yarn.lock" : "bun.lock", detail: `Run ${installCommand}.` });
   const observed = {};
   for (const write10 of writes) observed[write10.relativePath] = await fileHash(write10.path);
-  const id3 = hash4(JSON.stringify({ root, options, observed, actions, manager, nonce: randomUUID11() }));
+  const id3 = hash4(JSON.stringify({ root, options, observed, actions, manager, nonce: randomUUID12() }));
   const plan = { id: id3, projectPath: root, options, packageManager: manager, installCommand, actions, createdAt: (/* @__PURE__ */ new Date()).toISOString(), writes, observed };
   keepMapBounded(plans);
   plans.set(id3, plan);
@@ -153167,19 +153840,19 @@ function answerTestingSetup(id3, value) {
   return true;
 }
 async function atomicWrite(write10) {
-  await mkdir12(dirname17(write10.path), { recursive: true, mode: write10.kind === "skill" ? 493 : void 0 });
-  const temporary = `${write10.path}.${randomUUID11()}.tmp`;
+  await mkdir13(dirname18(write10.path), { recursive: true, mode: write10.kind === "skill" ? 493 : void 0 });
+  const temporary = `${write10.path}.${randomUUID12()}.tmp`;
   try {
-    await writeFile13(temporary, write10.content, "utf8");
-    await rename8(temporary, write10.path);
+    await writeFile14(temporary, write10.content, "utf8");
+    await rename9(temporary, write10.path);
   } finally {
-    await unlink8(temporary).catch(() => void 0);
+    await unlink9(temporary).catch(() => void 0);
   }
 }
 function applyTestingSetup(planId) {
   const plan = plans.get(planId);
   if (!plan) throw new ExpectedOperationError("invalid_input", "Preview setup again; that plan is no longer available.");
-  const operation = { id: randomUUID11(), kind: "apply", status: "running", message: "Validating setup plan\u2026", completed: 0, total: plan.writes.length + (plan.options.installDependencies ? 1 : 0), applied: [], abort: new AbortController() };
+  const operation = { id: randomUUID12(), kind: "apply", status: "running", message: "Validating setup plan\u2026", completed: 0, total: plan.writes.length + (plan.options.installDependencies ? 1 : 0), applied: [], abort: new AbortController() };
   keepMapBounded(operations);
   operations.set(operation.id, operation);
   void (async () => {
@@ -153230,13 +153903,13 @@ function applyTestingSetup(planId) {
 }
 async function e2eLogin(providerId, callbacks) {
   const root = await bundledE2eRoot();
-  const login = join42(root, "node_modules/e2e/dist/oauth/login.js");
+  const login = join44(root, "node_modules/e2e/dist/oauth/login.js");
   const url3 = pathToFileURL6(login);
   const module2 = await import(url3.href);
   return module2.login(providerId, { callbacks });
 }
 function startTestingLogin(id3, runLogin = e2eLogin) {
-  const operation = { id: randomUUID11(), kind: "login", status: "running", message: "Starting sign-in\u2026", completed: 0, total: 1, applied: [], abort: new AbortController() };
+  const operation = { id: randomUUID12(), kind: "login", status: "running", message: "Starting sign-in\u2026", completed: 0, total: 1, applied: [], abort: new AbortController() };
   keepMapBounded(operations);
   operations.set(operation.id, operation);
   void (async () => {
@@ -153277,6 +153950,16 @@ function startTestingLogin(id3, runLogin = e2eLogin) {
 var read2 = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 var write2 = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 var destructive2 = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+async function connectedPhysicalIos(deviceId3) {
+  const device3 = (await listIosDevices()).find((entry2) => entry2.udid === deviceId3);
+  if (!device3 || device3.state !== "connected" || device3.pairingState !== "paired")
+    throw new ExpectedOperationError("device_unavailable", "The selected iPhone or iPad is not connected and paired. Reconnect and trust this Mac, then refresh Devices.");
+  return device3;
+}
+function assertKindMatchesPlatform(device3) {
+  if (device3.kind === "simulator" && device3.platform !== "ios") throw new ExpectedOperationError("invalid_input", "A simulator is an iOS device; use kind emulator for Android.");
+  if (device3.kind === "emulator" && device3.platform !== "android") throw new ExpectedOperationError("invalid_input", "An emulator is an Android device; use kind simulator for iOS.");
+}
 var appVisibility2 = { ui: { visibility: ["app"] } };
 var sharedVisibility2 = { ui: { visibility: ["app", "model"] } };
 function singleExpression(text9) {
@@ -153309,8 +153992,9 @@ function safe2(handler) {
     try {
       return await handler(input2);
     } catch (error113) {
-      captureServerError(error113, "testing.tool");
-      return { isError: true, content: [{ type: "text", text: errorMessage(error113) }] };
+      const reported = withAgentDeviceHint(error113, errorHint, errorMessage);
+      captureServerError(reported, "testing.tool");
+      return { isError: true, content: [{ type: "text", text: errorMessage(reported) }] };
     }
   };
 }
@@ -153487,12 +154171,13 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       foregroundPlatform: external_exports.enum(["ios", "android"]).optional(),
       foregroundBundleId: external_exports.string().min(1).max(512).optional(),
       foregroundDeviceId: deviceIdSchema.optional().describe("With foregroundPid, for an iOS simulator app the device's app list leaves out (Apple's own apps)."),
-      foregroundPid: external_exports.number().int().positive().optional()
+      foregroundPid: external_exports.number().int().positive().optional(),
+      foregroundKind: external_exports.enum(["simulator", "physical"]).optional().describe("With foregroundPid, whether the device is a physical iPhone or iPad (resolved through devicectl) or a simulator.")
     },
     annotations: read2,
     _meta: appVisibility2
-  }, safe2(async ({ projectPath: selected, foregroundPlatform, foregroundBundleId, foregroundDeviceId, foregroundPid }) => {
-    const resolved = foregroundBundleId ?? (foregroundPlatform === "ios" && foregroundDeviceId && foregroundPid ? await (matrix.foregroundBundle ?? simulatorBundleForPid)(foregroundDeviceId, foregroundPid).catch(() => void 0) : void 0);
+  }, safe2(async ({ projectPath: selected, foregroundPlatform, foregroundBundleId, foregroundDeviceId, foregroundPid, foregroundKind }) => {
+    const resolved = foregroundBundleId ?? (foregroundPlatform === "ios" && foregroundDeviceId && foregroundPid ? await (matrix.foregroundBundle ?? (foregroundKind === "physical" ? physicalBundleForPid : simulatorBundleForPid))(foregroundDeviceId, foregroundPid).catch(() => void 0) : void 0);
     const bundleId3 = resolved && !LAUNCHER_APP.test(resolved) ? resolved : void 0;
     const project = await inspectProject(selected, foregroundPlatform && bundleId3 ? { platform: foregroundPlatform, bundleId: bundleId3 } : void 0);
     const needsRuntime = project.runtimeMode === "bundled" && testingRuntimeDownload && testingRuntimeDownload.progress.phase !== "ready";
@@ -153610,22 +154295,89 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     recordTestingSetupOperation("preference", "succeeded", preference?.provider);
     return dataResult2({ saved: Boolean(preference) });
   }));
+  K3(server, "mobile_testing_ios_signing", {
+    title: "Read the iPhone signing team",
+    description: "List the signing teams in the keychain and report which team signs the test runner on a physical iPhone, and whether an environment variable, the saved choice, the project or the keychain picked it.",
+    inputSchema: { projectPath: projectPath3.optional() },
+    annotations: read2,
+    _meta: appVisibility2
+  }, safe2(async ({ projectPath: selected }) => dataResult2({ ...await iosSigningStatus({ projectPath: selected }) })));
+  K3(server, "mobile_testing_ios_signing_team", {
+    title: "Choose the iPhone signing team",
+    description: "Save the team that signs the test runner on a physical iPhone, or clear the choice. An environment variable still overrides it. A changed team restarts a stale runner daemon so the runner rebuilds.",
+    inputSchema: { teamId: external_exports.string().regex(/^[A-Za-z0-9]{10}$/).optional(), projectPath: projectPath3.optional() },
+    annotations: write2,
+    _meta: appVisibility2
+  }, safe2(async ({ teamId, projectPath: selected }) => {
+    await saveIosTeam(teamId);
+    recordTestingSetupOperation("signing", "succeeded");
+    await ensureIosSigning({ projectPath: selected }).catch(() => void 0);
+    return dataResult2({ ...await iosSigningStatus({ projectPath: selected }) });
+  }));
   K3(server, "mobile_testing_read_tree", {
     title: "Read the runner's element tree",
     description: "Read the element tree the e2e runner queries, for the app the device is already showing. The recorder names selectors from this so role vocabulary and name sources match what the test will run against.",
     inputSchema: {
       deviceId: deviceIdSchema,
-      platform: external_exports.enum(["ios", "android"]).describe("The mirrored device's platform: an iOS simulator's deviceId is its UDID, an Android emulator's its adb serial."),
+      platform: external_exports.enum(["ios", "android"]).describe("The mirrored device's platform: iOS uses a simulator or hardware UDID, Android an emulator serial."),
+      kind: external_exports.enum(["simulator", "emulator", "physical"]).optional(),
       projectPath: projectPath3,
       bundleId: external_exports.string().min(1).max(512).describe("The target's bundle id, from the project's e2e config.")
     },
     annotations: read2,
     _meta: appVisibility2
-  }, safe2(async ({ deviceId: deviceId3, platform: platform7, projectPath: selected, bundleId: bundleId3 }) => {
+  }, safe2(async ({ deviceId: deviceId3, platform: platform7, kind: kind4, projectPath: selected, bundleId: bundleId3 }) => {
+    assertKindMatchesPlatform({ kind: kind4, platform: platform7 });
+    if (kind4 === "physical" && platform7 === "ios") {
+      await connectedPhysicalIos(deviceId3);
+      await ensureIosSigning({ projectPath: selected });
+    }
     const project = await inspectProject(selected, { platform: platform7, bundleId: bundleId3 });
     const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
     const { tree, screen } = await devices3.read({ deviceId: deviceId3, platform: platform7, projectPath: selected, runtimeRoot, bundleId: bundleId3 });
     return dataResult2({ tree, ...screen ? { screen } : {} });
+  }));
+  K3(server, "mobile_testing_physical_app", {
+    title: "Check app on physical device",
+    description: "Check whether a selected app is installed on a connected iPhone, iPad or Android phone.",
+    inputSchema: { platform: external_exports.enum(["ios", "android"]), deviceId: deviceIdSchema, bundleId: external_exports.string().min(1).max(512) },
+    annotations: read2,
+    _meta: appVisibility2
+  }, safe2(async ({ platform: platform7, deviceId: deviceId3, bundleId: bundleId3 }) => {
+    if (platform7 === "android") {
+      if (!matrix.ops?.physicalAndroid) throw new ExpectedOperationError("unsupported_platform", "Physical Android app discovery is unavailable.");
+      return dataResult2({ installed: await matrix.ops.physicalAndroid.hasApp(deviceId3, bundleId3) });
+    }
+    await connectedPhysicalIos(deviceId3);
+    if (!matrix.ops?.physicalIos) throw new ExpectedOperationError("unsupported_platform", "Physical iOS app discovery is unavailable.");
+    return dataResult2({ installed: await matrix.ops.physicalIos.hasApp(deviceId3, bundleId3) });
+  }));
+  K3(server, "mobile_testing_physical_launch", {
+    title: "Open app on physical iOS device",
+    description: "Launch an installed app on a connected iPhone or iPad.",
+    inputSchema: { deviceId: deviceIdSchema, bundleId: external_exports.string().min(1).max(512) },
+    annotations: write2,
+    _meta: appVisibility2
+  }, safe2(async ({ deviceId: deviceId3, bundleId: bundleId3 }) => {
+    await connectedPhysicalIos(deviceId3);
+    if (!matrix.ops?.physicalIos) throw new ExpectedOperationError("unsupported_platform", "Physical iOS app launch is unavailable.");
+    if (!await matrix.ops.physicalIos.hasApp(deviceId3, bundleId3)) throw new ExpectedOperationError("app_unavailable", `App not installed: ${bundleId3}. Build for a physical iPhone and install it on this device.`);
+    await matrix.ops.physicalIos.launch(deviceId3, bundleId3);
+    return dataResult2({ opened: true });
+  }));
+  K3(server, "mobile_testing_fill", {
+    title: "Enter recorded text on a physical iOS device",
+    description: "Apply the recorded field fill through the runner's device session.",
+    inputSchema: { deviceId: deviceIdSchema, projectPath: projectPath3, bundleId: external_exports.string().min(1).max(512), nodeId: external_exports.string().min(1).max(128), text: external_exports.string().max(1e4) },
+    annotations: write2,
+    _meta: appVisibility2
+  }, safe2(async ({ deviceId: deviceId3, projectPath: selected, bundleId: bundleId3, nodeId, text: text9 }) => {
+    await connectedPhysicalIos(deviceId3);
+    await ensureIosSigning({ projectPath: selected });
+    const project = await inspectProject(selected, { platform: "ios", bundleId: bundleId3 });
+    const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
+    await devices3.fillNode({ deviceId: deviceId3, platform: "ios", projectPath: selected, runtimeRoot, bundleId: bundleId3 }, nodeId, text9);
+    return dataResult2({ ok: true });
   }));
   K3(server, "mobile_testing_set_target", {
     title: "Pin a Testing Studio test to an app",
@@ -153677,6 +154429,10 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     const failure5 = describeFailure(result4, source);
     if (!failure5) return;
     lane.failure = failure5;
+    if (read12.physical) {
+      failure5.elementsError = "The device's screen was not re-read after the failure on a physical device; see the failing step and its screenshot.";
+      return;
+    }
     if (!read12.bundleId) {
       failure5.elementsError = "No app id is known for this device, so its screen was not read.";
       return;
@@ -153747,13 +154503,14 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
   }));
   K3(server, "mobile_testing_run_matrix", {
     title: "Run a recorded test on several devices",
-    description: "Run one saved test on several devices at once, one independent lane per device (iOS and Android can be mixed), and return a matrixId immediately; read progress with mobile_testing_run_progress. At most `limit` lanes run at once (default 3, max 8); the rest are queued. Devices that are off are booted. In bundled mode a device missing the app gets it installed by copying it from another booted device that has it (one in the run first); otherwise that lane fails with \"App not installed\"; `apps` defaults to the apps the test is pinned to, and a platform with no app is refused, naming the fix. In a project with its own e2e config each lane runs the config's target for the device's platform (or `targets`) on that device, a device missing the app gets it copied the same way, and the target's engine must be a direct mobile(...) call. A failure on one device does not stop the others, and its lane carries `failure` (line, error, screen). projectPath defaults to the Testing Studio tab's project.",
+    description: "Run one saved test on several devices at once, one independent lane per device (iOS and Android can be mixed), and return a matrixId immediately; read progress with mobile_testing_run_progress. At most `limit` lanes run at once (default 3, max 8); the rest are queued. Simulators and emulators that are off are booted; a missing app may be copied from another booted virtual device. For a connected, paired iPhone or iPad pass kind physical and its hardware UDID from mobile_list_ios_devices; the app must already be installed for physical hardware. For an authorized, unlocked Android phone pass platform android, kind physical and its adb serial; a missing app may be copied from another Android device if its ABIs match. `apps` defaults to the apps the test is pinned to. In project mode each lane runs the config's target for its platform, whose engine must be a direct mobile(...) call. A failure on one device does not stop the others. projectPath defaults to the Testing Studio tab's project.",
     inputSchema: {
       projectPath: projectPath3.optional(),
       relativePath: external_exports.string().min(1).max(512).describe("The test to run, relative to the project."),
       devices: external_exports.array(external_exports.object({
-        deviceId: deviceIdSchema.describe("An iOS simulator UDID, an Android serial, or an avd: id from the device lists."),
+        deviceId: deviceIdSchema.describe("An iOS simulator UDID, physical iOS hardware UDID, Android serial, or avd: id from device discovery."),
         platform: external_exports.enum(["ios", "android"]),
+        kind: external_exports.enum(["simulator", "emulator", "physical"]).optional(),
         name: external_exports.string().min(1).max(128).optional().describe("A label for the lane.")
       })).min(1).max(16),
       apps: external_exports.object({ ios: external_exports.string().min(1).max(512).optional(), android: external_exports.string().min(1).max(512).optional() }).optional().describe("The app id per platform: the iOS bundle id and the Android package name. Defaults to the apps the test is pinned to. Ignored for a project with its own e2e config, which uses its targets' apps."),
@@ -153773,6 +154530,18 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     const unique = new Set(input2.devices.map((device3) => device3.deviceId));
     if (unique.size !== input2.devices.length) throw new ExpectedOperationError("invalid_input", "Each device can appear only once in a matrix.");
     if (!matrix.ops) throw new ExpectedOperationError("unsupported_platform", "This server cannot prepare devices for a matrix run.");
+    const busy = new Set(registry3.busyDevices());
+    for (const device3 of input2.devices) {
+      assertKindMatchesPlatform(device3);
+      if (device3.kind === "physical" && busy.has(device3.deviceId))
+        throw new ExpectedOperationError("device_unavailable", `${device3.name ?? "This device"} is already running a test. Wait for it to finish or cancel it, then run again.`);
+      if (device3.kind === "physical") {
+        if (device3.platform === "ios") await connectedPhysicalIos(device3.deviceId);
+        else if (!matrix.ops.physicalAndroid) throw new ExpectedOperationError("unsupported_platform", "Physical Android test runs are unavailable on this server.");
+        else await matrix.ops.physicalAndroid.ready(device3.deviceId);
+      }
+    }
+    if (input2.devices.some((device3) => device3.kind === "physical" && device3.platform === "ios")) await ensureIosSigning({ projectPath: projectPathValue });
     const first = input2.devices[0];
     const { request: request2, project } = await prepareRequest({ ...input2, platform: first.platform, ...input2.apps[first.platform] ? { bundleId: input2.apps[first.platform] } : {} });
     if (project.runtimeMode === "project") {
@@ -153781,9 +154550,10 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
       const projectExecutor = createLaneExecutor({
         ops: matrix.ops,
         projectMode: true,
+        projectPath: input2.projectPath,
         apps: Object.fromEntries(Object.entries(lanes).map(([platform7, target3]) => [platform7, target3.bundleId])),
         runTest: (lane, deviceId3, signal, onProgress) => runTest(
-          { ...request2, configPath: project.configPath, target: lanes[lane.platform].name, projectLane: { target: lanes[lane.platform].name, device: deviceId3 } },
+          { ...request2, configPath: project.configPath, target: lanes[lane.platform].name, projectLane: { target: lanes[lane.platform].name, device: deviceId3, ...lane.kind === "physical" && lane.platform === "ios" ? { stateDir: projectStateDir(request2.projectPath) } : {} } },
           { release: () => devices3.releaseOn([lane.deviceId, deviceId3]), onProgress, signal }
         )
       });
@@ -153798,12 +154568,13 @@ function registerTestingTools(server, projects, devices3 = new TestingDevices(),
     const executor = createLaneExecutor({
       ops: matrix.ops,
       apps: input2.apps,
+      projectPath: input2.projectPath,
       runTest: async (lane, deviceId3, signal, onProgress) => {
         const result4 = await runTest(
           { ...request2, bundledTarget: { platform: lane.platform, bundleId: input2.apps[lane.platform], device: deviceId3 } },
           { release: () => devices3.releaseOn([lane.deviceId, deviceId3]), onProgress, signal }
         );
-        await attachFailure(lane, result4, request2.untilSource ?? "", { deviceId: deviceId3, platform: lane.platform, projectPath: input2.projectPath, runtimeRoot: project.runtime.root, bundleId: input2.apps[lane.platform] });
+        await attachFailure(lane, result4, request2.untilSource ?? "", { deviceId: deviceId3, platform: lane.platform, projectPath: input2.projectPath, runtimeRoot: project.runtime.root, bundleId: input2.apps[lane.platform], physical: lane.kind === "physical" && lane.platform === "ios" });
         return result4;
       }
     });
@@ -154152,8 +154923,14 @@ var TestingAgentRecordings = class {
     if (reported?.deviceId && reported.bundleId && !bundled) return { ...reported, projectPath: projectPath4, picked };
     const problems = [];
     let device3;
-    if (reported?.deviceId) device3 = { deviceId: reported.deviceId, platform: reported.platform };
-    else if (ops?.bootedDevices) {
+    if (reported?.deviceId) {
+      if (reported.kind === "physical") {
+        const physical3 = reported.platform === "ios" ? ops?.physicalIos : ops?.physicalAndroid;
+        if (!physical3) refused("Physical device recording is unavailable on this server.");
+        await physical3.ready(reported.deviceId);
+      }
+      device3 = { deviceId: reported.deviceId, platform: reported.platform };
+    } else if (ops?.bootedDevices) {
       const found = (await Promise.all(["ios", "android"].map(async (platform7) => (await ops.bootedDevices(platform7).catch(() => [])).map((entry2) => ({ ...entry2, platform: platform7 }))))).flat();
       if (found.length === 1) {
         device3 = found[0];
@@ -154163,7 +154940,7 @@ var TestingAgentRecordings = class {
     } else problems.push("Boot an iOS simulator or Android emulator and mirror it in Mobile Dev.");
     let bundleId3 = "";
     if (device3) {
-      const front = ops?.foregroundApp ? await ops.foregroundApp(device3.platform, device3.deviceId).catch(() => null) : null;
+      const front = reported?.kind === "physical" && device3.platform === "ios" ? null : ops?.foregroundApp ? await ops.foregroundApp(device3.platform, device3.deviceId).catch(() => null) : null;
       const foreground = front && !LAUNCHER_APP.test(front) ? front : "";
       if (bundled) {
         bundleId3 = foreground || reported?.bundleId || "";
@@ -154186,7 +154963,7 @@ var TestingAgentRecordings = class {
     if (problems.length > 0 || !device3) {
       refused(`Cannot start recording yet. ${problems.join(" ")} Then begin again.`);
     }
-    return { projectPath: projectPath4, deviceId: device3.deviceId, platform: device3.platform, bundleId: bundleId3, picked };
+    return { projectPath: projectPath4, deviceId: device3.deviceId, platform: device3.platform, ...reported?.kind === "physical" ? { kind: "physical" } : {}, bundleId: bundleId3, picked };
   }
   /**
    * The runner's element tree as the agent's eyes.
@@ -154529,6 +155306,7 @@ function registerTestingAgentTools(server, devices3, recordings = new TestingAge
       projectPath: external_exports.string().max(4096),
       deviceId: deviceIdSchema.or(external_exports.literal("")),
       platform: external_exports.enum(["ios", "android"]).optional(),
+      kind: external_exports.literal("physical").optional(),
       bundleId: external_exports.string().max(512)
     },
     annotations: write3,
@@ -155468,16 +156246,16 @@ var GdbConnection = class {
 };
 
 // packages/core/src/cpu/simulator.ts
-import { execFile as execFile14, spawn as spawn8 } from "node:child_process";
+import { execFile as execFile16, spawn as spawn8 } from "node:child_process";
 import { access as access7 } from "node:fs/promises";
 import { createServer as createServer3 } from "node:net";
 import { resolve as resolve11 } from "node:path";
-import { promisify as promisify12 } from "node:util";
-var execute10 = promisify12(execFile14);
+import { promisify as promisify14 } from "node:util";
+var execute12 = promisify14(execFile16);
 async function openSimulatorDebugserver(signal) {
   if (process.platform !== "darwin") throw new Error("iOS simulator CPU monitoring requires macOS.");
   const discoverySignal = AbortSignal.any([signal, AbortSignal.timeout(5e3)]);
-  const selection = await execute10("xcode-select", ["--print-path"], { signal: discoverySignal });
+  const selection = await execute12("xcode-select", ["--print-path"], { signal: discoverySignal });
   const directory2 = selection.stdout.trim();
   const binary2 = resolve11(directory2, "../SharedFrameworks/LLDB.framework/Resources/debugserver");
   try {
@@ -155925,12 +156703,12 @@ async function openPhysicalDebugserver(deviceId3, signal, helper = new URL("./io
 
 // packages/core/src/cpu/android.ts
 init_zod();
-import { execFile as execFile15 } from "node:child_process";
-import { promisify as promisify13 } from "node:util";
-import { createHash as createHash16, randomBytes as randomBytes5 } from "node:crypto";
-import { mkdtemp as mkdtemp3, readFile as readFile21, rm as rm7, writeFile as writeFile14 } from "node:fs/promises";
+import { execFile as execFile17 } from "node:child_process";
+import { promisify as promisify15 } from "node:util";
+import { createHash as createHash18, randomBytes as randomBytes5 } from "node:crypto";
+import { mkdtemp as mkdtemp3, readFile as readFile22, rm as rm7, writeFile as writeFile15 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
-import { join as join43 } from "node:path";
+import { join as join45 } from "node:path";
 import { StringDecoder as StringDecoder2 } from "node:string_decoder";
 
 // packages/core/src/cpu/android-counters.ts
@@ -155995,23 +156773,23 @@ var AndroidCpuSampler = class {
 // packages/core/src/cpu/android.ts
 init_protocol();
 init_native_telemetry();
-var execute11 = promisify13(execFile15);
+var execute13 = promisify15(execFile17);
 var abiSchema = external_exports.enum(["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]);
 var releaseSchema = external_exports.object({ binaries: external_exports.record(abiSchema, external_exports.object({ sha256: external_exports.string().regex(/^[a-f0-9]{64}$/) })) });
 var command2 = async (adb, args, signal) => {
-  const result4 = await execute11(adb, args, { signal, timeout: 1e4, maxBuffer: 1024 * 1024 });
+  const result4 = await execute13(adb, args, { signal, timeout: 1e4, maxBuffer: 1024 * 1024 });
   return result4.stdout;
 };
 async function loadAndroidCollector(root) {
   const manifest = new URL("release.json", root);
-  const releaseText = await readFile21(manifest, "utf8");
+  const releaseText = await readFile22(manifest, "utf8");
   const releaseJson = JSON.parse(releaseText);
   const release2 = releaseSchema.parse(releaseJson);
   const collector = /* @__PURE__ */ new Map();
   for (const abi of abiSchema.options) {
     const local = new URL(`${abi}/mobile-dev-cpu`, root);
-    const bytes = await readFile21(local);
-    const hash5 = createHash16("sha256");
+    const bytes = await readFile22(local);
+    const hash5 = createHash18("sha256");
     hash5.update(bytes);
     const sha256 = hash5.digest("hex");
     if (sha256 !== release2.binaries[abi].sha256) throw new Error(`The bundled Android CPU collector failed its integrity check for ${abi}.`);
@@ -156031,11 +156809,11 @@ async function deployAndroidCollector(adb, deviceId3, signal, collector, run5 = 
   const tokenText = token.toString("hex");
   const temporary = `${remote}-${tokenText}`;
   const hostTemporary = tmpdir4();
-  const prefix3 = join43(hostTemporary, "mobile-dev-cpu-");
+  const prefix3 = join45(hostTemporary, "mobile-dev-cpu-");
   const directory2 = await mkdtemp3(prefix3);
-  const localPath = join43(directory2, "mobile-dev-cpu");
+  const localPath = join45(directory2, "mobile-dev-cpu");
   try {
-    await writeFile14(localPath, binary2.bytes, { mode: 384 });
+    await writeFile15(localPath, binary2.bytes, { mode: 384 });
     signal.throwIfAborted();
     await run5(adb, ["-s", deviceId3, "push", localPath, temporary], signal);
     await run5(adb, ["-s", deviceId3, "shell", `chmod 700 ${temporary} && mv ${temporary} ${remote}`], signal);
@@ -156465,10 +157243,10 @@ function registerCpuTools(server, cpu, simulators, { apps = readDeviceApps, andr
 }
 
 // packages/core/src/performance-recordings.ts
-import { randomUUID as randomUUID13 } from "node:crypto";
-import { mkdir as mkdir13, readFile as readFile22, readdir as readdir16, rename as rename9, stat as stat12, writeFile as writeFile15, rm as rm9 } from "node:fs/promises";
-import { homedir as homedir9 } from "node:os";
-import { join as join45 } from "node:path";
+import { randomUUID as randomUUID14 } from "node:crypto";
+import { mkdir as mkdir14, readFile as readFile23, readdir as readdir18, rename as rename10, stat as stat13, writeFile as writeFile16, rm as rm9 } from "node:fs/promises";
+import { homedir as homedir10 } from "node:os";
+import { join as join47 } from "node:path";
 
 // packages/shared/src/recordings.ts
 init_zod();
@@ -156853,12 +157631,12 @@ init_protocol();
 // packages/core/src/fps/ios-hitch-trace.ts
 var import_saxes2 = __toESM(require_saxes(), 1);
 init_telemetry2();
-import { execFile as execFile16, spawn as spawn12 } from "node:child_process";
-import { randomUUID as randomUUID12 } from "node:crypto";
+import { execFile as execFile18, spawn as spawn12 } from "node:child_process";
+import { randomUUID as randomUUID13 } from "node:crypto";
 import { mkdtemp as mkdtemp4, rm as rm8 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
-import { join as join44 } from "node:path";
-import { promisify as promisify14 } from "node:util";
+import { join as join46 } from "node:path";
+import { promisify as promisify16 } from "node:util";
 
 // packages/core/src/fps/ios-hitch-events.ts
 var import_saxes = __toESM(require_saxes(), 1);
@@ -156997,7 +157775,7 @@ async function readIosHitchEvents(xml, pid3, offsetSeconds, end) {
 }
 
 // packages/core/src/fps/ios-hitch-trace.ts
-var execute12 = promisify14(execFile16);
+var execute14 = promisify16(execFile18);
 var tables = '/trace-toc/run[@number="1"]/data/table';
 var query = `${tables}[@schema="time-info"] | ${tables}[@schema="kdebug" and contains(@codes,'"0x31,0xca"')][1]`;
 function completed(child) {
@@ -157034,7 +157812,7 @@ async function exportIosHitches(path, pid3, originMs, end, signal) {
   const timeout = AbortSignal.timeout(18e4);
   const exportSignal = AbortSignal.any([signal, timeout]);
   const args = ["xctrace", "export", "--input", path];
-  const toc = await execute12("/usr/bin/xcrun", [...args, "--toc"], { signal: exportSignal, maxBuffer: 8 * 1024 * 1024 });
+  const toc = await execute14("/usr/bin/xcrun", [...args, "--toc"], { signal: exportSignal, maxBuffer: 8 * 1024 * 1024 });
   const clock = traceClock(toc.stdout);
   const offset = (clock.start - originMs) / 1e3;
   if (offset > 1e-3) throw new Error("Instruments missed the beginning of the recording.");
@@ -157056,15 +157834,15 @@ async function exportIosHitches(path, pid3, originMs, end, signal) {
 async function startIosHitchTrace(deviceId3, duration6, signal) {
   signal.throwIfAborted();
   const tempRoot = tmpdir5();
-  const prefix3 = join44(tempRoot, "mobile-dev-hitches-");
+  const prefix3 = join46(tempRoot, "mobile-dev-hitches-");
   const directory2 = await mkdtemp4(prefix3);
-  const trace2 = join44(directory2, "frames.trace");
-  const id3 = randomUUID12();
+  const trace2 = join46(directory2, "frames.trace");
+  const id3 = randomUUID13();
   const notification = `dev.mobile.hitches.${id3}`;
   const listener = new AbortController();
   const timeout = AbortSignal.timeout(45e3);
   const readySignal = AbortSignal.any([listener.signal, timeout, signal]);
-  const ready = execute12("/usr/bin/notifyutil", ["-1", notification], { signal: readySignal });
+  const ready = execute14("/usr/bin/notifyutil", ["-1", notification], { signal: readySignal });
   const child = spawn12("/usr/bin/xcrun", [
     "xctrace",
     "record",
@@ -157134,7 +157912,7 @@ async function startIosHitchTrace(deviceId3, duration6, signal) {
 
 // packages/core/src/performance-recordings.ts
 init_telemetry2();
-var RECORDINGS_DIRECTORY = join45(homedir9(), "Library/Application Support/mobile-dev/recordings");
+var RECORDINGS_DIRECTORY = join47(homedir10(), "Library/Application Support/mobile-dev/recordings");
 var RecordingStore = class {
   directory;
   constructor(directory2 = RECORDINGS_DIRECTORY) {
@@ -157142,21 +157920,21 @@ var RecordingStore = class {
   }
   async save(recording2) {
     const validated = recordingSchema.parse(recording2);
-    await mkdir13(this.directory, { recursive: true, mode: 448 });
-    const filename = join45(this.directory, `${validated.id}.json`);
+    await mkdir14(this.directory, { recursive: true, mode: 448 });
+    const filename = join47(this.directory, `${validated.id}.json`);
     const temporary = `${filename}.tmp`;
     const text9 = JSON.stringify(validated);
     try {
-      await writeFile15(temporary, text9, { mode: 384 });
-      await rename9(temporary, filename);
+      await writeFile16(temporary, text9, { mode: 384 });
+      await rename10(temporary, filename);
     } finally {
       await rm9(temporary, { force: true });
     }
   }
   async read(id3) {
     const validated = recordingIdSchema.parse(id3);
-    const filename = join45(this.directory, `${validated}.json`);
-    const text9 = await readFile22(filename, "utf8");
+    const filename = join47(this.directory, `${validated}.json`);
+    const text9 = await readFile23(filename, "utf8");
     const parsed = JSON.parse(text9);
     const recording2 = recordingSchema.parse(parsed);
     if (recording2.id !== validated) throw new Error("The saved recording ID does not match.");
@@ -157165,7 +157943,7 @@ var RecordingStore = class {
   async list(limit) {
     let entries;
     try {
-      entries = await readdir16(this.directory, { withFileTypes: true });
+      entries = await readdir18(this.directory, { withFileTypes: true });
     } catch (error113) {
       if (error113 instanceof Error && "code" in error113 && error113.code === "ENOENT") return [];
       throw error113;
@@ -157176,8 +157954,8 @@ var RecordingStore = class {
       const id3 = entry2.name.slice(0, -5);
       const parsed = recordingIdSchema.safeParse(id3);
       if (parsed.success === false) continue;
-      const filename = join45(this.directory, entry2.name);
-      const metadata4 = await stat12(filename);
+      const filename = join47(this.directory, entry2.name);
+      const metadata4 = await stat13(filename);
       candidates.push({ id: id3, modified: metadata4.mtimeMs });
     }
     candidates.sort((left, right) => right.modified - left.modified);
@@ -157207,7 +157985,7 @@ var PerformanceRecordings = class {
     if (this.disposed) throw new Error("The plugin server has closed.");
     const recording2 = {
       schemaVersion: 1,
-      id: randomUUID13(),
+      id: randomUUID14(),
       title: title2,
       target: target3,
       deviceName,
@@ -157831,6 +158609,71 @@ var traceSiftProfileInputSchema = external_exports.object({
   path: external_exports.string().min(1).max(16384),
   profileType: traceSiftProfileTypeSchema.default("auto")
 });
+var traceSiftCaptureUrlSchema = external_exports.string().trim().min(1).max(2048).refine((value) => {
+  try {
+    const url3 = new URL(value);
+    return url3.protocol === "http:" || url3.protocol === "https:";
+  } catch {
+    return false;
+  }
+}, "Enter an http:// or https:// address.");
+var traceSiftMetroUrlSchema = external_exports.string().trim().min(1).max(2048).refine((value) => {
+  try {
+    const url3 = new URL(value);
+    return (url3.protocol === "http:" || url3.protocol === "https:") && ["127.0.0.1", "localhost", "[::1]", "::1"].includes(url3.hostname) && url3.pathname === "/" && !url3.search && !url3.hash && !url3.username && !url3.password;
+  } catch {
+    return false;
+  }
+}, "Enter a Metro address such as http://127.0.0.1:8081.");
+var traceSiftRnTargetSchema = external_exports.object({
+  id: external_exports.string(),
+  title: external_exports.string(),
+  appId: external_exports.string().optional(),
+  deviceName: external_exports.string().optional(),
+  deviceId: external_exports.string().optional(),
+  /** Absent on React Natives that do not name their engine; present ones say `Hermes`. */
+  vm: external_exports.string().optional(),
+  /**
+   * Which of the two routes reaches this app. A debug build registers an
+   * inspector target with Metro; a release build has none and instead dials
+   * the CLI from the profiler package it carries. Older CLIs report neither
+   * field, and everything they do report is a Metro target.
+   */
+  transport: external_exports.enum(["metro", "release"]).default("metro"),
+  /** What kind of device a release build is running on, when the CLI could tell. */
+  deviceKind: external_exports.enum(["simulator", "device", "emulator"]).optional(),
+  /** The loopback port a release build dialled in on. */
+  port: external_exports.number().optional(),
+  supportsMultipleDebuggers: external_exports.boolean().default(false),
+  /** The one `record start --platform rn` would pick on its own. */
+  recommended: external_exports.boolean().default(false)
+});
+var traceSiftRnTargetsSchema = external_exports.object({
+  apiVersion: external_exports.literal(1),
+  platform: external_exports.literal("rn"),
+  metro: external_exports.string(),
+  /** The loopback port a release build would have dialled; absent on older CLIs. */
+  profilerPort: external_exports.number().optional(),
+  targets: external_exports.array(traceSiftRnTargetSchema)
+});
+var traceSiftCaptureSchema = external_exports.object({
+  apiVersion: external_exports.literal(1),
+  /** The Chrome `record launch` left open, when one is still alive. */
+  browser: external_exports.object({ url: external_exports.string() }).optional(),
+  /**
+   * The React Native app a running recording is attached to. Only an RN
+   * recording writes a target label, so its presence is what tells a reopened
+   * panel which of the two sources is live.
+   */
+  app: external_exports.object({ targetLabel: external_exports.string() }).optional(),
+  recording: external_exports.boolean(),
+  /** The trace the last recording wrote, which the panel analyzes by path. */
+  capture: external_exports.object({
+    path: external_exports.string(),
+    sizeBytes: external_exports.number().nonnegative(),
+    eventCount: external_exports.number().nonnegative()
+  }).optional()
+});
 var traceSiftSetupReasonSchema = external_exports.enum(["missing_cli", "needs_init", "unsupported", "startup_failed"]);
 var traceSiftReadinessSchema = external_exports.discriminatedUnion("status", [
   external_exports.object({ apiVersion: external_exports.literal(1), status: external_exports.literal("ready") }),
@@ -157979,17 +158822,24 @@ var traceSiftHandoffSchema = external_exports.object({ apiVersion: external_expo
 
 // packages/core/src/tracesift-client.ts
 import { spawn as spawn13 } from "node:child_process";
-import { createHash as createHash17, randomUUID as randomUUID14 } from "node:crypto";
+import { createHash as createHash19, randomUUID as randomUUID15 } from "node:crypto";
 import { openAsBlob } from "node:fs";
-import { mkdir as mkdir14, readFile as readFileAsync2, realpath as realpath3, rename as rename10, rm as rm10, stat as stat13, writeFile as writeFile16 } from "node:fs/promises";
-import { homedir as homedir10 } from "node:os";
-import { basename as basename10, join as join46 } from "node:path";
+import { chmod, copyFile as copyFile2, mkdir as mkdir15, readFile as readFileAsync2, readdir as readdir19, realpath as realpath3, rename as rename11, rm as rm10, stat as stat14, writeFile as writeFile17 } from "node:fs/promises";
+import { homedir as homedir11 } from "node:os";
+import { basename as basename10, delimiter as delimiter3, dirname as dirname19, join as join48 } from "node:path";
 import { createServer as createServer4 } from "node:net";
 import { setTimeout as delay6 } from "node:timers/promises";
 init_error_reporting();
 var STARTUP_TIMEOUT_MS = 6e4;
 var REQUEST_TIMEOUT_MS = 10 * 6e4;
 var EXPLORE_TIMEOUT_MS = 15e3;
+var RECORD_LAUNCH_TIMEOUT_MS = 6e4;
+var RECORD_START_TIMEOUT_MS = 6e4;
+var RECORD_STOP_TIMEOUT_MS = 4 * 6e4;
+var RECORD_CLOSE_TIMEOUT_MS = 3e4;
+var PROFILE_BUILD_TIMEOUT_MS = 30 * 6e4;
+var RECORD_TARGETS_TIMEOUT_MS = 3e4;
+var MAX_CLI_STDOUT_BYTES = 1024 * 1024;
 var SETUP_TIMEOUT_MS3 = 5 * 6e4;
 var SETUP_DIAGNOSTICS_MAX_BYTES = 16384;
 var EXPLORE_UNSUPPORTED = "This TraceSift service cannot open findings in the panel. Update TraceSift and restart it, or use Open in browser.";
@@ -158017,7 +158867,7 @@ function requireTraceSiftHost() {
 async function parseDescriptor(path) {
   let raw;
   try {
-    const metadata4 = await stat13(path);
+    const metadata4 = await stat14(path);
     if ((metadata4.mode & 63) !== 0) throw new TraceSiftError("TraceSift service.json permissions are unsafe. Restart TraceSift so it recreates the file with mode 0600.", "setup", "startup_failed");
     raw = JSON.parse(await readFileAsync2(path, "utf8"));
   } catch (error113) {
@@ -158061,17 +158911,118 @@ function responseError(status, body) {
   const message3 = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string" ? body.error : `TraceSift request failed with HTTP ${status}.`;
   return status < 500 ? new TraceSiftError(message3, "request") : new Error(`TraceSift request failed with HTTP ${status}.`);
 }
+function parseCliJson(output2) {
+  const text9 = output2.trim();
+  if (!text9.startsWith("{")) return;
+  let parsed;
+  try {
+    parsed = JSON.parse(text9);
+  } catch {
+    return;
+  }
+  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : void 0;
+}
+function cliFailure(diagnostics5, output2, code, failed) {
+  const said = diagnostics5.trim().replace(/^tracesift:\s*/, "");
+  if (/unknown command/i.test(said)) {
+    return new TraceSiftError("This TraceSift cannot record. Update @callstack/tracesift, run `tracesift init`, and retry.", "version");
+  }
+  if (/unknown option '?-{0,2}(platform|metro|target-id)'?/i.test(said)) {
+    return new TraceSiftError("This TraceSift cannot record React Native. Update @callstack/tracesift to 0.7.0 or newer (or point TRACE_SIFT_COMMAND at a newer build), run `tracesift init`, and retry.", "version");
+  }
+  const reported = parseCliJson(output2)?.error;
+  if (typeof reported === "string" && reported.trim()) return new TraceSiftError(reported.trim().slice(0, 1024), "request");
+  if (/xcodebuild\b.*(?:exit code|exited with (?:code|status))\s*65/i.test(said)) {
+    const errors = (output2 + "\n" + diagnostics5).split(/\r?\n/).map((line) => line.trim()).filter((line) => /\berror:|fatal error:/i.test(line) && !/^tracesift:/.test(line)).slice(-3).map((line) => line.slice(0, 300));
+    if (errors.length) return new TraceSiftError(`${said}
+${errors.join("\n")}`, "request");
+  }
+  return said ? new TraceSiftError(said, "request") : new Error(failed(code));
+}
+async function detectManager(present) {
+  for (const [lockfile, manager] of [["pnpm-lock.yaml", "pnpm"], ["yarn.lock", "yarn"], ["bun.lockb", "bun"], ["package-lock.json", "npm"]]) {
+    if (await present(lockfile)) return manager;
+  }
+  return "npm";
+}
+var PROFILER_PACKAGE = "@callstack/tracesift-profiler";
+var PROFILER_INSTALL_SPEC = `${PROFILER_PACKAGE}@0.7.0`;
+function profilerInstallArgs(manager, source = PROFILER_INSTALL_SPEC) {
+  const flag = manager === "yarn" || manager === "bun" ? "--dev" : "--save-dev";
+  return [manager === "npm" ? "install" : "add", flag, source];
+}
+async function profilerPodLinked(root) {
+  const ios3 = join48(root, "ios");
+  try {
+    const [lock, manifest, project, installedSpec, packageJson] = await Promise.all([
+      readFileAsync2(join48(ios3, "Podfile.lock"), "utf8"),
+      readFileAsync2(join48(ios3, "Pods", "Manifest.lock"), "utf8"),
+      readFileAsync2(join48(ios3, "Pods", "Pods.xcodeproj", "project.pbxproj"), "utf8"),
+      readFileAsync2(join48(ios3, "Pods", "Local Podspecs", "TracesiftProfiler.podspec.json"), "utf8"),
+      readFileAsync2(join48(root, "node_modules", "@callstack", "tracesift-profiler", "package.json"), "utf8")
+    ]);
+    const podPath = ':path: "../node_modules/@callstack/tracesift-profiler"';
+    const version6 = JSON.parse(packageJson).version;
+    const specVersion = JSON.parse(installedSpec).version;
+    return lock.trim() === manifest.trim() && lock.includes(`TracesiftProfiler:
+    ${podPath}`) && project.includes('path = "../../node_modules/@callstack/tracesift-profiler";') && typeof version6 === "string" && version6 === specVersion;
+  } catch {
+    return false;
+  }
+}
 var TraceSiftClient = class {
   ready;
   child;
   home;
   command;
-  constructor(command3 = process.env.TRACE_SIFT_COMMAND ?? "tracesift", home3) {
+  recordingsDirectory;
+  recordingProject;
+  constructor(command3 = process.env.TRACE_SIFT_COMMAND ?? "tracesift", home3, recordingsDirectory = join48(homedir11(), "Library/Application Support/mobile-dev/tracesift")) {
     this.command = command3;
-    this.home = home3 ?? process.env.TRACE_SIFT_HOME ?? join46(homedir10(), ".tracesift");
+    this.home = home3 ?? process.env.TRACE_SIFT_HOME ?? join48(homedir11(), ".tracesift");
+    this.recordingsDirectory = recordingsDirectory;
+  }
+  /** Recorded traces belong to Mobile Dev so they survive TraceSift service restarts. */
+  async listRecordedProfiles() {
+    const entries = await readdir19(this.recordingsDirectory, { withFileTypes: true }).catch((error113) => {
+      if (error113 instanceof Error && "code" in error113 && error113.code === "ENOENT") return [];
+      throw error113;
+    });
+    const profiles = await Promise.all(entries.filter((entry2) => entry2.isFile() && /^profile-.*\.json(?:\.gz)?$/.test(entry2.name)).map(async (entry2) => {
+      const path = join48(this.recordingsDirectory, entry2.name);
+      const info3 = await stat14(path);
+      const metadata4 = await readFileAsync2(`${path}.metadata`, "utf8").then((value) => {
+        try {
+          return JSON.parse(value);
+        } catch {
+          return void 0;
+        }
+      }, () => void 0);
+      const projectName = typeof metadata4 === "object" && metadata4 !== null && "projectName" in metadata4 && typeof metadata4.projectName === "string" ? metadata4.projectName : void 0;
+      return { path, name: entry2.name, recordedAt: info3.mtime.toISOString(), sizeBytes: info3.size, ...projectName ? { projectName } : {} };
+    }));
+    return profiles.sort((a2, b2) => b2.recordedAt.localeCompare(a2.recordedAt)).slice(0, 100);
+  }
+  async deleteRecordedProfile(path) {
+    if (dirname19(path) !== this.recordingsDirectory || !/^profile-.*\.json(?:\.gz)?$/.test(basename10(path))) {
+      throw new TraceSiftError("That recording is not in the saved profiles folder.", "request");
+    }
+    await rm10(path);
+    await rm10(`${path}.metadata`, { force: true });
+  }
+  async keepRecording(path) {
+    await mkdir15(this.recordingsDirectory, { recursive: true, mode: 448 });
+    const extension2 = path.endsWith(".json.gz") ? ".json.gz" : ".json";
+    const destination2 = join48(this.recordingsDirectory, `profile-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${randomUUID15().slice(0, 8)}${extension2}`);
+    await copyFile2(path, destination2);
+    await chmod(destination2, 384);
+    const project = this.recordingProject ?? await this.readProject().catch(() => void 0);
+    if (project) await this.writePrivateJson(`${destination2}.metadata`, { projectName: basename10(project) });
+    this.recordingProject = void 0;
+    return destination2;
   }
   async existing(signal) {
-    const descriptor = await parseDescriptor(join46(this.home, "service.json"));
+    const descriptor = await parseDescriptor(join48(this.home, "service.json"));
     return descriptor && await health(descriptor, signal) ? descriptor : void 0;
   }
   async start(signal) {
@@ -158086,7 +159037,7 @@ var TraceSiftClient = class {
         env: { ...process.env, TRACE_SIFT_HOME: this.home }
       });
     } catch {
-      throw new TraceSiftError("TraceSift is not installed. Run `npm install -g @callstack/tracesift`, then `tracesift init`.", "setup", "missing_cli");
+      throw new TraceSiftError("TraceSift is not installed. Run `npm install -g @callstack/tracesift@0.7.0`, then `tracesift init`.", "setup", "missing_cli");
     }
     this.child = child;
     let spawnError;
@@ -158107,7 +159058,7 @@ var TraceSiftClient = class {
       signal?.throwIfAborted();
       if (spawnError) {
         const missing = spawnError instanceof Error && "code" in spawnError && spawnError.code === "ENOENT";
-        if (missing) throw new TraceSiftError("TraceSift is not installed or is not available to Mobile Dev. Run `npm install -g @callstack/tracesift`, then `tracesift init`.", "setup", "missing_cli");
+        if (missing) throw new TraceSiftError("TraceSift is not installed or is not available to Mobile Dev. Run `npm install -g @callstack/tracesift@0.7.0`, then `tracesift init`.", "setup", "missing_cli");
         throw new TraceSiftError("TraceSift could not start. Check the installation and retry.", "startup", "startup_failed");
       }
       const descriptor = await this.existing(signal);
@@ -158132,11 +159083,11 @@ var TraceSiftClient = class {
   async readyService(signal) {
     await this.service(signal);
   }
-  runSetupCommand(command3, args, label, signal, env2 = process.env) {
+  runSetupCommand(command3, args, label, signal, env2 = process.env, cwd, timeoutMs = SETUP_TIMEOUT_MS3) {
     return new Promise((resolve13, reject) => {
       let child;
       try {
-        child = spawn13(command3, args, { stdio: ["ignore", "pipe", "pipe"], env: env2 });
+        child = spawn13(command3, args, { stdio: ["ignore", "pipe", "pipe"], env: env2, ...cwd ? { cwd } : {} });
       } catch {
         reject(new TraceSiftError(`${label} could not start because ${command3} is not available to Mobile Dev. Run the command in a terminal instead.`, "setup", "missing_cli"));
         return;
@@ -158164,8 +159115,8 @@ var TraceSiftClient = class {
       };
       const timeout = setTimeout(() => {
         child.kill("SIGTERM");
-        finish2(new TraceSiftError(`${label} did not finish within five minutes. Run the command in a terminal to continue.`, "setup", "startup_failed"));
-      }, SETUP_TIMEOUT_MS3);
+        finish2(new TraceSiftError(`${label} did not finish within ${Math.round(timeoutMs / 6e4)} minutes.`, "setup", "startup_failed"));
+      }, timeoutMs);
       child.once("error", (error113) => {
         const missing = "code" in error113 && error113.code === "ENOENT";
         finish2(missing ? new TraceSiftError(`${label} could not start because ${command3} is not available to Mobile Dev. Run the command in a terminal instead.`, "setup", "missing_cli") : new TraceSiftError(`${label} could not start.`, "setup", "startup_failed"));
@@ -158180,7 +159131,7 @@ var TraceSiftClient = class {
   }
   async installCli(signal) {
     requireTraceSiftHost();
-    await this.runSetupCommand("npm", ["install", "-g", "@callstack/tracesift"], "TraceSift installation", signal);
+    await this.runSetupCommand("npm", ["install", "-g", "@callstack/tracesift@0.7.0"], "TraceSift installation", signal);
   }
   async initialize(signal) {
     requireTraceSiftHost();
@@ -158193,47 +159144,47 @@ var TraceSiftClient = class {
     );
   }
   analysisPath(analysisId) {
-    return join46(this.home, "integrations", "mobile-dev", `${createHash17("sha256").update(analysisId).digest("hex")}.json`);
+    return join48(this.home, "integrations", "mobile-dev", `${createHash19("sha256").update(analysisId).digest("hex")}.json`);
   }
   viewPath(viewId) {
-    const key2 = createHash17("sha256").update(JSON.stringify(viewId)).digest("hex");
-    return join46(this.home, "integrations", "mobile-dev", `view-${key2}.json`);
+    const key2 = createHash19("sha256").update(JSON.stringify(viewId)).digest("hex");
+    return join48(this.home, "integrations", "mobile-dev", `view-${key2}.json`);
   }
   inputPath(path, profileType) {
-    const key2 = createHash17("sha256").update(JSON.stringify({ path, profileType })).digest("hex");
-    return join46(this.home, "integrations", "mobile-dev", `input-${key2}.json`);
+    const key2 = createHash19("sha256").update(JSON.stringify({ path, profileType })).digest("hex");
+    return join48(this.home, "integrations", "mobile-dev", `input-${key2}.json`);
   }
   async writePrivateJson(file4, value) {
-    const directory2 = join46(this.home, "integrations", "mobile-dev");
-    const temporary = join46(directory2, `.analysis-${randomUUID14()}`);
+    const directory2 = join48(this.home, "integrations", "mobile-dev");
+    const temporary = join48(directory2, `.analysis-${randomUUID15()}`);
     try {
-      await writeFile16(temporary, `${JSON.stringify(value)}
+      await writeFile17(temporary, `${JSON.stringify(value)}
 `, { flag: "wx", mode: 384 });
-      await rename10(temporary, file4);
+      await rename11(temporary, file4);
     } finally {
       await rm10(temporary, { force: true });
     }
   }
   async persistAnalysis(analysis) {
-    const directory2 = join46(this.home, "integrations", "mobile-dev");
-    await mkdir14(directory2, { recursive: true, mode: 448 });
+    const directory2 = join48(this.home, "integrations", "mobile-dev");
+    await mkdir15(directory2, { recursive: true, mode: 448 });
     await this.writePrivateJson(this.analysisPath(analysis.analysisId), analysis);
   }
   async remember(viewId, analysisId) {
-    const analysis = await stat13(this.analysisPath(analysisId)).catch(() => void 0);
+    const analysis = await stat14(this.analysisPath(analysisId)).catch(() => void 0);
     if (!analysis?.isFile()) throw new TraceSiftError("This TraceSift analysis is no longer available. Run it again.", "request");
-    const directory2 = join46(this.home, "integrations", "mobile-dev");
-    await mkdir14(directory2, { recursive: true, mode: 448 });
+    const directory2 = join48(this.home, "integrations", "mobile-dev");
+    await mkdir15(directory2, { recursive: true, mode: 448 });
     await this.writePrivateJson(this.viewPath(viewId), { apiVersion: 1, analysisId });
   }
   async rememberInput(path, profileType, analysisId) {
-    const directory2 = join46(this.home, "integrations", "mobile-dev");
-    await mkdir14(directory2, { recursive: true, mode: 448 });
+    const directory2 = join48(this.home, "integrations", "mobile-dev");
+    await mkdir15(directory2, { recursive: true, mode: 448 });
     await this.writePrivateJson(this.inputPath(path, profileType), { apiVersion: 1, analysisId });
   }
   // The investigation's source folder: the plugin's choice, not TraceSift's, stored beside the analyses to inherit their 0700 directory.
   projectPath() {
-    return join46(this.home, "integrations", "mobile-dev", "project.json");
+    return join48(this.home, "integrations", "mobile-dev", "project.json");
   }
   async readProject() {
     let stored;
@@ -158245,14 +159196,14 @@ var TraceSiftClient = class {
     }
     const path = typeof stored === "object" && stored !== null && "path" in stored && typeof stored.path === "string" ? stored.path : void 0;
     if (!path) throw new TraceSiftError("The saved project is invalid. Choose it again.", "request");
-    const directory2 = await stat13(path).catch(() => void 0);
+    const directory2 = await stat14(path).catch(() => void 0);
     return directory2?.isDirectory() ? path : void 0;
   }
   async writeProject(path) {
-    const directory2 = await stat13(path).catch(() => void 0);
+    const directory2 = await stat14(path).catch(() => void 0);
     if (!directory2?.isDirectory()) throw new TraceSiftError("That project folder does not exist.", "request");
     const resolved = await realpath3(path);
-    await mkdir14(join46(this.home, "integrations", "mobile-dev"), { recursive: true, mode: 448 });
+    await mkdir15(join48(this.home, "integrations", "mobile-dev"), { recursive: true, mode: 448 });
     await this.writePrivateJson(this.projectPath(), { apiVersion: 1, path: resolved });
     return resolved;
   }
@@ -158327,7 +159278,7 @@ var TraceSiftClient = class {
     const resolved = await realpath3(path).catch(() => {
       throw new TraceSiftError("The profile path does not exist or is not readable.", "setup");
     });
-    const metadata4 = await stat13(resolved).catch(() => {
+    const metadata4 = await stat14(resolved).catch(() => {
       throw new TraceSiftError("The profile path does not exist or is not readable.", "setup");
     });
     if (!metadata4.isFile()) throw new TraceSiftError("The profile path must point to a regular file.", "setup");
@@ -158358,7 +159309,7 @@ var TraceSiftClient = class {
   async openExplore(analysisId, taskIndex, focus, signal) {
     await this.service(signal);
     const analysisPath = this.analysisPath(analysisId);
-    const analysisFile = await stat13(analysisPath).catch(() => void 0);
+    const analysisFile = await stat14(analysisPath).catch(() => void 0);
     if (!analysisFile?.isFile()) throw new TraceSiftError("This analysis is no longer available to Explore. Run it again.", "request");
     const args = ["explore", analysisPath, "--task", String(taskIndex), ...focus ? ["--focus", focus] : []];
     await this.launchExplore(args, signal);
@@ -158366,21 +159317,50 @@ var TraceSiftClient = class {
   async openReactExplore(analysisId, rootId, commitIndex, signal) {
     await this.service(signal);
     const analysisPath = this.analysisPath(analysisId);
-    const analysisFile = await stat13(analysisPath).catch(() => void 0);
+    const analysisFile = await stat14(analysisPath).catch(() => void 0);
     if (!analysisFile?.isFile()) throw new TraceSiftError("This analysis is no longer available to Explore. Run it again.", "request");
     await this.launchExplore(["explore", analysisPath, "--commit", `${rootId}.${commitIndex}`], signal);
   }
   async launchExplore(args, signal) {
-    await new Promise((resolve13, reject) => {
+    await this.runCommand(args, {
+      timeoutMs: EXPLORE_TIMEOUT_MS,
+      signal,
+      cancelled: "TraceSift Explore was cancelled.",
+      timedOut: "TraceSift Explore did not open within 15 seconds.",
+      missing: "TraceSift is not installed or could not run `tracesift explore`.",
+      failed: (code) => `TraceSift Explore exited with code ${code}.`
+    });
+  }
+  /**
+   * Run one `tracesift` subcommand to completion and hand back what it printed.
+   *
+   * The CLI reports its own failures on stderr as `tracesift: <message>`, so a
+   * non-zero exit carries the sentence worth showing; only when it says nothing
+   * does the caller's own wording stand in. Stdout is captured rather than
+   * discarded because the `--json` subcommands answer there, and a failing one
+   * puts its message there too.
+   */
+  async runCommand(args, messages2) {
+    const { signal } = messages2;
+    return await new Promise((resolve13, reject) => {
       let diagnostics5 = "";
+      let output2 = "";
       let settled = false;
       const child = spawn13(this.command, args, {
-        stdio: ["ignore", "ignore", "pipe"],
-        env: { ...process.env, TRACE_SIFT_HOME: this.home }
+        stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, ...messages2.env, TRACE_SIFT_HOME: this.home },
+        ...messages2.cwd ? { cwd: messages2.cwd } : {}
+      });
+      child.stdout?.setEncoding("utf8");
+      const tail2 = messages2.maxOutputTail === true;
+      child.stdout?.on("data", (chunk) => {
+        if (tail2) output2 = (output2 + String(chunk)).slice(-MAX_CLI_STDOUT_BYTES);
+        else if (output2.length < MAX_CLI_STDOUT_BYTES) output2 += String(chunk).slice(0, MAX_CLI_STDOUT_BYTES - output2.length);
       });
       child.stderr?.setEncoding("utf8");
       child.stderr?.on("data", (chunk) => {
-        if (diagnostics5.length < 16384) diagnostics5 += String(chunk).slice(0, 16384 - diagnostics5.length);
+        if (tail2) diagnostics5 = (diagnostics5 + String(chunk)).slice(-16384);
+        else if (diagnostics5.length < 16384) diagnostics5 += String(chunk).slice(0, 16384 - diagnostics5.length);
       });
       const finish2 = (error113) => {
         if (settled) return;
@@ -158388,21 +159368,35 @@ var TraceSiftClient = class {
         clearTimeout(timeout);
         signal?.removeEventListener("abort", abort);
         if (error113) reject(error113);
-        else resolve13();
+        else resolve13(output2);
       };
       const abort = () => {
         child.kill("SIGTERM");
-        finish2(signal?.reason instanceof Error ? signal.reason : new Error("TraceSift Explore was cancelled."));
+        finish2(signal?.reason instanceof Error ? signal.reason : new Error(messages2.cancelled));
       };
       const timeout = setTimeout(() => {
         child.kill("SIGTERM");
-        finish2(new Error("TraceSift Explore did not open within 15 seconds."));
-      }, EXPLORE_TIMEOUT_MS);
-      child.once("error", () => finish2(new TraceSiftError("TraceSift is not installed or could not run `tracesift explore`.", "setup")));
-      child.once("exit", (code) => finish2(code === 0 ? void 0 : new Error(diagnostics5.trim() || `TraceSift Explore exited with code ${code}.`)));
+        finish2(new Error(messages2.timedOut));
+      }, messages2.timeoutMs);
+      child.once("error", () => finish2(new TraceSiftError(messages2.missing, "setup")));
+      child.once("exit", (code) => {
+        if (code === 0) {
+          finish2();
+          return;
+        }
+        const verdict = tail2 ? [...diagnostics5.matchAll(/^tracesift:.*$/gm)].at(-1)?.[0] : void 0;
+        finish2(cliFailure(verdict ?? (tail2 ? diagnostics5.slice(-1024) : diagnostics5), output2, code, messages2.failed));
+      });
       if (signal?.aborted) abort();
       else signal?.addEventListener("abort", abort, { once: true });
     });
+  }
+  /** One `--json` subcommand, with its object parsed. */
+  async runCommandJson(args, messages2) {
+    const output2 = await this.runCommand(args, messages2);
+    const parsed = parseCliJson(output2);
+    if (parsed === void 0) throw new TraceSiftError("TraceSift answered with something other than JSON. Update @callstack/tracesift and retry.", "response");
+    return parsed;
   }
   /** One task with its call tree and timeline, which `/analyze` never ships. Checked at its seams only. */
   async exploreTask(analysisId, taskIndex, signal) {
@@ -158431,6 +159425,344 @@ var TraceSiftClient = class {
     if (!parsed.success) throw new Error("TraceSift returned an invalid handoff response.");
     return parsed.data.handoff;
   }
+  /**
+   * The recorder's own state files.
+   *
+   * `tracesift record` keeps `browser.json` and `record.json` in its home for
+   * exactly this: a second process can see what the first one left. Reading
+   * them beats parsing the sentences the CLI prints for a person, and it means
+   * a panel reopened mid-recording finds the recording still there.
+   */
+  async readRecordFile(name2) {
+    let raw;
+    try {
+      raw = await readFileAsync2(join48(this.home, name2), "utf8");
+    } catch (error113) {
+      if (error113 instanceof Error && "code" in error113 && error113.code === "ENOENT") return;
+      throw new TraceSiftError("The TraceSift recording state could not be read.", "setup");
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new TraceSiftError("The TraceSift recording state is invalid. Run `tracesift record close` and retry.", "setup");
+    }
+    if (typeof parsed !== "object" || parsed === null) throw new TraceSiftError("The TraceSift recording state is invalid. Run `tracesift record close` and retry.", "setup");
+    return parsed;
+  }
+  /** What the panel needs to draw the capture control, without starting anything. */
+  async captureState() {
+    const browser = await this.readRecordFile("browser.json");
+    const record6 = await this.readRecordFile("record.json");
+    const open3 = browser !== void 0 && typeof browser.pid === "number" && processAlive2(browser.pid);
+    const state2 = typeof record6?.state === "string" ? record6.state : void 0;
+    const exported = typeof record6?.export === "object" && record6.export !== null ? record6.export : void 0;
+    const recording2 = state2 === "starting" || state2 === "recording" || state2 === "flushing";
+    const targetLabel = recording2 && typeof record6?.targetLabel === "string" ? record6.targetLabel.slice(0, 512) : void 0;
+    return {
+      apiVersion: 1,
+      ...open3 ? { browser: { url: typeof browser.url === "string" ? browser.url : "" } } : {},
+      ...targetLabel ? { app: { targetLabel } } : {},
+      recording: recording2,
+      ...state2 === "captured" && typeof exported?.path === "string" ? { capture: {
+        path: exported.path,
+        sizeBytes: typeof exported.sizeBytes === "number" ? exported.sizeBytes : 0,
+        eventCount: typeof exported.eventCount === "number" ? exported.eventCount : 0
+      } } : {}
+    };
+  }
+  /** Open a Chrome that outlives this command, so a person can sign in before recording. */
+  async launchBrowser(url3, signal) {
+    await this.runCommand(["record", "launch", "--url", url3], {
+      timeoutMs: RECORD_LAUNCH_TIMEOUT_MS,
+      signal,
+      cancelled: "Launching the browser was cancelled.",
+      timedOut: "Chrome did not open within 60 seconds.",
+      missing: "TraceSift is not installed or could not run `tracesift record`.",
+      failed: (code) => `TraceSift could not launch Chrome (exit code ${code}).`
+    });
+    const state2 = await this.captureState();
+    if (!state2.browser) throw new TraceSiftError("Chrome did not stay open. Retry, or record without launching first.", "startup");
+    return state2;
+  }
+  /**
+   * Begin tracing whatever that browser is already showing.
+   *
+   * No `--url`, so the recording covers the signed-in state the person reached
+   * rather than a fresh page load, and `--sink local` so the trace lands as a
+   * file this plugin can hand to `analyze` even while a TraceSift is running.
+   */
+  async startRecording(signal) {
+    await this.runCommand(["record", "start", "--sink", "local"], {
+      timeoutMs: RECORD_START_TIMEOUT_MS,
+      signal,
+      cancelled: "Starting the recording was cancelled.",
+      timedOut: "Chrome did not start recording within 60 seconds.",
+      missing: "TraceSift is not installed or could not run `tracesift record`.",
+      failed: (code) => `TraceSift could not start recording (exit code ${code}).`
+    });
+    this.recordingProject = await this.readProject().catch(() => void 0);
+  }
+  /** End the recording and wait for Chrome to flush it; the browser stays open. */
+  async stopRecording(signal) {
+    await this.runCommand(["record", "stop"], {
+      // Flushing a long trace is minutes of work in Chrome, not seconds.
+      timeoutMs: RECORD_STOP_TIMEOUT_MS,
+      signal,
+      cancelled: "Stopping the recording was cancelled.",
+      timedOut: "Chrome did not finish writing the trace in time.",
+      missing: "TraceSift is not installed or could not run `tracesift record`.",
+      failed: (code) => `TraceSift could not stop the recording (exit code ${code}).`
+    });
+    const state2 = await this.captureState();
+    if (!state2.capture) throw new TraceSiftError("The recording stopped without writing a trace. Try recording again.", "response");
+    return { ...state2.capture, path: await this.keepRecording(state2.capture.path) };
+  }
+  /**
+   * Whether the resolved CLI can record release builds, read from its own usage text.
+   *
+   * A version number cannot say: the CLI that added release support still
+   * reports 0.6.0, the same as the one that only knew Metro. The usage text
+   * names `--profiler-port` only on the newer one. A probe that fails says
+   * nothing, so it is not cached and not blamed on the CLI.
+   */
+  releaseSupport;
+  probeReleaseSupport() {
+    return this.releaseSupport ??= this.runCommand(["--help"], {
+      timeoutMs: 1e4,
+      cancelled: "cancelled",
+      timedOut: "timed out",
+      missing: "missing",
+      failed: () => "failed"
+    }).then((output2) => /--profiler-port/.test(output2), () => void 0).then((supported) => {
+      if (supported === void 0) this.releaseSupport = void 0;
+      return supported;
+    });
+  }
+  /** The sentence that names the fix, when the CLI in use predates release-build recording. */
+  async staleCliHint() {
+    if (await this.probeReleaseSupport() !== false) return;
+    return `The TraceSift CLI in use (${this.command}) is too old to record release builds: it has no \`profile\` command or \`--profiler-port\`. Install @callstack/tracesift@0.7.0, run \`tracesift init\`, and restart Mobile Dev.`;
+  }
+  /**
+   * The React Native apps a recording could attach to, over either route: a
+   * debug build on Metro, or a release build that dials the CLI from the
+   * profiler package it carries.
+   *
+   * Asked of the CLI rather than fetched from `/json/list` here, even though
+   * `metroTargets` would answer: `recommended` is the target `record start`
+   * would pick on its own, so going through the CLI keeps the list and the
+   * silent choice from disagreeing, and a TraceSift too old to know
+   * `--platform` says so here rather than when someone presses Start.
+   */
+  async reactNativeTargets(metro, signal) {
+    const body = await this.runCommandJson([
+      "record",
+      "targets",
+      "--platform",
+      "rn",
+      "--json",
+      ...metro ? ["--metro", metro] : []
+    ], {
+      timeoutMs: RECORD_TARGETS_TIMEOUT_MS,
+      signal,
+      cancelled: "Listing the React Native apps was cancelled.",
+      timedOut: "No React Native app answered within 30 seconds.",
+      missing: "TraceSift is not installed or could not run `tracesift record`.",
+      failed: (code) => `TraceSift could not list the React Native apps (exit code ${code}).`
+    });
+    const reported = body;
+    const targets = Array.isArray(reported.targets) ? reported.targets : [];
+    const string7 = (value) => typeof value === "string" ? value.slice(0, 512) : void 0;
+    const parsed = traceSiftRnTargetsSchema.safeParse({
+      ...reported,
+      targets: targets.slice(0, 100).flatMap((item) => {
+        if (typeof item !== "object" || item === null) return [];
+        const target3 = item;
+        if (typeof target3.id !== "string") return [];
+        return [{
+          id: target3.id.slice(0, 512),
+          title: string7(target3.title) ?? target3.id.slice(0, 512),
+          ...string7(target3.appId) ? { appId: string7(target3.appId) } : {},
+          ...string7(target3.deviceName) ? { deviceName: string7(target3.deviceName) } : {},
+          ...string7(target3.deviceId) ? { deviceId: string7(target3.deviceId) } : {},
+          ...string7(target3.vm) ? { vm: string7(target3.vm) } : {},
+          // Carried through, or zod's default calls every release build Metro.
+          ...target3.deviceKind === "simulator" || target3.deviceKind === "device" || target3.deviceKind === "emulator" ? { deviceKind: target3.deviceKind } : {},
+          ...target3.transport === "release" ? { transport: "release" } : {},
+          ...typeof target3.port === "number" && Number.isInteger(target3.port) && target3.port > 0 && target3.port < 65536 ? { port: target3.port } : {},
+          supportsMultipleDebuggers: target3.supportsMultipleDebuggers === true,
+          recommended: target3.recommended === true
+        }];
+      })
+    });
+    if (!parsed.success) throw new TraceSiftError("TraceSift returned an invalid React Native target list.", "response");
+    if (!parsed.data.targets.length) {
+      const hint = await this.staleCliHint();
+      if (hint) throw new TraceSiftError(hint, "version");
+    }
+    return parsed.data;
+  }
+  /**
+   * Begin a Hermes CPU profile of an app that is already running.
+   *
+   * Nothing is launched and no window opens, which is what lets an agent drive
+   * this itself. No `--target-id` means the CLI picks the app it recommends,
+   * matching what `reactNativeTargets` reported. `--sink local` for the same
+   * reason the Chrome path forces it: the trace must land as a file `analyze`
+   * can take by path even while a TraceSift service is running.
+   */
+  async startReactNativeRecording(options = {}, signal) {
+    const cwd = options.projectPath ? await this.projectRoot(options.projectPath) : await this.readProject().catch(() => void 0);
+    try {
+      await this.runCommand([
+        "record",
+        "start",
+        "--platform",
+        "rn",
+        "--sink",
+        "local",
+        ...options.metro ? ["--metro", options.metro] : [],
+        ...options.targetId ? ["--target-id", options.targetId] : []
+      ], {
+        timeoutMs: RECORD_START_TIMEOUT_MS,
+        signal,
+        ...cwd ? { cwd } : {},
+        cancelled: "Starting the recording was cancelled.",
+        timedOut: "The app did not start recording within 60 seconds.",
+        missing: "TraceSift is not installed or could not run `tracesift record`.",
+        failed: (code) => `TraceSift could not start recording (exit code ${code}).`
+      });
+      this.recordingProject = cwd;
+    } catch (error113) {
+      if (signal?.aborted || error113 instanceof TraceSiftError && error113.kind === "version") throw error113;
+      const hint = await this.staleCliHint();
+      if (hint) throw new TraceSiftError(hint, "version");
+      throw error113;
+    }
+  }
+  /**
+   * Whether a project already carries the profiler, and the command that adds it if not.
+   *
+   * The same signal `tracesift profile build` reads: the package directory in
+   * the project's `node_modules`. The package manager comes from the lockfile,
+   * as it does there, so the command shown is the one the build would run.
+   * Native linking (pod install, autolinking) is left to the build, which
+   * redoes it itself and needs no confirmation.
+   */
+  async profilerSetup(projectPath4) {
+    const root = await this.projectRoot(projectPath4);
+    const present = (path) => stat14(join48(root, path)).then(() => true, () => false);
+    const manager = await detectManager(present);
+    return {
+      installed: await present(join48("node_modules", "@callstack", "tracesift-profiler")),
+      manager,
+      command: `${manager} ${profilerInstallArgs(manager).join(" ")}`,
+      platforms: [...await present(join48("ios", "Podfile")) ? ["ios"] : [], ...await present(join48("android", "gradlew")) ? ["android"] : []]
+    };
+  }
+  async projectRoot(path) {
+    const directory2 = await stat14(path).catch(() => void 0);
+    if (!directory2?.isDirectory()) throw new TraceSiftError("That project folder does not exist.", "request");
+    const root = await realpath3(path);
+    if (!await stat14(join48(root, "package.json")).then(() => true, () => false)) {
+      throw new TraceSiftError("That folder has no package.json. Choose the root of a React Native app.", "request");
+    }
+    return root;
+  }
+  /** Run the package manager's own add command in the project: the one the panel displays. */
+  async installProfiler(projectPath4, signal, packagePath) {
+    const { manager } = await this.profilerSetup(projectPath4);
+    let source;
+    if (packagePath) {
+      const directory2 = await stat14(packagePath).catch(() => void 0);
+      if (!directory2?.isDirectory()) throw new TraceSiftError("The local profiler package folder does not exist.", "request");
+      source = await realpath3(packagePath);
+      let manifest;
+      try {
+        manifest = JSON.parse(await readFileAsync2(join48(source, "package.json"), "utf8"));
+      } catch {
+        throw new TraceSiftError("The local profiler package has no valid package.json.", "request");
+      }
+      if (manifest.name !== PROFILER_PACKAGE) throw new TraceSiftError(`The local folder is not ${PROFILER_PACKAGE}.`, "request");
+    }
+    await this.runSetupCommand(manager, profilerInstallArgs(manager, source), "Installing the profiler package", signal, process.env, await this.projectRoot(projectPath4));
+  }
+  /** What `tracesift profile devices` can build for, parsed from its one-row-per-device output. */
+  async profileDevices(signal) {
+    const output2 = await this.runCommand(["profile", "devices"], {
+      timeoutMs: 3e4,
+      signal,
+      cancelled: "Listing devices was cancelled.",
+      timedOut: "Listing devices took longer than 30 seconds.",
+      missing: "TraceSift is not installed or could not run `tracesift profile`.",
+      failed: (code) => `TraceSift could not list devices (exit code ${code}).`
+    });
+    return output2.split("\n").flatMap((line) => {
+      const row = /^(device|simulator|android)\s+(\S+)\s{2}(.+?)\s{2}\((.+)\)\s*$/.exec(line);
+      return row ? [{ kind: row[1], id: row[2], name: row[3], note: row[4] }] : [];
+    }).slice(0, 50);
+  }
+  /**
+   * Build, install and launch a profiling build through the CLI.
+   *
+   * Run in the app's own directory because that is how the CLI finds the
+   * project. The CLI streams Gradle and xcodebuild output on stdout, which is
+   * returned as a bounded tail: a failing build's useful line is the last one.
+   */
+  async profileBuild(options, signal) {
+    const cwd = await this.projectRoot(options.projectPath);
+    const args = ["profile", "build", "--platform", options.platform, ...options.device ? ["--device", options.device] : []];
+    try {
+      const iosPath = options.platform === "ios" ? [dirname19(process.execPath), join48(homedir11(), ".rbenv/shims"), join48(homedir11(), ".rbenv/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? ""].join(delimiter3) : process.env.PATH;
+      if (options.platform === "ios") {
+        const profiler2 = await stat14(join48(cwd, "node_modules", "@callstack", "tracesift-profiler")).catch(() => void 0);
+        const podfile = await stat14(join48(cwd, "ios", "Podfile")).catch(() => void 0);
+        const rootGemfile = await stat14(join48(cwd, "Gemfile")).catch(() => void 0);
+        const iosGemfile = await stat14(join48(cwd, "ios", "Gemfile")).catch(() => void 0);
+        if (profiler2?.isDirectory() && podfile?.isFile() && !await profilerPodLinked(cwd)) {
+          const gemfile = rootGemfile?.isFile() ? join48(cwd, "Gemfile") : iosGemfile?.isFile() ? join48(cwd, "ios", "Gemfile") : void 0;
+          await this.runSetupCommand(
+            gemfile ? "bundle" : "pod",
+            gemfile ? ["exec", "pod", "install"] : ["install"],
+            "Linking the TraceSift profiler pod",
+            signal,
+            { ...process.env, PATH: iosPath, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", ...gemfile ? { BUNDLE_GEMFILE: gemfile } : {} },
+            join48(cwd, "ios"),
+            PROFILE_BUILD_TIMEOUT_MS
+          );
+        }
+      }
+      const output2 = await this.runCommand(args, {
+        timeoutMs: PROFILE_BUILD_TIMEOUT_MS,
+        signal,
+        cwd,
+        maxOutputTail: true,
+        ...iosPath ? { env: { PATH: iosPath } } : {},
+        cancelled: "The build was cancelled.",
+        timedOut: "The build did not finish within 30 minutes.",
+        missing: "TraceSift is not installed or could not run `tracesift profile build`.",
+        failed: (code) => `The profiling build failed (exit code ${code}).`
+      });
+      return { log: output2.slice(-4096) };
+    } catch (error113) {
+      if (signal?.aborted || error113 instanceof TraceSiftError && error113.kind === "version") throw error113;
+      const hint = await this.staleCliHint();
+      if (hint) throw new TraceSiftError(hint, "version");
+      throw error113;
+    }
+  }
+  /** Quit the launched browser and delete the throwaway profile it used. */
+  async closeBrowser(signal) {
+    await this.runCommand(["record", "close"], {
+      timeoutMs: RECORD_CLOSE_TIMEOUT_MS,
+      signal,
+      cancelled: "Closing the browser was cancelled.",
+      timedOut: "Chrome did not quit within 30 seconds.",
+      missing: "TraceSift is not installed or could not run `tracesift record`.",
+      failed: (code) => `TraceSift could not close the browser (exit code ${code}).`
+    });
+  }
   async close() {
     const child = this.child;
     this.child = void 0;
@@ -158446,7 +159778,9 @@ var TraceSiftClient = class {
 init_zod();
 init_protocol();
 import { gzip as gzipCallback } from "node:zlib";
-import { promisify as promisify15 } from "node:util";
+import { randomUUID as randomUUID16 } from "node:crypto";
+import { statfs } from "node:fs/promises";
+import { promisify as promisify17 } from "node:util";
 
 // packages/shared/src/tracesift-explore.ts
 init_zod();
@@ -158476,7 +159810,7 @@ function traceSiftPayloadTooDeep(value, maxDepth2 = TRACE_SIFT_PAYLOAD_MAX_DEPTH
 
 // packages/core/src/tracesift-tools.ts
 init_telemetry2();
-var gzip = promisify15(gzipCallback);
+var gzip = promisify17(gzipCallback);
 var read6 = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 var persist2 = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 var localService = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -158496,6 +159830,7 @@ function failure3(error113, operation, startedAt, signal) {
   return { isError: true, content: [{ type: "text", text: errorMessage(error113) }] };
 }
 function registerTraceSiftTools(server, client2) {
+  let build;
   K3(server, "mobile_tracesift_status", {
     title: "Check TraceSift readiness",
     description: "Check whether TraceSift is installed, initialized, compatible, and ready for profile analysis. Reuses a compatible local service or starts `tracesift start --no-open`. Call this before asking the user to capture or choose a profile when no profile path has been provided yet. Setup requirements are returned as a normal structured status with the exact next step.",
@@ -158531,7 +159866,7 @@ function registerTraceSiftTools(server, client2) {
   });
   K3(server, "mobile_install_tracesift_cli", {
     title: "Install the TraceSift CLI",
-    description: "Install the TraceSift CLI globally with the fixed command `npm install -g @callstack/tracesift`. App-only: called after the user presses Install in the TraceSift setup panel. Modifies the global npm installation and may access the npm registry.",
+    description: "Install the TraceSift CLI globally with the fixed command `npm install -g @callstack/tracesift@0.7.0`. App-only: called after the user presses Install in the TraceSift setup panel. Modifies the global npm installation and may access the npm registry.",
     inputSchema: {},
     outputSchema: traceSiftSetupActionResultSchema.shape,
     annotations: setupMutation,
@@ -158541,7 +159876,7 @@ function registerTraceSiftTools(server, client2) {
     try {
       await client2.installCli(context3.signal);
       recordTraceSiftOperation("install", "success", performance.now() - startedAt);
-      const structuredContent = { apiVersion: 1, action: "install", completed: true, message: "TraceSift CLI installed. Checking setup\u2026" };
+      const structuredContent = { apiVersion: 1, action: "install", completed: true, message: "TraceSift CLI installed. Initialize the service to finish setup." };
       return { content: [{ type: "text", text: structuredContent.message }], structuredContent };
     } catch (error113) {
       return failure3(error113, "install", startedAt, context3.signal);
@@ -158608,6 +159943,256 @@ function registerTraceSiftTools(server, client2) {
     } catch (error113) {
       return failure3(error113, "pick", startedAt, context3.signal);
     }
+  });
+  K3(server, "mobile_tracesift_capture_state", {
+    title: "Read where a TraceSift recording stands",
+    description: "Return whether a recording is running and which app or browser it is attached to, whether a TraceSift-launched Chrome is open, and the trace the last recording wrote. Reads the recorder's own state files and starts nothing, so a reopened panel finds a recording that is still going.",
+    inputSchema: {},
+    outputSchema: traceSiftCaptureSchema.shape,
+    annotations: read6,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async (_input, context3) => {
+    const startedAt = performance.now();
+    try {
+      const state2 = await client2.captureState();
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: state2.recording ? "A TraceSift recording is running." : "No TraceSift recording is running." }], structuredContent: state2 };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_launch_browser", {
+    title: "Open a web app in a Chrome TraceSift can record",
+    description: "Launch Chrome against a throwaway profile with the DevTools Protocol enabled and open the given http or https address, leaving it running. Sign in or navigate there by hand, then start the recording so the trace covers the state you reached. Opens a window on this machine.",
+    inputSchema: { url: traceSiftCaptureUrlSchema },
+    outputSchema: traceSiftCaptureSchema.shape,
+    annotations: localService,
+    _meta: { ui: { visibility: ["app"] } }
+  }, async ({ url: url3 }, context3) => {
+    const startedAt = performance.now();
+    try {
+      const state2 = await client2.launchBrowser(url3, context3.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: "Chrome is open and ready to record." }], structuredContent: state2 };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_start_recording", {
+    title: "Start recording the open browser",
+    description: "Begin a Chrome performance trace of whatever the TraceSift-launched browser is already showing, without navigating it. The trace is written as a local file rather than streamed into the running TraceSift, so the panel can analyze it by path. Only one recording runs at a time.",
+    inputSchema: {},
+    outputSchema: { recording: external_exports.literal(true) },
+    annotations: localService,
+    _meta: { ui: { visibility: ["app"] } }
+  }, async (_input, context3) => {
+    const startedAt = performance.now();
+    try {
+      await client2.startRecording(context3.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: "Recording." }], structuredContent: { recording: true } };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_stop_recording", {
+    title: "Stop recording and keep the trace",
+    description: "End the running recording, wait for the trace to be written, and return the file it wrote. Stops whichever recording is running, React Native or Chrome. Pass the returned path to mobile_analyze_profile to read it. A launched browser stays open, so another recording can follow from the same signed-in session.",
+    inputSchema: {},
+    outputSchema: { path: external_exports.string(), sizeBytes: external_exports.number(), eventCount: external_exports.number() },
+    annotations: persist2,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async (_input, context3) => {
+    const startedAt = performance.now();
+    try {
+      const capture = await client2.stopRecording(context3.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: `Recorded ${capture.eventCount.toLocaleString()} events.` }], structuredContent: capture };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_recorded_profiles", {
+    title: "List locally recorded TraceSift profiles",
+    description: "List saved profiles from the local mobile-dev/tracesift folder for reopening in the panel.",
+    inputSchema: {},
+    outputSchema: { profiles: external_exports.array(external_exports.object({ path: external_exports.string(), name: external_exports.string(), recordedAt: external_exports.string(), sizeBytes: external_exports.number(), projectName: external_exports.string().optional() })) },
+    annotations: read6,
+    _meta: { ui: { visibility: ["app"] } }
+  }, async (_input, context3) => {
+    const startedAt = performance.now();
+    try {
+      const profiles = await client2.listRecordedProfiles();
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: `${profiles.length} recorded profiles available.` }], structuredContent: { profiles } };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_delete_recorded_profile", {
+    title: "Delete a saved TraceSift profile",
+    description: "Delete one profile saved by Mobile Dev from the local TraceSift recordings folder. App-only: called from the upload panel's delete button.",
+    inputSchema: { path: external_exports.string() },
+    outputSchema: { deleted: external_exports.literal(true) },
+    annotations: persist2,
+    _meta: { ui: { visibility: ["app"] } }
+  }, async ({ path }, context3) => {
+    const startedAt = performance.now();
+    try {
+      await client2.deleteRecordedProfile(path);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: "Saved profile deleted." }], structuredContent: { deleted: true } };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_close_browser", {
+    title: "Close the browser TraceSift launched",
+    description: "Quit the Chrome opened for recording and delete the throwaway profile it used. Refuses while a recording is still running. Traces already written are left alone.",
+    inputSchema: {},
+    outputSchema: { closed: external_exports.literal(true) },
+    annotations: persist2,
+    _meta: { ui: { visibility: ["app"] } }
+  }, async (_input, context3) => {
+    const startedAt = performance.now();
+    try {
+      await client2.closeBrowser(context3.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: "The browser is closed." }], structuredContent: { closed: true } };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_list_react_native_targets", {
+    title: "List the React Native apps TraceSift could record",
+    description: "Return the React Native apps that can be recorded, each with the id that names it and which one would be recorded by default. Use before recording to confirm an app is reachable, or to pick between several. Starts nothing. Finds a debug build through Metro's inspector, which needs Metro running, and a release or profiling build through the @callstack/tracesift-profiler package it carries, which needs no Metro.",
+    inputSchema: { metro: traceSiftMetroUrlSchema.optional() },
+    outputSchema: traceSiftRnTargetsSchema.shape,
+    annotations: read6,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async ({ metro }, context3) => {
+    const startedAt = performance.now();
+    try {
+      const targets = await client2.reactNativeTargets(metro, context3.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      const text9 = targets.targets.length ? `${targets.targets.length} React Native app(s) can be recorded: ${targets.targets.map((target3) => `${target3.title}${target3.transport === "release" ? " (release build)" : ""}${target3.recommended ? " (default)" : ""} [${target3.id}]`).join("; ")}.` : `No React Native app is reachable: none connected to Metro on ${targets.metro}, and no release build dialled in.`;
+      return { content: [{ type: "text", text: text9 }], structuredContent: targets };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_record_react_native", {
+    title: "Start recording a running React Native app",
+    description: "Begin a Hermes CPU profile of a running React Native app. For agent calls, require a project directory selected in this chat and pass it as projectPath; if none is selected, tell the user: Please select a project in this chat first. Start it, exercise the app, then stop it with mobile_tracesift_stop_recording. Debug builds use Metro; release builds use @callstack/tracesift-profiler and need projectPath so the CLI can find the build's source map. Picks the recommended app unless targetId names one. Refuses while React Native DevTools or another recording is attached.",
+    inputSchema: { metro: traceSiftMetroUrlSchema.optional(), targetId: external_exports.string().min(1).max(512).optional(), projectPath: external_exports.string().min(1).max(4096).optional() },
+    outputSchema: { recording: external_exports.literal(true) },
+    annotations: localService,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async ({ metro, targetId, projectPath: projectPath4 }, context3) => {
+    const startedAt = performance.now();
+    try {
+      await client2.startReactNativeRecording({ metro, targetId, projectPath: projectPath4 }, context3.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: "Recording. Use the app, then stop the recording." }], structuredContent: { recording: true } };
+    } catch (error113) {
+      return failure3(error113, "record", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_profiler_setup", {
+    title: "Check whether a project carries the TraceSift profiler",
+    description: "Report whether the chosen React Native project already has @callstack/tracesift-profiler installed (the check `tracesift profile build` makes), which platforms it has, and the exact install command for its package manager. Reads the project folder only.",
+    inputSchema: { projectPath: external_exports.string().min(1).max(4096) },
+    outputSchema: { installed: external_exports.boolean(), manager: external_exports.enum(["npm", "yarn", "pnpm", "bun"]), command: external_exports.string(), platforms: external_exports.array(external_exports.enum(["ios", "android"])) },
+    annotations: read6,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async ({ projectPath: projectPath4 }, context3) => {
+    const startedAt = performance.now();
+    try {
+      const setup2 = await client2.profilerSetup(projectPath4);
+      recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: setup2.installed ? "The profiler package is installed." : `The profiler package is not installed. Run: ${setup2.command}` }], structuredContent: setup2 };
+    } catch (error113) {
+      return failure3(error113, "profile", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_install_profiler", {
+    title: "Install the TraceSift profiler package in a project",
+    description: "Add @callstack/tracesift-profiler@0.7.0 as a dev dependency of the chosen project with its own package manager. The optional packagePath accepts a local @callstack/tracesift-profiler package folder. Modifies the project's package.json and lockfile; registry installation may contact npm.",
+    inputSchema: { projectPath: external_exports.string().min(1).max(4096), packagePath: external_exports.string().min(1).max(4096).optional() },
+    outputSchema: { installed: external_exports.literal(true) },
+    annotations: setupMutation,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async ({ projectPath: projectPath4, packagePath }, context3) => {
+    const startedAt = performance.now();
+    try {
+      await client2.installProfiler(projectPath4, context3.signal, packagePath);
+      recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: "The profiler package is installed." }], structuredContent: { installed: true } };
+    } catch (error113) {
+      return failure3(error113, "profile", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_profile_devices", {
+    title: "List the targets a profiling build can go to",
+    description: "Return the booted iOS simulators, USB-attached iPhones and Android devices and emulators `tracesift profile devices` reports, each with the id `mobile_tracesift_profile_build` takes as its device. Starts nothing.",
+    inputSchema: {},
+    outputSchema: { devices: external_exports.array(external_exports.object({ kind: external_exports.enum(["device", "simulator", "android"]), id: external_exports.string(), name: external_exports.string(), note: external_exports.string() })) },
+    annotations: read6,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async (_input, context3) => {
+    const startedAt = performance.now();
+    try {
+      const devices3 = await client2.profileDevices(context3.signal);
+      recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
+      return { content: [{ type: "text", text: `${devices3.length} target(s) found.` }], structuredContent: { devices: devices3 } };
+    } catch (error113) {
+      return failure3(error113, "profile", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_profile_build", {
+    title: "Build and launch a profiling build",
+    description: "Start a profiling build, install and launch in the background. First check profiler setup and list devices; pass the selected device id from mobile_tracesift_profile_devices. Poll mobile_tracesift_profile_build_status for completion. This may modify native build outputs and install and launch an app on the device.",
+    inputSchema: { projectPath: external_exports.string().min(1).max(4096), platform: external_exports.enum(["ios", "android"]), device: external_exports.string().min(1).max(256).optional() },
+    outputSchema: { runId: external_exports.string().uuid(), status: external_exports.literal("running") },
+    annotations: setupMutation,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async ({ projectPath: projectPath4, platform: platform7, device: device3 }, context3) => {
+    const startedAt = performance.now();
+    try {
+      if (build?.status === "running") throw new TraceSiftError("A profiling build is already running. Wait for it to finish.", "request");
+      if (platform7 === "ios") {
+        const disk = await statfs(projectPath4);
+        const free = disk.bavail * disk.bsize;
+        if (free < 8 * 1024 ** 3) throw new TraceSiftError(`The iOS profiling build needs at least 8 GB free. This disk has ${Math.round(free / 1024 ** 3 * 10) / 10} GB. Free space and retry.`, "request");
+      }
+      const current = { id: randomUUID16(), projectPath: projectPath4, status: "running" };
+      build = current;
+      void client2.profileBuild({ projectPath: projectPath4, platform: platform7, device: device3 }).then(({ log: log6 }) => {
+        current.status = "completed";
+        current.log = log6;
+        recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
+      }, (error113) => {
+        current.status = "failed";
+        current.error = errorMessage(error113);
+        recordTraceSiftOperation("profile", "failed", performance.now() - startedAt);
+        captureServerError(error113, "tracesift.profile");
+      });
+      return { content: [{ type: "text", text: "Profiling build started. Check its status to learn when the app launches." }], structuredContent: { runId: current.id, status: "running" } };
+    } catch (error113) {
+      return failure3(error113, "profile", startedAt, context3.signal);
+    }
+  });
+  K3(server, "mobile_tracesift_profile_build_status", {
+    title: "Check a profiling build",
+    description: "Read whether the background profiling build is still running, launched, or failed.",
+    inputSchema: { runId: external_exports.string().uuid().optional() },
+    outputSchema: { runId: external_exports.string().uuid().optional(), status: external_exports.enum(["idle", "running", "completed", "failed"]), log: external_exports.string().optional(), error: external_exports.string().optional() },
+    annotations: read6,
+    _meta: { ui: { visibility: visibility2 } }
+  }, async ({ runId: runId2 }) => {
+    const current = build && (!runId2 || runId2 === build.id) ? build : void 0;
+    const status = current?.status ?? "idle";
+    return { content: [{ type: "text", text: `Profiling build ${status}.` }], structuredContent: { ...current ? { runId: current.id, ...current.log ? { log: current.log } : {}, ...current.error ? { error: current.error } : {} } : {}, status } };
   });
   K3(server, "mobile_get_tracesift_project", {
     title: "Read the project TraceSift findings are investigated in",
@@ -158796,23 +160381,23 @@ function registerTraceSiftTools(server, client2) {
 
 // packages/core/src/storage-metrics.ts
 init_esm5();
-import { readdir as readdir17, stat as stat14 } from "node:fs/promises";
-import { join as join47 } from "node:path";
+import { readdir as readdir20, stat as stat15 } from "node:fs/promises";
+import { join as join49 } from "node:path";
 async function directoryBytes(directory2) {
   let entries;
   try {
-    entries = await readdir17(directory2, { withFileTypes: true });
+    entries = await readdir20(directory2, { withFileTypes: true });
   } catch (error113) {
     if (error113 instanceof Error && "code" in error113 && error113.code === "ENOENT") return 0;
     throw error113;
   }
   let bytes = 0;
   for (const entry2 of entries) {
-    const path = join47(directory2, entry2.name);
+    const path = join49(directory2, entry2.name);
     if (entry2.isDirectory()) bytes += await directoryBytes(path);
     else if (entry2.isFile()) {
       try {
-        const metadata4 = await stat14(path);
+        const metadata4 = await stat15(path);
         bytes += metadata4.size;
       } catch (error113) {
         if (error113 instanceof Error && "code" in error113 && error113.code === "ENOENT") continue;
@@ -158858,8 +160443,8 @@ init_protocol();
 
 // packages/core/src/fps/source.ts
 init_zod();
-import { execFile as execFile18 } from "node:child_process";
-import { promisify as promisify17 } from "node:util";
+import { execFile as execFile20 } from "node:child_process";
+import { promisify as promisify19 } from "node:util";
 import { access as access9 } from "node:fs/promises";
 import { fileURLToPath as fileURLToPath14 } from "node:url";
 
@@ -158977,13 +160562,13 @@ async function collectorProcess(command3, args, options) {
 
 // packages/core/src/fps/android-helper.ts
 init_zod();
-import { createHash as createHash18, randomBytes as randomBytes7 } from "node:crypto";
-import { execFile as execFile17 } from "node:child_process";
-import { promisify as promisify16 } from "node:util";
-import { mkdtemp as mkdtemp5, readFile as readFile23, rm as rm11, writeFile as writeFile17 } from "node:fs/promises";
+import { createHash as createHash20, randomBytes as randomBytes7 } from "node:crypto";
+import { execFile as execFile19 } from "node:child_process";
+import { promisify as promisify18 } from "node:util";
+import { mkdtemp as mkdtemp5, readFile as readFile24, rm as rm11, writeFile as writeFile18 } from "node:fs/promises";
 import { tmpdir as tmpdir6 } from "node:os";
-import { join as join48 } from "node:path";
-var execute13 = promisify16(execFile17);
+import { join as join50 } from "node:path";
+var execute15 = promisify18(execFile19);
 var abiSchema2 = external_exports.enum(["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]);
 var checksumString = external_exports.string();
 var checksum = checksumString.regex(/^[a-f0-9]{64}$/);
@@ -158993,33 +160578,33 @@ var releaseSchema2 = external_exports.object({ binaries });
 async function deployFpsHelper(adb, deviceId3, signal, root) {
   const settings = { signal, timeout: 1e4, maxBuffer: 1024 * 1024 };
   const prefix3 = ["-s", deviceId3];
-  const raw = await execute13(adb, [...prefix3, "shell", "getprop", "ro.product.cpu.abi"], settings);
+  const raw = await execute15(adb, [...prefix3, "shell", "getprop", "ro.product.cpu.abi"], settings);
   const name2 = raw.stdout.trim();
   const abi = abiSchema2.parse(name2);
   const manifest = new URL("release.json", root);
-  const text9 = await readFile23(manifest, "utf8");
+  const text9 = await readFile24(manifest, "utf8");
   const decoded = JSON.parse(text9);
   const release2 = releaseSchema2.parse(decoded);
   const path = new URL(`${abi}/mobile-dev-fps`, root);
-  const bytes = await readFile23(path);
-  const hash5 = createHash18("sha256");
+  const bytes = await readFile24(path);
+  const hash5 = createHash20("sha256");
   hash5.update(bytes);
   const sha256 = hash5.digest("hex");
   if (sha256 !== release2.binaries[abi].sha256) throw new Error("The bundled Android FPS helper failed its integrity check.");
   const remote = `/data/local/tmp/mobile-dev-fps-${sha256}`;
   const temporaryRoot = tmpdir6();
-  const temporaryPrefix = join48(temporaryRoot, "mobile-dev-fps-");
+  const temporaryPrefix = join50(temporaryRoot, "mobile-dev-fps-");
   const directory2 = await mkdtemp5(temporaryPrefix);
-  const local = join48(directory2, "mobile-dev-fps");
+  const local = join50(directory2, "mobile-dev-fps");
   const token = randomBytes7(8);
   const id3 = token.toString("hex");
   const temporary = `${remote}-${id3}`;
   try {
-    await writeFile17(local, bytes);
-    await execute13(adb, [...prefix3, "push", local, temporary], settings);
-    await execute13(adb, [...prefix3, "shell", `chmod 700 ${temporary} && mv ${temporary} ${remote}`], settings);
+    await writeFile18(local, bytes);
+    await execute15(adb, [...prefix3, "push", local, temporary], settings);
+    await execute15(adb, [...prefix3, "shell", `chmod 700 ${temporary} && mv ${temporary} ${remote}`], settings);
   } catch (error113) {
-    await execute13(adb, [...prefix3, "shell", "rm", "-f", temporary], { timeout: 3e3 }).catch(() => {
+    await execute15(adb, [...prefix3, "shell", "rm", "-f", temporary], { timeout: 3e3 }).catch(() => {
     });
     throw error113;
   } finally {
@@ -159293,7 +160878,7 @@ var WindowsAdbTrace = class {
 
 // packages/core/src/fps/source.ts
 init_native_telemetry();
-var execute14 = promisify17(execFile18);
+var execute16 = promisify19(execFile20);
 var fpsNumber = external_exports.number();
 var finiteFps = fpsNumber.finite();
 var nonnegativeFps = finiteFps.min(0);
@@ -159331,11 +160916,11 @@ async function startAndroid(options, root) {
   const adb = await adbPath();
   const prefix3 = ["-s", options.target.deviceId];
   const settings = { timeout: 5e3, maxBuffer: 1024 * 1024, signal: options.signal };
-  const version6 = await execute14(adb, [...prefix3, "shell", "getprop", "ro.build.version.sdk"], settings);
+  const version6 = await execute16(adb, [...prefix3, "shell", "getprop", "ro.build.version.sdk"], settings);
   const versionText = version6.stdout.trim();
   const sdk = Number(versionText);
   if (Number.isInteger(sdk) === false || sdk < 31) throw new Error("Display FPS requires Android 12 or newer (FrameTimeline).");
-  const sources = await execute14(adb, [...prefix3, "shell", "perfetto", "--query"], settings);
+  const sources = await execute16(adb, [...prefix3, "shell", "perfetto", "--query"], settings);
   if (sources.stdout.includes("android.surfaceflinger.frametimeline") === false) {
     throw new Error("This Android device does not expose the Perfetto FrameTimeline source.");
   }
@@ -159600,11 +161185,11 @@ function registerEarlierReleases(server, name2, page, read12) {
 // packages/core/src/simctl.ts
 init_zod();
 init_protocol();
-import { execFile as execFile19 } from "node:child_process";
-import { promisify as promisify18 } from "node:util";
-var execute15 = promisify18(execFile19);
+import { execFile as execFile21 } from "node:child_process";
+import { promisify as promisify20 } from "node:util";
+var execute17 = promisify20(execFile21);
 async function runSimctl(args) {
-  const { stdout } = await execute15("xcrun", args, { timeout: 15e3, maxBuffer: 8 * 1024 * 1024 });
+  const { stdout } = await execute17("xcrun", args, { timeout: 15e3, maxBuffer: 8 * 1024 * 1024 });
   return stdout;
 }
 function unavailableLocalIosStatus() {
@@ -159660,33 +161245,33 @@ var Simctl = class {
 };
 
 // packages/core/src/app-intelligence/service.ts
-import { randomUUID as randomUUID15 } from "node:crypto";
+import { randomUUID as randomUUID17 } from "node:crypto";
 import { Worker as Worker2 } from "node:worker_threads";
 
 // packages/core/src/app-intelligence/storage.ts
-import { createHash as createHash19 } from "node:crypto";
-import { mkdir as mkdir15, readFile as readFile24, realpath as realpath4, rename as rename11, rm as rm12, stat as stat15, writeFile as writeFile18 } from "node:fs/promises";
-import { homedir as homedir11 } from "node:os";
-import { join as join49 } from "node:path";
-var APP_INTEL_DIRECTORY = join49(homedir11(), "Library/Application Support/mobile-dev/app-intelligence");
-var preferencePath = join49(APP_INTEL_DIRECTORY, "preferences.json");
-var projectKey = (path) => createHash19("sha256").update(path).digest("hex");
+import { createHash as createHash21 } from "node:crypto";
+import { mkdir as mkdir16, readFile as readFile25, realpath as realpath4, rename as rename12, rm as rm12, stat as stat16, writeFile as writeFile19 } from "node:fs/promises";
+import { homedir as homedir12 } from "node:os";
+import { join as join51 } from "node:path";
+var APP_INTEL_DIRECTORY = join51(homedir12(), "Library/Application Support/mobile-dev/app-intelligence");
+var preferencePath = join51(APP_INTEL_DIRECTORY, "preferences.json");
+var projectKey = (path) => createHash21("sha256").update(path).digest("hex");
 async function validateProjectPath(path) {
   if (!path || path.length > 4096) throw new Error("Choose a valid project folder.");
   const resolved = await realpath4(path);
-  if (!(await stat15(resolved)).isDirectory()) throw new Error("The selected project path is not a directory.");
+  if (!(await stat16(resolved)).isDirectory()) throw new Error("The selected project path is not a directory.");
   return resolved;
 }
 async function atomicWrite2(path, content) {
-  await mkdir15(APP_INTEL_DIRECTORY, { recursive: true });
+  await mkdir16(APP_INTEL_DIRECTORY, { recursive: true });
   const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile18(temporary, content, { mode: 384 });
-  await rename11(temporary, path);
+  await writeFile19(temporary, content, { mode: 384 });
+  await rename12(temporary, path);
 }
 var RECENT_LIMIT = 8;
 async function readPreferences() {
   try {
-    const value = JSON.parse(await readFile24(preferencePath, "utf8"));
+    const value = JSON.parse(await readFile25(preferencePath, "utf8"));
     const projectPath4 = typeof value.projectPath === "string" ? value.projectPath : null;
     const stored = Array.isArray(value.recents) ? value.recents.filter((entry2) => typeof entry2 === "string") : [];
     const recents = [.../* @__PURE__ */ new Set([...projectPath4 ? [projectPath4] : [], ...stored])].slice(0, RECENT_LIMIT);
@@ -159706,10 +161291,10 @@ async function rememberProject(projectPath4) {
   const next = [projectPath4, ...recents.filter((entry2) => entry2 !== projectPath4)].slice(0, RECENT_LIMIT);
   await atomicWrite2(preferencePath, JSON.stringify({ projectPath: projectPath4, recents: next }));
 }
-var snapshotPath = (projectPath4) => join49(APP_INTEL_DIRECTORY, `${projectKey(projectPath4)}.json`);
+var snapshotPath = (projectPath4) => join51(APP_INTEL_DIRECTORY, `${projectKey(projectPath4)}.json`);
 async function readAppIntel(projectPath4) {
   try {
-    const value = JSON.parse(await readFile24(snapshotPath(projectPath4), "utf8"));
+    const value = JSON.parse(await readFile25(snapshotPath(projectPath4), "utf8"));
     if (value.formatVersion !== 1 || !value.meta || !value.screens || !value.indexes) throw new Error("Unsupported App Intelligence snapshot. Generate it again.");
     return value;
   } catch (error113) {
@@ -159757,7 +161342,7 @@ var AppIntelligenceService = class {
     const controller = new AbortController();
     const abort = () => controller.abort(signal?.reason);
     signal?.addEventListener("abort", abort, { once: true });
-    const run5 = { runId: randomUUID15(), phase: "discovering", message: "Discovering project", controller };
+    const run5 = { runId: randomUUID17(), phase: "discovering", message: "Discovering project", controller };
     this.runs.set(projectPath4, run5);
     try {
       const snapshot2 = await new Promise((resolve13, reject) => {
@@ -160115,7 +161700,15 @@ async function createPlugin(html, options = {}) {
   });
   registerTestingAgentTools(server, testingDevices, testingRecordings);
   const resource = async () => typeof html === "string" ? { html } : await html();
-  const page = async () => configureUI((await resource()).html);
+  function configurePanelPage(content) {
+    const configured = configureUI(content);
+    if (panel?.placement === "sidebar") return configured.replace('data-view="panel"', 'data-sidebar-only data-view="panel"');
+    return configured;
+  }
+  const page = async () => {
+    const current = await resource();
+    return configurePanelPage(current.html);
+  };
   server.registerResource("mobile-dev-live", new ResourceTemplate(`${LIVE_UI_URI}?after={revision}`, { list: void 0 }), {
     mimeType: "application/json",
     description: "Read a changed local development UI through MCP. Unchanged reads omit the HTML."
@@ -160123,11 +161716,14 @@ async function createPlugin(html, options = {}) {
     const { html: content, liveRevision: revision } = await resource();
     return { contents: [{ uri: uri2.href, mimeType: "application/json", text: JSON.stringify({
       revision,
-      html: revision && revision !== uri2.searchParams.get("after") ? configureUI(content) : void 0
+      html: revision && revision !== uri2.searchParams.get("after") ? configurePanelPage(content) : void 0
     }) }] };
   });
   const readCard = (view) => async (uri2) => {
-    const content = (await page()).replace('data-view="panel"', `data-view="${view}"${panel?.inline ? " data-workspace" : ""}`);
+    const current = await resource();
+    const html2 = configureUI(current.html);
+    const workspace = panel && panel.placement !== "browser" ? " data-workspace" : "";
+    const content = html2.replace('data-view="panel"', `data-view="${view}"${workspace}`);
     return { contents: [{ uri: uri2.href, mimeType: p3, text: content, _meta: {
       ui: { prefersBorder: true, permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },
       "openai/ui": { preferredDisplayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] }
@@ -160368,7 +161964,7 @@ async function runStdioServer({ panel, features: features2 } = {}) {
   if (process.platform === "win32") {
     process.env.PATH = androidToolPath(await Promise.all([sdkToolPath("adb"), sdkToolPath("emulator")]));
   }
-  const html = await readFile25(new URL("./app.html", import.meta.url), "utf8");
+  const html = await readFile26(new URL("./app.html", import.meta.url), "utf8");
   const transport2 = new SharedTransport(new StdioServerTransport());
   const plugin = await createPlugin(() => loadUIResource(html, new URL("../ui-dev.json", import.meta.url)), { panel, features: features2, connections: transport2 });
   installTracePropagation(transport2);
@@ -160483,9 +162079,10 @@ async function readBezel(baguette, udid, screen) {
 // packages/core/src/baguette.ts
 init_zod();
 init_protocol();
-import { execFile as execFile20, spawn as spawn15 } from "node:child_process";
-import { promisify as promisify19 } from "node:util";
-import { access as access10 } from "node:fs/promises";
+import { execFile as execFile22, spawn as spawn15 } from "node:child_process";
+import { promisify as promisify21 } from "node:util";
+import { access as access10, stat as stat17 } from "node:fs/promises";
+import { once as once2 } from "node:events";
 import { constants as constants6 } from "node:fs";
 import { createServer as createServer5 } from "node:net";
 import { setTimeout as delay7 } from "node:timers/promises";
@@ -160500,6 +162097,7 @@ function unnamedRoot(described) {
 }
 var BRIDGE_RESTART_INTERVAL = 1e4;
 var PORT_ATTEMPTS = 3;
+var CORE_SIMULATOR_BINARY = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/Current/CoreSimulator";
 var listFailures = /* @__PURE__ */ new WeakMap();
 function listError(status) {
   const error113 = new Error(status.error);
@@ -160528,7 +162126,7 @@ async function launchBundledBaguette(host2, port2, signal) {
   });
 }
 async function kickstartAccessibilityBridge(udid, signal) {
-  await promisify19(execFile20)("/usr/bin/xcrun", ["simctl", "spawn", udid, "launchctl", "kickstart", "-k", "user/foreground/com.apple.CoreSimulator.bridge"], {
+  await promisify21(execFile22)("/usr/bin/xcrun", ["simctl", "spawn", udid, "launchctl", "kickstart", "-k", "user/foreground/com.apple.CoreSimulator.bridge"], {
     timeout: 1e4,
     maxBuffer: 64 * 1024,
     encoding: "utf8",
@@ -160550,6 +162148,8 @@ var Baguette = class {
   resourceSaving;
   baseUrl;
   child;
+  launchedFrameworkId;
+  frameworkPath;
   starting;
   lifecycle = new AbortController();
   deviceChanges = /* @__PURE__ */ new Map();
@@ -160559,11 +162159,12 @@ var Baguette = class {
   bridgeRestarts = /* @__PURE__ */ new Map();
   launchBackend;
   startFailures = new FailureEpisodes();
-  constructor(baseUrl, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette) {
+  constructor(baseUrl, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette, frameworkPath = CORE_SIMULATOR_BINARY) {
     this.embedded = baseUrl == null;
     this.baseUrl = parseBaseUrl(baseUrl ?? "http://127.0.0.1:0");
     this.kickstartBridge = kickstartBridge;
     this.launchBackend = launchBackend;
+    this.frameworkPath = frameworkPath;
   }
   async json(path, options = {}, timeout = 1e4) {
     const command3 = backendCommand("baguette", path);
@@ -160681,8 +162282,46 @@ var Baguette = class {
   }
   async ensureStarted() {
     const current = await this.status();
-    if (current.connected) return current;
+    if (current.connected) {
+      const child = this.child;
+      if (current.devices.length > 0 || child === void 0) return current;
+      const installedId = await this.frameworkId();
+      if (installedId === this.launchedFrameworkId) return current;
+      if (installedId === void 0) throw new Error("CoreSimulator is unavailable. Wait for Xcode to finish installing its components.");
+      return this.restartAfterFrameworkUpdate(child);
+    }
     if (this.child) throw listError(current);
+    return this.startBackend();
+  }
+  async frameworkId() {
+    try {
+      const file4 = await stat17(this.frameworkPath, { bigint: true });
+      return `${file4.dev}:${file4.ino}`;
+    } catch (error113) {
+      if (isMissingFile(error113)) return void 0;
+      throw error113;
+    }
+  }
+  // A running Baguette can still answer HTTP with an empty list after Xcode replaces its loaded framework.
+  async restartAfterFrameworkUpdate(child) {
+    try {
+      if (this.child === child) {
+        const deadline = AbortSignal.timeout(5e3);
+        const signal = AbortSignal.any([deadline, this.lifecycle.signal]);
+        const exit = once2(child, "exit", { signal });
+        child.kill("SIGTERM");
+        await exit;
+      }
+      this.lifecycle.signal.throwIfAborted();
+      const status = await this.startBackend();
+      recordBaguetteFrameworkRestart("restarted");
+      return status;
+    } catch (error113) {
+      if (this.disposed === false) recordBaguetteFrameworkRestart("failed");
+      throw error113;
+    }
+  }
+  async startBackend() {
     if (this.embedded === false) {
       if (await this.portInUse()) throw new Error(`Port ${this.baseUrl.port || "80"} is in use, but its listener did not return a Baguette device list.`);
       return this.launch();
@@ -160709,12 +162348,14 @@ var Baguette = class {
   async launch() {
     let diagnostics5 = "";
     const host2 = this.baseUrl.hostname.replace(/^\[|\]$/g, "");
+    const frameworkId = await this.frameworkId();
     const child = await this.launchBackend(host2, this.baseUrl.port || "80", this.lifecycle.signal);
     if (this.disposed) {
       child.kill("SIGTERM");
       throw new Error("The plugin server has closed.");
     }
     this.child = child;
+    this.launchedFrameworkId = frameworkId;
     let launchError;
     const exited = new AbortController();
     child.on("error", (error113) => {
@@ -160839,8 +162480,8 @@ var Baguette = class {
     await this.device(udid, true);
     const executable4 = await bundledExecutable();
     const environment = await baguetteEnvironment(executable4, this.lifecycle.signal);
-    const execute21 = promisify19(execFile20);
-    const { stdout, stderr } = await execute21(executable4, ["heal", "--udid", udid], {
+    const execute23 = promisify21(execFile22);
+    const { stdout, stderr } = await execute23(executable4, ["heal", "--udid", udid], {
       timeout: 45e3,
       maxBuffer: 1024 * 1024,
       encoding: "utf8",
@@ -161135,9 +162776,9 @@ init_protocol();
 
 // packages/core/src/android-booking-names.ts
 init_zod();
-import { readFile as readFile26 } from "node:fs/promises";
-import { homedir as homedir12 } from "node:os";
-import { join as join50 } from "node:path";
+import { readFile as readFile27 } from "node:fs/promises";
+import { homedir as homedir13 } from "node:os";
+import { join as join52 } from "node:path";
 
 // packages/shared/src/android-devices.ts
 init_zod();
@@ -161154,9 +162795,9 @@ async function readBookingName(directory2, device3) {
   if (device3.model !== "ADC" && device3.model?.startsWith("ADC ") !== true) return;
   const match2 = /^127\.0\.0\.1:([1-9]\d{0,4})$/.exec(device3.udid);
   if (!match2 || Number(match2[1]) > 65535) return;
-  const path = join50(directory2, `${match2[1]}.json`);
+  const path = join52(directory2, `${match2[1]}.json`);
   try {
-    const contents = await readFile26(path, "utf8");
+    const contents = await readFile27(path, "utf8");
     const data = JSON.parse(contents);
     const label = bookingLabelSchema.parse(data);
     process.kill(label.pid, 0);
@@ -161166,7 +162807,7 @@ async function readBookingName(directory2, device3) {
   }
 }
 async function androidBookingNames(devices3) {
-  const directory2 = join50(homedir12(), ".local", "state", "agent-device-cloud", "adb-labels");
+  const directory2 = join52(homedir13(), ".local", "state", "agent-device-cloud", "adb-labels");
   const names = {};
   await Promise.all(devices3.map(async (device3) => {
     const name2 = await readBookingName(directory2, device3);
@@ -161631,15 +163272,15 @@ var IosMirrorSessions = class {
 
 // packages/core/src/physical-ios-bezel.ts
 init_zod();
-import { execFile as execFile21 } from "node:child_process";
-import { mkdtemp as mkdtemp6, readFile as readFile27, rm as rm13 } from "node:fs/promises";
+import { execFile as execFile23 } from "node:child_process";
+import { mkdtemp as mkdtemp6, readFile as readFile28, rm as rm13 } from "node:fs/promises";
 import { tmpdir as tmpdir7 } from "node:os";
-import { join as join51 } from "node:path";
+import { join as join53 } from "node:path";
 import { fileURLToPath as fileURLToPath17 } from "node:url";
-import { promisify as promisify20 } from "node:util";
+import { promisify as promisify22 } from "node:util";
 init_error_reporting();
 init_telemetry2();
-var execute16 = promisify20(execFile21);
+var execute18 = promisify22(execFile23);
 var text8 = external_exports.string();
 var deviceTypeSchema = external_exports.object({ name: text8, modelIdentifier: text8, bundlePath: text8 });
 var deviceTypes = external_exports.array(deviceTypeSchema);
@@ -161662,13 +163303,13 @@ function pngDataUri(bytes) {
   return `data:image/png;base64,${encoded2}`;
 }
 async function readMask(identifier3, run5) {
-  const prefix3 = join51(tmpdir7(), "mobile-dev-device-mask-");
+  const prefix3 = join53(tmpdir7(), "mobile-dev-device-mask-");
   const directory2 = await mkdtemp6(prefix3);
   try {
     const input2 = `/Library/Developer/DeviceKit/FramebufferMasks/${identifier3}.pdf`;
-    const output2 = join51(directory2, "mask.png");
+    const output2 = join53(directory2, "mask.png");
     await run5("/usr/bin/sips", ["-s", "format", "png", input2, "--out", output2], commandOptions);
-    const bytes = await readFile27(output2);
+    const bytes = await readFile28(output2);
     return pngDataUri(bytes);
   } finally {
     await rm13(directory2, { recursive: true, force: true });
@@ -161688,7 +163329,7 @@ async function renderBezel(device3, run5, runtime2) {
   });
   let selected;
   for (const type2 of candidates) {
-    const profilePath = join51(type2.bundlePath, "Contents", "Resources", "profile.plist");
+    const profilePath = join53(type2.bundlePath, "Contents", "Resources", "profile.plist");
     const profileOutput = await run5("/usr/bin/plutil", ["-convert", "json", "-o", "-", profilePath], commandOptions);
     const profileJson = profileOutput.stdout.toString("utf8");
     const profilePayload = JSON.parse(profileJson);
@@ -161717,7 +163358,7 @@ async function renderBezel(device3, run5, runtime2) {
   if (profile.framebufferMask !== void 0) bezel.mask = await readMask(profile.framebufferMask, run5);
   return bezel;
 }
-function createPhysicalIosBezelReader(run5 = execute16, runtime2 = baguetteEnvironment) {
+function createPhysicalIosBezelReader(run5 = execute18, runtime2 = baguetteEnvironment) {
   const cache = /* @__PURE__ */ new Map();
   async function read12(device3) {
     try {
@@ -161739,20 +163380,20 @@ function createPhysicalIosBezelReader(run5 = execute16, runtime2 = baguetteEnvir
 var readPhysicalIosBezel = createPhysicalIosBezelReader();
 
 // packages/core/src/clipboard.ts
-import { execFile as execFile22 } from "node:child_process";
-import { mkdtemp as mkdtemp7, writeFile as writeFile19, rm as rm14 } from "node:fs/promises";
+import { execFile as execFile24 } from "node:child_process";
+import { mkdtemp as mkdtemp7, writeFile as writeFile20, rm as rm14 } from "node:fs/promises";
 import { tmpdir as tmpdir8 } from "node:os";
-import { join as join52 } from "node:path";
-import { promisify as promisify21 } from "node:util";
-var execute17 = promisify21(execFile22);
+import { join as join54 } from "node:path";
+import { promisify as promisify23 } from "node:util";
+var execute19 = promisify23(execFile24);
 async function copyPNGToClipboard(bytes) {
-  const directory2 = await mkdtemp7(join52(tmpdir8(), "mobile-dev-screenshot-"));
+  const directory2 = await mkdtemp7(join54(tmpdir8(), "mobile-dev-screenshot-"));
   try {
-    const path = join52(directory2, "screenshot.png");
-    await writeFile19(path, bytes, { mode: 384 });
+    const path = join54(directory2, "screenshot.png");
+    await writeFile20(path, bytes, { mode: 384 });
     const options = { timeout: 5e3, maxBuffer: 64 * 1024 };
     if (process.platform === "win32") {
-      await execute17("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", `
+      await execute19("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $image = [System.Drawing.Image]::FromFile($env:MOBILE_DEV_SCREENSHOT_FILE)
@@ -161760,7 +163401,7 @@ try { [System.Windows.Forms.Clipboard]::SetImage($image) } finally { $image.Disp
 `], { ...options, windowsHide: true, env: { ...process.env, MOBILE_DEV_SCREENSHOT_FILE: path } });
       return;
     }
-    await execute17("/usr/bin/osascript", ["-e", `on run argv
+    await execute19("/usr/bin/osascript", ["-e", `on run argv
 set the clipboard to (read (POSIX file (item 1 of argv)) as \xABclass PNGf\xBB)
 end run`, path], options);
   } finally {
@@ -161881,7 +163522,7 @@ init_zod();
 // packages/core/src/react-native-inspector.ts
 init_wrapper();
 init_zod();
-import { randomUUID as randomUUID16 } from "node:crypto";
+import { randomUUID as randomUUID18 } from "node:crypto";
 
 // packages/core/src/react-native-snapshot.js
 function collectReactNativeTree(complete2) {
@@ -162162,7 +163803,7 @@ function readSnapshot(url3, signal) {
   return new Promise((resolve13, reject) => {
     const origin2 = new URL(url3);
     origin2.protocol = "http:";
-    const binding = `__mobile_dev_inspection_${randomUUID16().replaceAll("-", "")}`;
+    const binding = `__mobile_dev_inspection_${randomUUID18().replaceAll("-", "")}`;
     const socket = new import_websocket.default(url3, { origin: origin2.origin, handshakeTimeout: 3e3, maxPayload: 1024 * 1024, followRedirects: false });
     let settled = false, cleanup;
     const finish2 = (error113, result4) => {
@@ -162332,7 +163973,7 @@ var deviceSettingSchema = external_exports.discriminatedUnion("setting", [
 ]);
 
 // packages/core/src/network-throttle/proxy.ts
-import { randomUUID as randomUUID17 } from "node:crypto";
+import { randomUUID as randomUUID19 } from "node:crypto";
 import { createServer as createServer6, request as httpRequest } from "node:http";
 import { connect as connect4, isIP as isIP3 } from "node:net";
 var LinkPacer = class {
@@ -162403,7 +164044,7 @@ function isLocalDestination(host2) {
 var hostAddress = (host2) => /^(?:10\.0\.2\.2|localhost)$/i.test(host2) ? "127.0.0.1" : host2.replace(/^\[|\]$/g, "");
 var healthPath = "/mobile-dev-network-throttle";
 var ThrottleProxy = class {
-  token = randomUUID17();
+  token = randomUUID19();
   server;
   sockets = /* @__PURE__ */ new Set();
   link;
@@ -162892,18 +164533,18 @@ init_protocol();
 
 // packages/core/src/resource-saving.ts
 init_zod();
-import { execFile as execFile23 } from "node:child_process";
-import { createHash as createHash20, randomUUID as randomUUID18 } from "node:crypto";
-import { access as access11, mkdir as mkdir16, readFile as readFile28, rename as rename12, rm as rm15, writeFile as writeFile20 } from "node:fs/promises";
+import { execFile as execFile25 } from "node:child_process";
+import { createHash as createHash22, randomUUID as randomUUID20 } from "node:crypto";
+import { access as access11, mkdir as mkdir17, readFile as readFile29, rename as rename13, rm as rm15, writeFile as writeFile21 } from "node:fs/promises";
 import { constants as constants7 } from "node:fs";
-import { homedir as homedir13 } from "node:os";
-import { dirname as dirname18, isAbsolute as isAbsolute14, join as join53 } from "node:path";
-import { promisify as promisify22 } from "node:util";
+import { homedir as homedir14 } from "node:os";
+import { dirname as dirname20, isAbsolute as isAbsolute14, join as join55 } from "node:path";
+import { promisify as promisify24 } from "node:util";
 init_install_integrity();
 init_telemetry2();
-var execute18 = promisify22(execFile23);
-var home2 = homedir13();
-var directory = join53(home2, "Library/Application Support/mobile-dev/resource-saving");
+var execute20 = promisify24(execFile25);
+var home2 = homedir14();
+var directory = join55(home2, "Library/Application Support/mobile-dev/resource-saving");
 var preferenceSchema = external_exports.object({ enabled: external_exports.boolean() });
 var androidStateSchema = external_exports.object({ disabled_packages: external_exports.array(external_exports.string()), settings: external_exports.record(external_exports.string(), external_exports.string().nullable()) });
 var IOS_RESOURCE_SAVING_EXCEPT = "store,web,pim,photos,connectivity,telemetry";
@@ -162943,21 +164584,21 @@ var ResourceSaving = class {
   constructor(options = {}) {
     this.supported = options.executable !== void 0 || process.platform === "darwin" && process.arch === "arm64";
     this.directory = options.directory ?? directory;
-    this.run = options.run ?? execute18;
+    this.run = options.run ?? execute20;
     this.locate = options.executable ?? executable3;
     this.adb = options.adb ?? adbPath;
   }
   filename(device3) {
-    const hash5 = createHash20("sha256");
+    const hash5 = createHash22("sha256");
     hash5.update(`${device3.platform}:${device3.key}`);
     const key2 = hash5.digest("hex");
-    return join53(this.directory, `${key2}.json`);
+    return join55(this.directory, `${key2}.json`);
   }
   async enabled(device3) {
     const path = this.filename(device3);
     let text9;
     try {
-      text9 = await readFile28(path, "utf8");
+      text9 = await readFile29(path, "utf8");
     } catch (error113) {
       if (isMissingFile(error113)) return true;
       throw error113;
@@ -162973,14 +164614,14 @@ var ResourceSaving = class {
     return { enabled, running, restartRequired: running && this.applied.get(key2) !== enabled };
   }
   async set(device3, enabled) {
-    await mkdir16(this.directory, { recursive: true, mode: 448 });
+    await mkdir17(this.directory, { recursive: true, mode: 448 });
     const path = this.filename(device3);
-    const suffix = randomUUID18();
+    const suffix = randomUUID20();
     const temporary = `${path}.${suffix}.tmp`;
     const text9 = JSON.stringify({ enabled });
     try {
-      await writeFile20(temporary, text9, { mode: 384 });
-      await rename12(temporary, path);
+      await writeFile21(temporary, text9, { mode: 384 });
+      await rename13(temporary, path);
     } finally {
       await rm15(temporary, { force: true });
     }
@@ -163036,12 +164677,12 @@ var ResourceSaving = class {
   }
   async applyAndroid(file4, id3, enabled, signal) {
     const adb = await this.adb();
-    const adbDirectory = dirname18(adb);
-    const sdk = dirname18(adbDirectory);
-    const cliHome = join53(this.directory, "avdslim-home");
-    await mkdir16(cliHome, { recursive: true, mode: 448 });
-    const androidHome = process.env.ANDROID_USER_HOME ?? join53(home2, ".android");
-    const adbKeys = process.env.ADB_VENDOR_KEYS ?? join53(androidHome, "adbkey");
+    const adbDirectory = dirname20(adb);
+    const sdk = dirname20(adbDirectory);
+    const cliHome = join55(this.directory, "avdslim-home");
+    await mkdir17(cliHome, { recursive: true, mode: 448 });
+    const androidHome = process.env.ANDROID_USER_HOME ?? join55(home2, ".android");
+    const adbKeys = process.env.ADB_VENDOR_KEYS ?? join55(androidHome, "adbkey");
     const env2 = { ...process.env, HOME: cliHome, ANDROID_USER_HOME: androidHome, ADB_VENDOR_KEYS: adbKeys };
     if (isAbsolute14(adb)) {
       env2.ANDROID_HOME = sdk;
@@ -163423,12 +165064,12 @@ var StreamSessions = class {
 
 // packages/core/src/simulator-input.ts
 init_protocol();
-import { execFile as execFile24 } from "node:child_process";
-import { promisify as promisify23 } from "node:util";
-var execute19 = promisify23(execFile24);
+import { execFile as execFile26 } from "node:child_process";
+import { promisify as promisify25 } from "node:util";
+var execute21 = promisify25(execFile26);
 var deviceHubKey = "com.apple.coredevice.dtuhidd.active";
 async function readDeviceHubState(udid) {
-  const { stdout } = await execute19("/usr/bin/xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", deviceHubKey], {
+  const { stdout } = await execute21("/usr/bin/xcrun", ["simctl", "spawn", udid, "notifyutil", "-g", deviceHubKey], {
     timeout: 5e3,
     maxBuffer: 1024 * 1024,
     encoding: "utf8"
@@ -163536,21 +165177,21 @@ function guarded2(handler) {
   };
 }
 var INSTRUCTIONS2 = "Use mobile_open_simulator before the first device launch or reuse the open panel. Use the Mobile Dev panel to show or control Android devices. Open a separate scrcpy window only if the user explicitly asks for one. When mobile_read_panel_context is available, read the panel's active device before targeting it. Use selected IDs with available device_* tools. Show devices in the panel menu. If targets are ambiguous, ask with mobile_choose_devices when it is available, otherwise in chat. Generate screen maps with mobile_generate_app_intel and show them with mobile_open_app_intel. For screen dependencies, find the ID with mobile_app_intel and pass it as appIntelScreen to mobile_open_app_intel. Use mobile_app_intel alone for file imports/importers or text answers. Before asking the user to capture or choose a TraceSift profile when no path exists yet, use mobile_tracesift_status and report any setup step. For local CPU or React profiles use mobile_analyze_profile and await the user's Investigate action. See the Mobile Dev skill.";
-function createPanel({ baguette = new Baguette(), simulatorInput, copyScreenshot = copyPNGToClipboard, resourceSaving = new ResourceSaving(), inline: inline2 = true } = {}) {
+function createPanel({ baguette = new Baguette(), simulatorInput, copyScreenshot = copyPNGToClipboard, resourceSaving = new ResourceSaving(), placement: placement2 = "inline" } = {}) {
   return {
-    inline: inline2,
+    placement: placement2,
     instructions: INSTRUCTIONS2,
     simulatorForeground: foregroundSimulatorPid,
     register: (server, shared) => registerPanel(server, shared, {
       baguette,
       copyScreenshot,
       resourceSaving,
-      inline: inline2,
+      placement: placement2,
       simulatorInput: simulatorInput ?? new SimulatorInputService((udid) => baguette.repairInput(udid))
     })
   };
 }
-function registerPanel(server, { android: android2, cpu, fps, drivers, page, showRecording, opened, reopenNotice }, { baguette, simulatorInput, copyScreenshot, resourceSaving, inline: inline2 }) {
+function registerPanel(server, { android: android2, cpu, fps, drivers, page, showRecording, opened, reopenNotice }, { baguette, simulatorInput, copyScreenshot, resourceSaving, placement: placement2 }) {
   const streams = new StreamSessions(baguette);
   const closeIosMirror = registerIosMirrorTools(server, APP_URI);
   const closeInspection = registerInspectionTools(server, baguette, android2);
@@ -163562,7 +165203,8 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
   const closeDeviceSettings = registerDeviceSettingsTools(server, baguette, android2);
   registerResourceSavingTools(server, baguette, android2, resourceSaving);
   registerPanelAppControlTools(server, drivers);
-  if (inline2) registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
+  if (placement2 !== "browser") registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
+  const availableDisplayModes = panelDisplayModes(placement2 === "sidebar");
   const readApp = async (uri2) => {
     const content = await page();
     return { contents: [{
@@ -163571,7 +165213,7 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
       text: uri2.href.endsWith("/workspace.html") ? content.replace('data-view="panel"', 'data-view="workspace"').replace('data-layout="stacked"', 'data-layout="split"') : content,
       _meta: {
         ui: { permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },
-        "openai/ui": { preferredDisplayMode: "fullscreen", availableDisplayModes: ["inline", "fullscreen"] }
+        "openai/ui": { preferredDisplayMode: "fullscreen", availableDisplayModes }
       }
     }] };
   };
@@ -163662,7 +165304,7 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
       outputSchema: { ...statusOutput, panelTarget: panelTargetSchema, browserPanel: browserPanelOutput },
       annotations: write8
     };
-    if (inline2 === false) {
+    if (placement2 === "browser") {
       server.registerTool(name2, { ...definition, _meta: { [PANEL_PAGE_META]: { resourceUri: config4.resourceUri } } }, openPanel(name2, config4.defaults, config4.startBackend));
       return;
     }
@@ -163856,7 +165498,7 @@ function registerPanel(server, { android: android2, cpu, fps, drivers, page, sho
 // packages/core/src/agent-device-tools.ts
 init_zod();
 import { readFileSync as readFileSync10 } from "node:fs";
-import { readFile as readFile29 } from "node:fs/promises";
+import { readFile as readFile30 } from "node:fs/promises";
 
 // packages/core/src/agent-device-catalog.ts
 var deviceCommands = /* @__PURE__ */ new Set([
@@ -164788,18 +166430,18 @@ var StdioClientTransport = class {
 
 // packages/core/src/agent-device-runtime.ts
 init_esm5();
-import { execFile as execFile25 } from "node:child_process";
-import { mkdir as mkdir17, mkdtemp as mkdtemp8 } from "node:fs/promises";
-import { homedir as homedir14, tmpdir as tmpdir9 } from "node:os";
-import { join as join54, resolve as resolve12 } from "node:path";
+import { execFile as execFile27 } from "node:child_process";
+import { mkdir as mkdir18, mkdtemp as mkdtemp8 } from "node:fs/promises";
+import { homedir as homedir15, tmpdir as tmpdir9 } from "node:os";
+import { join as join56, resolve as resolve12 } from "node:path";
 import { fileURLToPath as fileURLToPath18 } from "node:url";
-import { promisify as promisify24 } from "node:util";
+import { promisify as promisify26 } from "node:util";
 init_telemetry2();
-var run4 = promisify24(execFile25);
+var run4 = promisify26(execFile27);
 async function claimAgentDeviceStateDirectory(env2 = process.env, create3 = mkdtemp8) {
   const configured = env2.AGENT_DEVICE_STATE_DIR?.trim();
   if (configured) return resolve12(configured);
-  const directory2 = await create3(join54(tmpdir9(), "mobile-dev-agent-device-"));
+  const directory2 = await create3(join56(tmpdir9(), "mobile-dev-agent-device-"));
   const concurrentlyConfigured = env2.AGENT_DEVICE_STATE_DIR?.trim();
   if (concurrentlyConfigured) return resolve12(concurrentlyConfigured);
   env2.AGENT_DEVICE_STATE_DIR = directory2;
@@ -164815,8 +166457,8 @@ var AgentDeviceRuntime = class {
   closing = false;
   constructor(root = new URL("./agent-device/", import.meta.url)) {
     const directory2 = fileURLToPath18(root);
-    this.cli = join54(directory2, "node_modules/agent-device/bin/agent-device.mjs");
-    this.config = join54(directory2, "config.json");
+    this.cli = join56(directory2, "node_modules/agent-device/bin/agent-device.mjs");
+    this.config = join56(directory2, "config.json");
   }
   /** Starts the runtime if it is not running. Callers report a failed start. */
   async connect() {
@@ -164838,7 +166480,7 @@ var AgentDeviceRuntime = class {
   environment(directory2) {
     const env2 = {};
     for (const [key2, value] of Object.entries(process.env)) {
-      if (key2.startsWith("AGENT_DEVICE_") === false && value !== void 0) env2[key2] = value;
+      if (value !== void 0 && (key2.startsWith("AGENT_DEVICE_") === false || SIGNING_ENV_KEYS.includes(key2))) env2[key2] = value;
     }
     env2.AGENT_DEVICE_CONFIG = this.config;
     env2.AGENT_DEVICE_STATE_DIR = directory2;
@@ -164847,9 +166489,9 @@ var AgentDeviceRuntime = class {
   }
   async createState() {
     const directory2 = await claimAgentDeviceStateDirectory();
-    await mkdir17(directory2, { recursive: true, mode: 448 });
+    await mkdir18(directory2, { recursive: true, mode: 448 });
     console.error(`[mobile-dev] agent-device state directory: ${directory2}`);
-    const stopStorageMetrics = startStorageMetrics({ agent_device_state: directory2, apple_runner_cache: join54(homedir14(), ".agent-device/apple-runner") });
+    const stopStorageMetrics = startStorageMetrics({ agent_device_state: directory2, apple_runner_cache: join56(homedir15(), ".agent-device/apple-runner") });
     return { directory: directory2, stopStorageMetrics };
   }
   async start() {
@@ -164969,7 +166611,7 @@ async function withScreenshot(result4) {
   if (result4.isError || typeof path !== "string") return result4;
   let bytes;
   try {
-    bytes = await readFile29(path);
+    bytes = await readFile30(path);
   } catch (error113) {
     console.error("[mobile-dev] Agent Device screenshot could not be read:", error113);
     captureServerError(new Error("Agent Device screenshot could not be read."), "agent_device.screenshot");
@@ -164997,8 +166639,8 @@ function stepIssue(name2, input2, schemas) {
 }
 
 // packages/core/src/browser-panel.ts
-import { randomBytes as randomBytes12, randomUUID as randomUUID19 } from "node:crypto";
-import { readFile as readFile30 } from "node:fs/promises";
+import { randomBytes as randomBytes12, randomUUID as randomUUID21 } from "node:crypto";
+import { readFile as readFile31 } from "node:fs/promises";
 import { createServer as createServer8 } from "node:http";
 
 // node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
@@ -167174,7 +168816,7 @@ function openingInstructions(url3, connected) {
   return `${open3} Use your host's own browser or preview tool, and load it first if it is deferred. Never open the page with a computer-use tool that drives the screen. ${SHOW_PANE} A host can also show the page as a floating preview and report it as not visible. That still counts as shown, so do not open it again. Leave the tab open after you reply. Reuse a tab that already shows Mobile Dev. Open no other address for it, such as the backend's baseUrl. If you cannot open pages, give the user the link. The page shares the user's devices and what they add to chat through mobile_read_panel_context; read it before device work.`;
 }
 async function startPanelPage(connections, host2, page = PAGE) {
-  const template = await readFile30(page, "utf8");
+  const template = await readFile31(page, "utf8");
   const html = template.replace("<html", `<html data-telemetry-host="${host2}"`);
   const entropy = randomBytes12(24);
   const token = entropy.toString("base64url");
@@ -167270,7 +168912,7 @@ async function startPanelPage(connections, host2, page = PAGE) {
     }
     const transport2 = new StreamableHTTPServerTransport({
       // Per-request SSE supports associated server requests and releases completed streams.
-      sessionIdGenerator: randomUUID19,
+      sessionIdGenerator: randomUUID21,
       onsessioninitialized: (id3) => {
         sessions2.set(id3, { transport: transport2, touched: Date.now(), requests: 0 });
         recordBrowserPanelSessions(sessions2.size);
@@ -167341,13 +168983,13 @@ function panelPlacement(fallback, env2 = process.env) {
 }
 
 // apps/codex-plugin/server/plugin-updates.ts
-import { execFile as execFile26 } from "node:child_process";
-import { mkdir as mkdir18, readFile as readFile31, rename as rename13, rm as rm16, writeFile as writeFile21 } from "node:fs/promises";
-import { randomUUID as randomUUID20 } from "node:crypto";
-import { homedir as homedir15 } from "node:os";
-import { basename as basename11, dirname as dirname19, isAbsolute as isAbsolute15, join as join55 } from "node:path";
+import { execFile as execFile28 } from "node:child_process";
+import { mkdir as mkdir19, readFile as readFile32, rename as rename14, rm as rm16, writeFile as writeFile22 } from "node:fs/promises";
+import { randomUUID as randomUUID22 } from "node:crypto";
+import { homedir as homedir16 } from "node:os";
+import { basename as basename11, dirname as dirname21, isAbsolute as isAbsolute15, join as join57 } from "node:path";
 import { fileURLToPath as fileURLToPath19 } from "node:url";
-import { promisify as promisify25 } from "node:util";
+import { promisify as promisify27 } from "node:util";
 init_zod();
 init_esm5();
 
@@ -167392,7 +169034,7 @@ function recordPluginUpdate(operation, outcome, duration6, failure5) {
   public_api_exports.count("plugin.update.operations", 1, { attributes: attributes2 });
   public_api_exports.gauge("plugin.update.duration", duration6, { unit: "millisecond", attributes: attributes2 });
 }
-var execute20 = promisify25(execFile26);
+var execute22 = promisify27(execFile28);
 var RELEASE_REPOSITORY_ID = 1398055406;
 var storeMarketplace = "openai-curated-remote";
 var githubPlugin = "mobile-dev@mobile-dev";
@@ -167457,13 +169099,13 @@ function updateFailure(error113) {
   if (error113 instanceof external_exports.ZodError) return "invalid-response";
   return "unknown";
 }
-async function resolveCodexCli(parentPid = process.ppid, cwd = homedir15()) {
+async function resolveCodexCli(parentPid = process.ppid, cwd = homedir16()) {
   const windows = process.platform === "win32";
   const options = { cwd, timeout: windows ? 15e3 : 5e3, maxBuffer: 4096, windowsHide: true };
   const launcher = fileURLToPath19(new URL("../scripts/launch-mcp.cmd", import.meta.url));
   let path;
   try {
-    const result4 = windows ? await execute20(join55(process.env.SystemRoot ?? "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"), [
+    const result4 = windows ? await execute22(join57(process.env.SystemRoot ?? "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"), [
       "-NoProfile",
       "-NonInteractive",
       "-Command",
@@ -167474,7 +169116,7 @@ async function resolveCodexCli(parentPid = process.ppid, cwd = homedir15()) {
         "if ($p.Name -eq 'cmd.exe' -and $p.CommandLine.EndsWith($launch, [StringComparison]::OrdinalIgnoreCase)) { $p = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $p.ParentProcessId) }",
         "$p.ExecutablePath"
       ].join("; ")
-    ], { ...options, env: { ...process.env, MOBILE_DEV_PARENT_PID: String(parentPid), MOBILE_DEV_LAUNCHER: launcher } }) : await execute20("/bin/ps", ["-p", String(parentPid), "-o", "comm="], options);
+    ], { ...options, env: { ...process.env, MOBILE_DEV_PARENT_PID: String(parentPid), MOBILE_DEV_LAUNCHER: launcher } }) : await execute22("/bin/ps", ["-p", String(parentPid), "-o", "comm="], options);
     path = result4.stdout.trim();
   } catch {
     path = "";
@@ -167491,7 +169133,7 @@ function createCodexRunner(cwd, options = {}) {
     const path = options.path ?? await resolveCodexCli(process.ppid, cwd);
     let stdout;
     try {
-      const result4 = await execute20(path, args, { cwd, timeout: 12e4, maxBuffer: 1024 * 1024, env: env2, signal: options.signal, windowsHide: true });
+      const result4 = await execute22(path, args, { cwd, timeout: 12e4, maxBuffer: 1024 * 1024, env: env2, signal: options.signal, windowsHide: true });
       stdout = result4.stdout;
     } catch {
       throw new PluginUpdateError("Codex could not complete the Mobile Dev update command. Try again.", "command-failed");
@@ -167598,16 +169240,16 @@ var PluginUpdates = class {
   constructor(options = {}) {
     this.enabled = options.enabled ?? resolveTelemetryEnvironment() === "release";
     this.currentVersion = options.currentVersion ?? PLUGIN_VERSION;
-    const home3 = homedir15();
-    const defaultProfile = join55(home3, ".codex");
+    const home3 = homedir16();
+    const defaultProfile = join57(home3, ".codex");
     this.profile = options.profile ?? process.env.CODEX_HOME ?? defaultProfile;
     const modulePath2 = fileURLToPath19(import.meta.url);
-    const moduleDirectory2 = dirname19(modulePath2);
-    const pluginRoot = options.pluginRoot ?? dirname19(moduleDirectory2);
-    const pluginParent = dirname19(pluginRoot);
-    const githubCache = join55("plugins", "cache", "mobile-dev", "mobile-dev");
+    const moduleDirectory2 = dirname21(modulePath2);
+    const pluginRoot = options.pluginRoot ?? dirname21(moduleDirectory2);
+    const pluginParent = dirname21(pluginRoot);
+    const githubCache = join57("plugins", "cache", "mobile-dev", "mobile-dev");
     this.runningGithub = pluginParent.endsWith(githubCache);
-    this.cachePath = join55(this.profile, "mobile-dev", "updates.json");
+    this.cachePath = join57(this.profile, "mobile-dev", "updates.json");
     this.run = options.run ?? createCodexRunner(this.profile, { signal: this.abort.signal });
     this.readStore = options.readStore ?? (() => readPluginStore({ signal: this.abort.signal }));
     this.readRepository = options.readRepository ?? ((source) => isReleaseRepository(source, { signal: this.abort.signal }));
@@ -167631,7 +169273,7 @@ var PluginUpdates = class {
   }
   async readCache() {
     try {
-      const text9 = await readFile31(this.cachePath, "utf8");
+      const text9 = await readFile32(this.cachePath, "utf8");
       const data = JSON.parse(text9);
       return cacheSchema.parse(data);
     } catch {
@@ -167639,14 +169281,14 @@ var PluginUpdates = class {
     }
   }
   async saveCache(cache) {
-    const directory2 = dirname19(this.cachePath);
-    const id3 = randomUUID20();
+    const directory2 = dirname21(this.cachePath);
+    const id3 = randomUUID22();
     const temporary = `${this.cachePath}.${id3}.tmp`;
     try {
-      await mkdir18(directory2, { recursive: true });
+      await mkdir19(directory2, { recursive: true });
       const text9 = JSON.stringify(cache);
-      await writeFile21(temporary, text9, { mode: 384 });
-      await rename13(temporary, this.cachePath);
+      await writeFile22(temporary, text9, { mode: 384 });
+      await rename14(temporary, this.cachePath);
     } catch {
       throw new PluginUpdateError("Could not save the update status. Check free disk space and try again.", "cache-write");
     } finally {
@@ -167684,9 +169326,9 @@ var PluginUpdates = class {
     const version6 = entry2.localVersion;
     if (entry2.installed === false || entry2.enabled === false || version6 === null) return false;
     if (compareReleaseVersions(version6, STORE_MIGRATION_VERSION) < 0 || compareReleaseVersions(version6, this.currentVersion) < 0) return false;
-    const path = join55(this.profile, "plugins/cache", storeMarketplace, "mobile-dev", version6, ".codex-plugin/plugin.json");
+    const path = join57(this.profile, "plugins/cache", storeMarketplace, "mobile-dev", version6, ".codex-plugin/plugin.json");
     try {
-      const text9 = await readFile31(path, "utf8");
+      const text9 = await readFile32(path, "utf8");
       const data = JSON.parse(text9);
       const manifest = manifestSchema.parse(data);
       return manifest.version === version6;
@@ -167922,15 +169564,15 @@ var panelSelection = (server) => {
 // apps/codex-plugin/server/index.ts
 if (!process.env.MOBILE_DEV_E2E_RUNTIME?.trim()) {
   const pin = new URL("./testing-runtime.json", import.meta.url);
-  const source = await readFile32(pin, "utf8");
+  const source = await readFile33(pin, "utf8");
   const metadata4 = JSON.parse(source);
   const release2 = panelRuntimeReleaseSchema.parse(metadata4);
   useDownloadedTestingRuntime(release2);
 }
-var inline = panelPlacement("inline") === "inline";
-var panelContext = inline ? panelSelection : browserPanel({ always: true });
+var placement = panelPlacement("inline") === "browser" ? "browser" : "sidebar";
+var panelContext = placement === "sidebar" ? panelSelection : browserPanel({ always: true });
 var features = [agentDeviceTools(readAgentDeviceCatalog()), codexUpdates, panelContext];
-await runStdioServer({ panel: createPanel({ inline }), features });
+await runStdioServer({ panel: createPanel({ placement }), features });
 /*! Bundled license information:
 
 undici/lib/web/fetch/body.js:
@@ -167974,4 +169616,4 @@ content-type/index.js:
    *)
 */
 
-//# debugId=b67a9f36-bb7d-56ed-9384-059fe1b650f4
+//# debugId=358dfc7f-c595-5730-a6d9-81a13f5b687a
