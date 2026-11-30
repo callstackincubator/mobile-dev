@@ -179,7 +179,10 @@ there is no chat to send to.
 On Apple Silicon with macOS 15 or later, download
 `mobile-dev-<version>-mac-app-darwin-arm64.zip` from the
 [GitHub release](https://github.com/callstackincubator/mobile-dev/releases) and extract
-`Mobile Dev.app`. The app is ad hoc signed and has no Apple notarization.
+`Mobile Dev.app`. Starting with 0.1.201, the app checks for a newer stable release
+on launch and hourly while open. Choose **Download Mac app** in the update banner,
+then quit Mobile Dev and replace your copy with the app from the ZIP.
+The app is ad hoc signed and has no Apple notarization.
 
 To build from source with Xcode 27, follow [the Mac app guide](CONTRIBUTING.md#mac-app).
 

@@ -1,6 +1,6 @@
 {
   "name": "mobile-dev",
-  "version": "0.1.200",
+  "version": "0.1.201",
   "description": "Keep mobile devices beside the chat while building, running, or debugging iOS and Android apps. Stream devices, read native and Metro logs, analyze CPU and React profiles with TraceSift, render interactive CPU, memory, and FPS recordings, map your app's screens and navigation with App Flow, and control apps with Mobile Dev tools.",
   "author": {
     "name": "Callstack",

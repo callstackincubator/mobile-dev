@@ -1,6 +1,6 @@
 {
-  "version": "0.1.200",
-  "url": "https://github.com/callstackincubator/mobile-dev/releases/download/v0.1.200/mobile-dev-0.1.200-testing-runtime-darwin-arm64.tar.gz",
-  "sha256": "594df7be7babec62aedf201ce045058612465469378504a42deeb61a1da89485",
-  "bytes": 25098181
+  "version": "0.1.201",
+  "url": "https://github.com/callstackincubator/mobile-dev/releases/download/v0.1.201/mobile-dev-0.1.201-testing-runtime-darwin-arm64.tar.gz",
+  "sha256": "a27e544440e61230b76c6fd2a45153cc8ed7ea3d83089ba6f6c8107dfb9c3b13",
+  "bytes": 25097715
 }
