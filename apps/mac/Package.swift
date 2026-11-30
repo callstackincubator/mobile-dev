@@ -6,5 +6,6 @@ let package = Package(
   platforms: [.macOS(.v15)],
   targets: [
     .executableTarget(name: "MobileDev", path: "Sources/MobileDev"),
+    .testTarget(name: "MobileDevTests", dependencies: ["MobileDev"]),
   ]
 )

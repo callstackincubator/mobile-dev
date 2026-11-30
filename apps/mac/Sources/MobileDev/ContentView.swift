@@ -14,6 +14,7 @@ struct ContentView: View {
       PageView(page: model.page)
         .ignoresSafeArea(.container, edges: .top)
     }
+    .safeAreaInset(edge: .bottom, spacing: 0) { MacUpdateBanner() }
     .toolbar(removing: .title)
     .onChange(of: columns, initial: true) { model.setSidebarVisible(columns != .detailOnly) }
   }

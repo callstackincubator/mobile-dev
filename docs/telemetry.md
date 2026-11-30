@@ -15,7 +15,8 @@ Apps hosts load the same panel and server; the Mac app runs the same server and 
 Behavior never depends on this value; it only attributes measurements and errors.
 
 - The Mac page names itself (`data-host="mac"`); the Mac app also starts the server
-  with `MOBILE_DEV_HOST=mac`.
+  with `MOBILE_DEV_HOST=mac`. The native window times its GitHub release request
+  with the local Instruments signpost `Check Mac app release` (category `updates`).
 - MCP Apps panels are labelled once connected: `codex` when the host advertises
   OpenAI extensions, otherwise the host's reported name mapped by `telemetryHost`
   (`claude` for Claude, `cursor` for Cursor, else `other`). Before the Cursor plugin,

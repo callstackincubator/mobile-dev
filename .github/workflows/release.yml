@@ -96,6 +96,7 @@ jobs:
         run: |
           npm test
           npm run typecheck:telemetry
+          swift test --package-path apps/mac
 
       - name: Build and package the release
         run: |
