@@ -1,6 +1,6 @@
 # Mobile Dev Privacy Policy
 
-Last updated: 23 November 2026
+Last updated: 25 November 2026
 
 ## 1. Who we are and what this policy covers
 
@@ -36,6 +36,12 @@ Depending on the tools you use, Mobile Dev processes:
 - Native and Metro logs, including messages, timestamps, app/process metadata,
   and stack traces.
 - App CPU, memory, thread, FPS, and frame-timing measurements and saved recordings.
+- App Intelligence project paths, screen names and routes, project-relative source
+  and asset paths, package names, static import relationships, and analysis
+  diagnostics when you generate or query a source graph.
+- Testing Studio project paths and configuration, element trees, recorded steps, generated
+  test source, runner output, and locally kept unsaved recordings when you record,
+  edit, or run an e2e test.
 - App storage keys, values, database rows, and file metadata when you inspect
   storage. Results are filtered before reaching the host or panel: recognized
   sensitive fields, credential-like values, and binary values are redacted. These
@@ -44,10 +50,11 @@ Depending on the tools you use, Mobile Dev processes:
 - CPU and React profiles, call trees, component names, source paths, analysis
   results, and investigation context when you use TraceSift. The integration
   sends profiles to a TraceSift service on your own computer and saves analysis
-  references locally. Choosing a profile or a project folder in the TraceSift
-  panel opens your operating system's own dialog; the path you pick is used to
-  read that profile and to tell the chat which code a finding belongs to, and the
-  project folder is saved locally until you choose another.
+  references locally. Recording a React Native app saves a copy of its CPU
+  profile locally. Choosing an existing profile or a project for a profiling
+  build opens your operating system's own dialog. The chosen profile path is
+  used to read that file; the build's project folder is saved locally until you
+  choose another. Investigate sends measured context to the active chat.
 - Network requests passing through the local proxy when you enable network
   throttling. That proxy forwards traffic to the destinations requested by your
   app; it is not a Callstack-hosted traffic collection service.
@@ -82,14 +89,15 @@ uploads of your app's recorded CPU/memory/FPS samples.
 
 Error and crash reports include a random installation ID, persistent across
 updates and restarts, and a random process-session ID. They are not derived from
-your name, email, OpenAI account, device ID, or machine name. Because the
+your name, email, host account, device ID, or machine name. Because the
 installation ID links reports over time, we treat it as pseudonymous information,
 not a guarantee of anonymity. These IDs are excluded from performance metrics
 and span attributes.
 
 The reporting code excludes MCP arguments/results, screenshots, screen video,
-app log content, typed/pasted text, app storage contents, profile contents, and
-device performance recordings. It scrubs common secrets, email addresses, URLs,
+app log content, typed/pasted text, App Intelligence graph contents, test source
+and step contents, app storage contents, profile contents, and device performance
+recordings. It scrubs common secrets, email addresses, URLs,
 and local home paths from error text. Session Replay, minidumps, and profiling
 are disabled in the configured Sentry integrations. Scrubbing is a safeguard,
 not a reason to put secrets into your test data.
@@ -107,11 +115,13 @@ input tools are not recorded.
 Analytics events exclude MCP arguments and results, app and device content,
 device names and identifiers, project paths, and account details. Anal receives
 requests with IP-derived location disabled and excludes the IP address from
-analytics records. Each connected session creates or updates a pseudonymous
-installation profile with the same random installation ID, host, plugin
-version, and operating system type. We use this ID to link events to the
-installation. We do not combine analytics with other data about you or use them
-for advertising.
+analytics records.
+Each connected session also creates or updates a pseudonymous installation profile
+using that same random installation ID, host, plugin version, and operating system
+type. We use this ID to link events to the installation.
+Profiles contain no names, email addresses or account details. A persistent ID and
+usage history are not a guarantee of anonymisation. We do not combine these
+analytics with other data about you or use them for advertising.
 
 ### Updates and support
 
@@ -178,10 +188,13 @@ and [OpenAI's privacy policy](https://openai.com/policies/privacy-policy/).
 | Product analytics in Anal | Contact us for the retention period that applies to your records. |
 | Product analytics in Mixpanel | Up to 24 months, then deleted. |
 | Local live logs | Held in bounded memory buffers. A server log session expires after five minutes without reads or keep-alives; closing the session stops collection. Copies already attached to the host follow the host's retention. |
-| Saved performance recordings | Stored under `~/Library/Application Support/mobile-dev/recordings` until you remove them; the recording store has no automatic age-based expiry. |
-| TraceSift integration results/references and the chosen project folder | Stored under `~/.tracesift/integrations/mobile-dev` by default, or the corresponding `TRACE_SIFT_HOME` directory, until removed. Original profiles and the TraceSift service's own data are separate. |
+| Saved App Intelligence graphs and project history | Stored under `~/Library/Application Support/mobile-dev/app-intelligence` until you clear a graph or remove the files. Clearing a graph keeps the project in the recent-project list. |
+| Testing Studio project history and unsaved recordings | Stored under `~/Library/Application Support/mobile-dev/testing` until you delete a recording or remove the files. Saving a recording into the project removes the local draft it replaced; the draft store keeps at most 30 recordings. Tests saved into the project's `tests/` folder follow your repository's retention. |
 | agent-device session state, logs and artifacts | Kept in a `mobile-dev-agent-device-` directory in the system temporary folder after a session, so they stay readable, until the operating system or you remove them. |
 | agent-device's iOS test runner | Built from the plugin's included source and cached in `~/.agent-device/apple-runner` until you remove it. |
+| Saved performance recordings | Stored under `~/Library/Application Support/mobile-dev/recordings` until you remove them; the recording store has no automatic age-based expiry. |
+| TraceSift profiles recorded through Mobile Dev | Stored under `~/Library/Application Support/mobile-dev/tracesift` until you delete a saved profile in the TraceSift panel or remove the files. Deleting a saved profile also removes its project-name metadata. |
+| TraceSift integration results/references and the chosen project folder | Stored under `~/.tracesift/integrations/mobile-dev` by default, or the corresponding `TRACE_SIFT_HOME` directory, until removed. Original profiles and the TraceSift service's own data are separate. |
 | Installation ID | Stored at `~/Library/Application Support/mobile-dev/telemetry/anonymous-user-id` until you remove it. Process-session IDs last for the process; copies in sent reports follow Sentry retention. |
 | Native crash-report caches | Pending reports can persist between runs under `~/Library/Caches/mobile-dev/sentry` or `/data/local/tmp/mobile-dev-sentry` on Android and be sent on a subsequent start. They can be removed after stopping the relevant processes. |
 | Temporary app-storage database copies | Created locally for inspection and removed by the operation's cleanup handler. An interrupted process may leave temporary files for OS/manual cleanup. |
@@ -189,8 +202,8 @@ and [OpenAI's privacy policy](https://openai.com/policies/privacy-policy/).
 
 Sentry's [data retention periods](https://docs.sentry.io/security-legal-pii/security/data-retention-periods/) apply to active telemetry data. Sentry separately [reports deleting production event-data backups](https://www.sentry.help/en/articles/13965019-how-frequently-is-data-backed-up) 30 or 90 days after backup creation, depending on the data type; that guidance does not specify an Application Metrics-specific backup period. Active-data expiry does not imply immediate removal from backups.
 
-Uninstalling the plugin does not necessarily remove saved recordings, identifiers,
-crash caches, TraceSift files, host messages, or backups. GitHub, the host, your
+Uninstalling the plugin does not necessarily remove saved recordings, testing drafts,
+identifiers, crash caches, TraceSift files, host messages, or backups. GitHub, the host, your
 operating system, and your own backup tools manage their copies separately.
 
 ## 6. Your choices and rights

@@ -37,27 +37,27 @@
   "openssl": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)",
   "binaries": {
     "mobile-dev-ios-logs": {
-      "sha256": "aa2283231581376e3c88d8dddc929871f46d170a3bf51f198d8c14e24a45f9fe",
+      "sha256": "b29d275863e0f17930c71fd9ee6b6e35916ca9ac1badaf497921c561e9ed2094",
       "bytes": 385024
     },
     "libimobiledevice-1.0.6.dylib": {
-      "sha256": "c4f146f584707e73c0e57e3009efcbcf3dc6ef01485f17190017f59e758f515b",
+      "sha256": "ccd66ffdb541dfcd471ef13628f4f8d266cc7d9c4bda012e35df92915e41dc21",
       "bytes": 278608
     },
     "libimobiledevice-glue-1.0.0.dylib": {
-      "sha256": "b47e51feb17740d3cb16d11dee9056b58dc166d9f2160cbd984a0f9e9251c943",
+      "sha256": "643e74d74280dbbd5c0947e92d82dbce37dea2ff111e1d959769997c6c6b5a95",
       "bytes": 79568
     },
     "libplist-2.0.12.dylib": {
-      "sha256": "59929d71156878d2fefbef477d8c40b6d403ef1305bc2c0e487525efe830bc6c",
+      "sha256": "eaef2f8bdc244c57cb843c13463526fa111220383897f3062ab1b6e9090fd09a",
       "bytes": 114976
     },
     "libtatsu.0.dylib": {
-      "sha256": "5abfcafc49353fb1de37a9a5dc7dfcb8541810a3cddc7721fc950e711bb94944",
+      "sha256": "32a8630da3f8e932e6c3d01ddc1d9de0e6597089b4f191f16ee15c13f125377c",
       "bytes": 55408
     },
     "libusbmuxd-2.0.7.dylib": {
-      "sha256": "eed054740bf53c52165988b9f779e9144cfdb4668ed9cf867a05eb664c6e7d92",
+      "sha256": "729a3e1cbfc9c583b4ccc67d42ca7bb5b7f1542aca71ae98a9ba8db3e45bc3be",
       "bytes": 71984
     },
     "libssl.3.dylib": {

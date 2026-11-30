@@ -5,20 +5,20 @@
   "flashlightCommit": "5ef203ae184547a3b2984fa4f9b76d672895f861",
   "binaries": {
     "arm64-v8a": {
-      "sha256": "e18e9254577ede3977a4a049e6e66793bab02847eb61ef586281878c6d918af4",
-      "bytes": 1558344
+      "sha256": "41d23c18ed81119de12b57851bf401eccc1cc7321e0bc4f345cf7c107b774405",
+      "bytes": 1558248
     },
     "armeabi-v7a": {
-      "sha256": "768da94ca2c6d704508a4dd40001c1e0c29cff51ac1d817e704ac16474174b34",
-      "bytes": 972596
+      "sha256": "958f40ebbf5c22cba95c4f471c77a0d255f3f28a205493cc637cc544b38fb9c1",
+      "bytes": 972484
     },
     "x86": {
-      "sha256": "9a742c72095a927d98c4bd1d4d6449994edfccc58ab36a67dd9da4227e484007",
-      "bytes": 1639092
+      "sha256": "9bfb40fccc3442bafff7c14005d4cb0f4868389d8ff36c96fdc507bdd5a189a8",
+      "bytes": 1638980
     },
     "x86_64": {
-      "sha256": "e4d82680db8161597f22909431a327d1c188b2dca4836e51defa71d4333aee54",
-      "bytes": 1507720
+      "sha256": "60be78d7b484f00fdeb3b8b7c7b5f552ce9c2c0bfbd6be6b9bb5d3b08cfe33c0",
+      "bytes": 1507608
     }
   }
 }

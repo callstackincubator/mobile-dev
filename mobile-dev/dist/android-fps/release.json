@@ -4,20 +4,20 @@
   "sourceSHA256": "6fb3d90f9e0104c8affcd4d30470187cac3e7e290b78202472b74a61875dc576",
   "binaries": {
     "arm64-v8a": {
-      "sha256": "cb527cc79cc1f26953e669264f7c20f2a991a361dabd691a162688f6be25e3a8",
-      "bytes": 3169072
+      "sha256": "ea64b5d2f7db645494dcddd5cf8dd5317c20743c7c092a103e1bf420daa38d03",
+      "bytes": 3169008
     },
     "armeabi-v7a": {
-      "sha256": "788050f4f17d0dbf37688ca0f7b3e7a98a45c5d8a2c2af8bac346bbe9e982957",
-      "bytes": 2373048
+      "sha256": "61b54a7ef20982eb2652ade58cc56135b6dfbe3d3c2e0dfbb87b3a8184678924",
+      "bytes": 2372952
     },
     "x86": {
-      "sha256": "a390dced2b720b68a5878b577901404758d5050fd1c26c2fae12b0b497468130",
-      "bytes": 3716568
+      "sha256": "1c0ee073a4487d5edbe39f081d77ad09592ff3ff3dda50c20cbe76553d8b194f",
+      "bytes": 3716472
     },
     "x86_64": {
-      "sha256": "6c3dcb1f009b2e9b2f1a14e3b34699bd48eeb0c9245a1e3d95fd340809d72f34",
-      "bytes": 3192344
+      "sha256": "09c522f5b6e78d09decb864109de97a2ee11eba17dece5c852033ceaf15a33dc",
+      "bytes": 3192232
     }
   }
 }
