@@ -34,6 +34,7 @@ class Element extends EventTarget {
   children: Element[] = [];
   elements = new Map<string, Element>();
   buttons: Element[] = [];
+  tvButtons: Element[] = [];
   captures = new Set<number>();
   draws = 0;
   append(child: Element) { this.children.push(child); if (this.children.length === 1) this.value = child.value; }
@@ -52,14 +53,15 @@ class Element extends EventTarget {
     if (element) return this.elements.get(element);
     return this.buttons.find(button => button.dataset.button === selector.match(/data-button="([^"]+)"/)?.[1]);
   }
-  querySelectorAll() { return this.buttons; }
+  querySelectorAll(selector: string) { return selector.includes("data-tv-key") ? this.tvButtons : this.buttons; }
 }
 
 function createPanelRoot() {
   const root = new Element();
-  for (const name of ["settings", "screen", "device-frame", "stage", "device-bezel", "screenshot", "notice", "notice-message", "empty", "empty-description", "stopped", "start-device", "screenshot-status"]) root.elements.set(name, new Element());
+  for (const name of ["settings", "screen", "device-frame", "stage", "device-bezel", "screenshot", "notice", "notice-message", "empty", "empty-description", "stopped", "start-device", "screenshot-status", "platform-label", "tv-remote-status"]) root.elements.set(name, new Element());
   root.elements.get("device-frame")!.hidden = true;
   for (const button of ["home", "app-switcher"]) { const element = new Element(); element.dataset.button = button; root.buttons.push(element); }
+  for (const code of ["ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight", "Enter", "Escape"]) { const element = new Element(); element.dataset.tvKey = code; root.tvButtons.push(element); }
   return root;
 }
 
@@ -76,6 +78,8 @@ function fixture(t: TestContext) {
   let screenshotEncodingError = "";
   let sessionNumber = 0;
   let delayedOpen: Promise<void> | undefined;
+  let heldTvOpen: Promise<void> | undefined;
+  let tvOpenFailures = 0;
   let blockedIos = false;
   let stopped = false;
   let physicalDevices: PhysicalIosDevice[] = [];
@@ -176,6 +180,10 @@ function fixture(t: TestContext) {
       }
       if (call.name === "mobile_list_simulators" && iosDevices) return { content: [], structuredContent: { connected: true, devices: iosDevices } };
       if (call.name === "mobile_list_simulators" && simulatorError) return { isError: true, content: [{ type: "text", text: simulatorError }] };
+      if (call.name === "device_open") {
+        await heldTvOpen;
+        if (tvOpenFailures > 0) { tvOpenFailures--; return { isError: true, content: [{ type: "text", text: "Runner failed" }] }; }
+      }
       const inputTool = failedInputPlatform === "android" ? "mobile_android_stream_input" : "mobile_stream_input";
       if (failedInputPlatform && call.name === inputTool) {
         failedInputPlatform = undefined;
@@ -247,7 +255,7 @@ function fixture(t: TestContext) {
       async attachAnnotation(annotation: ScreenAnnotation) { attachedAnnotations.push(annotation); return true; },
     } as unknown as PanelContext;
     const inventory = new DeviceInventory(app, platform);
-    const panel = createSimulatorPanel(app, root as unknown as HTMLElement, inventory, panelContext, () => selections.push({ platform, active: true }));
+    const panel = createSimulatorPanel(app, root as unknown as HTMLElement, inventory, panelContext, () => selections.push({ platform, active: true }), { tvRemoteWarmupDelayMs: 40 });
     panel.setAvailable(true);
     let last: SimulatorDevice | undefined;
     let target: PanelTarget | undefined;
@@ -288,7 +296,7 @@ function fixture(t: TestContext) {
     for (const { panel } of panels) await panel.dispose();
     for (const reset of restore) reset();
   });
-  return { workspace, get activeDevice() { return activeDevice; }, setIosDevices(devices: SimulatorDevice[]) { iosDevices = devices; }, calls, closed, selections, failInspection() { inspectionFailure = true; }, setAndroidAccessibility(value: NonNullable<typeof androidAccessibility>) { androidAccessibility = value; }, screenshots, attachedAnnotations, ios: panels[0], android: panels[1], failClipboard() { screenshotCopied = false; }, setAndroidDevices(devices: SimulatorDevice[], names?: AndroidBookingNames) { androidDevices = devices; bookingNames = names; }, setPhysicalDevices(devices: PhysicalIosDevice[]) { physicalDevices = devices; }, failDiscovery(message: string) { physicalError = message; }, failSimulators(message: string) { simulatorError = message; }, delayDiscovery(value: Promise<void>) { delayedDiscovery = value; }, failInput(platform: "ios" | "android") { failedInputPlatform = platform; }, delayOpen(value: Promise<void>) { delayedOpen = value; }, blockIos() { blockedIos = true; }, stopDevices() { stopped = true; },
+  return { workspace, get activeDevice() { return activeDevice; }, setIosDevices(devices: SimulatorDevice[]) { iosDevices = devices; }, calls, closed, selections, failInspection() { inspectionFailure = true; }, setAndroidAccessibility(value: NonNullable<typeof androidAccessibility>) { androidAccessibility = value; }, screenshots, attachedAnnotations, ios: panels[0], android: panels[1], failClipboard() { screenshotCopied = false; }, setAndroidDevices(devices: SimulatorDevice[], names?: AndroidBookingNames) { androidDevices = devices; bookingNames = names; }, setPhysicalDevices(devices: PhysicalIosDevice[]) { physicalDevices = devices; }, failDiscovery(message: string) { physicalError = message; }, failSimulators(message: string) { simulatorError = message; }, delayDiscovery(value: Promise<void>) { delayedDiscovery = value; }, failInput(platform: "ios" | "android") { failedInputPlatform = platform; }, delayOpen(value: Promise<void>) { delayedOpen = value; }, holdTvOpen(value: Promise<void>) { heldTvOpen = value; }, failTvOpen(times = 1) { tvOpenFailures = times; }, blockIos() { blockedIos = true; }, stopDevices() { stopped = true; },
     visibility(value: string) { document.visibilityState = value; document.dispatchEvent(new Event("visibilitychange")); },
     frame(platform: "ios" | "android", sequence: number, options: { generation?: number; empty?: boolean } = {}) {
       const id = [...pendingReads.keys()].find(id => id.startsWith(platform)); assert.ok(id);
@@ -428,6 +436,103 @@ test("two same-platform screens and an Android screen route input independently 
   assert.equal(f.calls.some(call => call.name.startsWith("mobile_shutdown")), false);
   screens[0].unmount();
   screens[2].unmount();
+});
+
+test("tvOS mirror uses the TV remote and never forwards Baguette input", async t => {
+  const f = fixture(t);
+  f.setIosDevices([{ udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" }]);
+  await f.ios.load();
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  const screen = f.ios.element("screen");
+  assert.equal(f.ios.element("platform-label").textContent, "tvOS");
+  await waitFor(() => f.ios.root.tvButtons.every(button => !button.disabled));
+  assert.equal(f.ios.root.tvButtons.every(button => !button.hidden && !button.disabled), true);
+  assert.equal(f.ios.root.buttons[1]!.hidden, true);
+  dispatch(screen, "pointerdown", { pointerId: 1, button: 0, clientX: 75, clientY: 150 });
+  dispatch(screen, "pointerup", { pointerId: 1 });
+  dispatch(f.ios.root.tvButtons[2]!, "click");
+  dispatch(screen, "keydown", { key: "Enter", code: "Enter" });
+  await waitFor(() => f.calls.filter(call => call.name === "device_tv-remote").length === 2);
+  assert.equal(f.calls.some(call => call.name === "mobile_stream_input"), false);
+  assert.deepEqual(f.calls.filter(call => call.name === "device_open" || call.name === "device_tv-remote").map(call => [call.name, call.arguments.udid ?? call.arguments.button]), [
+    ["device_open", "apple-tv"], ["device_tv-remote", "down"], ["device_tv-remote", "select"],
+  ]);
+});
+
+test("tvOS remote opens a fresh session after the same simulator restarts", async t => {
+  const f = fixture(t);
+  const tv = { udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" };
+  f.setIosDevices([tv]);
+  await f.ios.load();
+  await waitFor(() => f.calls.filter(call => call.name === "device_open").length === 1);
+  f.ios.inventory.apply({ connected: true, devices: [{ ...tv, state: "Shutdown" }] });
+  await waitFor(() => f.calls.filter(call => call.name === "device_close").length === 1);
+  f.ios.inventory.apply({ connected: true, devices: [tv] });
+  await waitFor(() => f.calls.filter(call => call.name === "device_open").length === 2);
+  assert.deepEqual(f.calls.filter(call => ["device_open", "device_close"].includes(call.name)).map(call => call.name), ["device_open", "device_close", "device_open"]);
+});
+
+test("tvOS warm-up is deferred after the first frame and the remote stays locked until it opens", async t => {
+  const f = fixture(t);
+  const release = Promise.withResolvers<void>();
+  f.holdTvOpen(release.promise);
+  f.setIosDevices([{ udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" }]);
+  await f.ios.load();
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  const status = f.ios.element("tv-remote-status");
+  assert.equal(f.calls.some(call => call.name === "device_open"), false, "warm-up must not start with the first frame");
+  assert.equal(status.hidden, false);
+  assert.equal(f.ios.root.tvButtons.every(button => button.disabled), true);
+  assert.equal(f.ios.root.buttons[0]!.disabled, true);
+  dispatch(f.ios.root.tvButtons[0]!, "click");
+  dispatch(f.ios.element("screen"), "keydown", { key: "Enter", code: "Enter" });
+  await waitFor(() => f.calls.some(call => call.name === "device_open"));
+  assert.equal(status.hidden, false);
+  assert.equal(f.ios.root.tvButtons.every(button => button.disabled), true);
+  assert.equal(f.calls.some(call => call.name === "device_tv-remote"), false);
+  release.resolve();
+  await waitFor(() => status.hidden && f.ios.root.tvButtons.every(button => !button.disabled));
+  assert.equal(f.ios.root.buttons[0]!.disabled, false);
+  assert.deepEqual(f.calls.filter(call => call.name.startsWith("device_")).map(call => call.name), ["device_open", "device_alert"], "runner is warmed with a read-only command, not a press");
+  dispatch(f.ios.root.tvButtons[0]!, "click");
+  await waitFor(() => f.calls.some(call => call.name === "device_tv-remote"));
+  assert.equal(f.calls.filter(call => call.name === "device_open").length, 1);
+});
+
+test("tvOS remote unlocks after a failed warm-up and the next press retries and reports the error", async t => {
+  const f = fixture(t);
+  f.failTvOpen(2);
+  f.setIosDevices([{ udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" }]);
+  await f.ios.load();
+  await waitFor(() => f.calls.some(call => call.name === "device_open"));
+  await waitFor(() => f.ios.element("tv-remote-status").hidden && f.ios.root.tvButtons.every(button => !button.disabled));
+  assert.equal(f.calls.some(call => call.name === "device_tv-remote"), false);
+  dispatch(f.ios.root.tvButtons[0]!, "click");
+  await waitFor(() => /TV remote/.test(f.ios.element("notice-message").textContent));
+  assert.equal(f.calls.filter(call => call.name === "device_open").length, 2);
+  assert.equal(f.ios.root.tvButtons.every(button => !button.disabled), true);
+  dispatch(f.ios.root.tvButtons[0]!, "click");
+  await waitFor(() => f.calls.some(call => call.name === "device_tv-remote"));
+});
+
+test("a pending tvOS warm-up is cancelled when the panel is disposed", async t => {
+  const f = fixture(t);
+  f.setIosDevices([{ udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" }]);
+  await f.ios.load();
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  await f.ios.panel.dispose();
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(f.calls.some(call => call.name === "device_open"), false);
+});
+
+test("iOS mirror does not open a TV remote session", async t => {
+  const f = fixture(t);
+  f.setIosDevices([{ udid: "iphone-1", name: "iPhone", runtime: "iOS 26.0", state: "Booted" }]);
+  await f.ios.load();
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(f.calls.some(call => call.name === "device_open"), false);
+  assert.equal(f.ios.element("tv-remote-status").hidden, true);
 });
 
 test("background tabs suspend their streams and visible splits survive tab switches", async t => {

@@ -78,7 +78,8 @@ test("the committed catalog is the pinned runtime's commands that Mobile Dev ser
   const committed = JSON.parse(await readFile(agentDeviceCatalogFile, "utf8"));
   assert.deepEqual(committed, JSON.parse(JSON.stringify(agentDeviceCatalog(upstreamCatalog.tools))));
   const names = committed.map((entry: { name: string }) => entry.name);
-  for (const name of ["logs", "perf", "install-from-source", "artifacts", "viewport", "tv-remote", "audio", "hover"]) assert.equal(names.includes(name), false, name);
+  for (const name of ["logs", "perf", "install-from-source", "artifacts", "viewport", "audio", "hover"]) assert.equal(names.includes(name), false, name);
+  assert.ok(names.includes("tv-remote"));
   for (const name of ["action-button", "fold", "hardware-button", "telephony", "uninstall", "help"]) {
     const included = names.includes(name);
     assert.ok(included, name);

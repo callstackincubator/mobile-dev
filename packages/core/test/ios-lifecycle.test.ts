@@ -57,6 +57,30 @@ test("a simulator already booting finishes without a second boot request", async
   assert.equal(fake.requests.some(request => request.path.endsWith("/boot")), false);
 });
 
+test("tvOS uses the quick CoreSimulator boot and still waits for Booted", async t => {
+  const fake = await fakeBaguette();
+  fake.setState("Shutdown");
+  const booted: string[] = [];
+  const baguette = new Baguette(fake.url, undefined, undefined, undefined, async udid => {
+    booted.push(udid);
+    fake.setState("Booting");
+  });
+  let optimized = false;
+  baguette.resourceSaving = { async apply() { optimized = true; }, forget() {} } as unknown as NonNullable<Baguette["resourceSaving"]>;
+  t.after(async () => { baguette.dispose(); await fake.close(); });
+  fake.setRuntime("tvOS 27.0");
+  let finished = false;
+  const pending = baguette.changeDeviceState(UDID, "boot").then(status => { finished = true; return status; });
+  await waitFor(() => booted.length === 1);
+  assert.equal(finished, false);
+  assert.equal(fake.requests.some(request => request.path.endsWith("/boot")), false);
+  fake.setState("Booted");
+  const status = await pending;
+  assert.equal(booted[0], UDID);
+  assert.equal(optimized, true);
+  assert.equal(status.devices.find(device => device.udid === UDID)?.state, "Booted");
+});
+
 test("a boot failure does not prevent a later boot", async t => {
   const fake = await fakeBaguette();
   fake.setState("Shutdown"); fake.setLifecycleFailure(true);

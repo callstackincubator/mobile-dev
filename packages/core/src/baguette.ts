@@ -19,7 +19,7 @@ import { annotateDeviceCommand, backendCommand, inheritDeviceCommand } from "@mo
 import { errorReportSignature } from "@mobile-dev/shared/telemetry.ts";
 import { baguetteEnvironment } from "./baguette-runtime.ts";
 import { panelRuntimePath } from "./panel-runtime.ts";
-import { captureServerError, recordAccessibilityBridgeRestart, recordBaguetteFrameworkRestart } from "./telemetry.ts";
+import { captureServerError, recordAccessibilityBridgeRestart, recordBaguetteFrameworkRestart, recordSimulatorBoot } from "./telemetry.ts";
 import type { ResourceSaving } from "./resource-saving.ts";
 
 type DescribedUi = { tree?: { label?: unknown } };
@@ -72,6 +72,17 @@ async function kickstartAccessibilityBridge(udid: string, signal: AbortSignal): 
   });
 }
 
+async function bootTvSimulator(udid: string, signal: AbortSignal): Promise<void> {
+  try {
+    await promisify(execFile)("/usr/bin/xcrun", ["simctl", "boot", udid], {
+      timeout: 15000, maxBuffer: 64 * 1024, encoding: "utf8", signal,
+    });
+  } catch (error) {
+    // Another client may have started the same simulator after our initial list.
+    if (!/current state: (?:Booted|Booting)|already booted|already booting/i.test(String((error as { stderr?: string }).stderr ?? error))) throw error;
+  }
+}
+
 export const definitionSchema = z.object({
   identity: z.object({ udid: udidSchema, name: z.string(), model: z.string() }),
   screen: z.object({
@@ -98,14 +109,16 @@ export class Baguette {
   private readonly kickstartBridge: (udid: string, signal: AbortSignal) => Promise<void>;
   private readonly bridgeRestarts = new Map<string, number>();
   private readonly launchBackend: (host: string, port: string, signal: AbortSignal) => Promise<ChildProcess>;
+  private readonly bootTv: (udid: string, signal: AbortSignal) => Promise<void>;
   private readonly startFailures = new FailureEpisodes();
 
-  constructor(baseUrl?: string, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette, frameworkPath = CORE_SIMULATOR_BINARY) {
+  constructor(baseUrl?: string, kickstartBridge = kickstartAccessibilityBridge, launchBackend = launchBundledBaguette, frameworkPath = CORE_SIMULATOR_BINARY, bootTv = bootTvSimulator) {
     this.embedded = baseUrl == null;
     this.baseUrl = parseBaseUrl(baseUrl ?? "http://127.0.0.1:0");
     this.kickstartBridge = kickstartBridge;
     this.launchBackend = launchBackend;
     this.frameworkPath = frameworkPath;
+    this.bootTv = bootTv;
   }
 
   async json(path: string, options: RequestInit = {}, timeout = 10000): Promise<unknown> {
@@ -366,12 +379,16 @@ export class Baguette {
   }
 
   async definition(udid: string) {
-    await this.device(udid, true);
+    const listed = await this.device(udid, true);
     try {
       const payload = await this.json(`/simulators/${udid}/definition.json`);
       return definitionSchema.parse(payload);
     } catch (error) {
       const diagnostic = getDefinitionDiagnostic(error);
+      if (listed.runtime.startsWith("tvOS ") && diagnostic?.stage === "profile_chrome_identifier"
+          && diagnostic.failure === "missing") {
+        return this.tvosDefinition(udid, listed.name);
+      }
       if (diagnostic !== undefined) {
         diagnostic.deviceBefore = "Booted";
         const status = await this.status();
@@ -382,6 +399,24 @@ export class Baguette {
       }
       throw error;
     }
+  }
+
+  private async tvosDefinition(udid: string, name: string) {
+    const path = `/simulators/${udid}/screenshot.png`;
+    const response = await fetch(new URL(path, this.baseUrl), {
+      redirect: "error", signal: AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(10000)]),
+    });
+    if (!response.ok || response.headers.get("content-type")?.split(";", 1)[0] !== "image/png") {
+      throw new Error(`Baguette could not capture the tvOS simulator screen (HTTP ${response.status}).`);
+    }
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    if (bytes.length < 24 || bytes.length > 20 * 1024 * 1024 || !bytes.subarray(0, 8).equals(signature)
+        || bytes.toString("ascii", 12, 16) !== "IHDR") {
+      throw new Error("Baguette returned an invalid tvOS simulator screenshot.");
+    }
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    return definitionSchema.parse({ identity: { udid, name, model: name }, screen: { rect: { width, height } } });
   }
 
   async changeDeviceState(udid: string, action: "boot" | "shutdown", timeout = 240000): Promise<Status> {
@@ -396,7 +431,19 @@ export class Baguette {
       const signal = AbortSignal.any([this.lifecycle.signal, AbortSignal.timeout(timeout)]);
       try {
         const inProgress = device.state === (action === "boot" ? "Booting" : "ShuttingDown");
-        if (!inProgress) await this.json(`/simulators/${udid}/${action}`, { method: "POST", signal }, timeout);
+        if (!inProgress) {
+          const requestStarted = performance.now();
+          const tvBoot = action === "boot" && device.runtime.startsWith("tvOS ");
+          try {
+            // Baguette's boot route waits for guest startup and repairs its HID surface. tvOS
+            // uses the TV remote instead, so its long post-Booted wait and repair are unnecessary.
+            if (tvBoot) await this.bootTv(udid, signal);
+            else await this.json(`/simulators/${udid}/${action}`, { method: "POST", signal }, timeout);
+          } finally {
+            if (action === "boot") recordSimulatorBoot("request", tvBoot ? "tvos" : "ios", performance.now() - requestStarted);
+          }
+        }
+        const readyStarted = performance.now();
         while (true) {
           signal.throwIfAborted();
           const status = await this.status(signal);
@@ -405,6 +452,7 @@ export class Baguette {
           const current = status.devices.find(item => item.udid === udid);
           if (!current) throw new SimulatorUnavailableError("This simulator is no longer available. Refresh the device list.");
           if (current.state === expected) {
+            if (action === "boot") recordSimulatorBoot("state_wait", device.runtime.startsWith("tvOS ") ? "tvos" : "ios", performance.now() - readyStarted);
             const target = { platform: "ios" as const, id: udid, key: udid, state: current.state };
             if (action === "boot") {
               await this.resourceSaving?.apply(target, signal);

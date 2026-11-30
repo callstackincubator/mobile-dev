@@ -49,8 +49,8 @@ export function compactAgentDeviceTool(tool: Tool): Tool {
 }
 
 // Commands that Mobile Dev's own tools cover (logs, performance), or that need a remote
-// daemon, a TV or a browser.
-const omitted = new Set(["logs", "perf", "install-from-source", "artifacts", "viewport", "tv-remote", "audio", "hover"]);
+// daemon or a browser. The TV remote also drives the mirrored tvOS panel.
+const omitted = new Set(["logs", "perf", "install-from-source", "artifacts", "viewport", "audio", "hover"]);
 
 type Annotations = NonNullable<Tool["annotations"]>;
 const read: Annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -71,7 +71,7 @@ const commandAnnotations: Record<string, Annotations> = {
   alert: write, "app-switcher": write, back: write, boot: write, click: write, close: write, fill: write,
   find: write, focus: write, fold: write, gesture: write, "hardware-button": write, home: write, keyboard: write, longpress: write, open: write,
   orientation: write, press: write, push: write, "react-native": write, scroll: write, settings: write,
-  shutdown: write, swipe: write, type: write,
+  shutdown: write, swipe: write, type: write, "tv-remote": write,
   "action-button": destructive, batch: destructive, clipboard: destructive, debug: destructive, diff: destructive, install: destructive,
   record: destructive, reinstall: destructive, replay: destructive, session: destructive, test: destructive,
   telephony: destructive, trace: destructive, "trigger-app-event": destructive, uninstall: destructive,
