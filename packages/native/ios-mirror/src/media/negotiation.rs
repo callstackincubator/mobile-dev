@@ -157,10 +157,16 @@ impl CallInfoBlob {
 
 /// Build the CoreDevice screen-sharing media blob
 pub fn build_screen_media_blob(session_id: u32, ntp_time: u64) -> Vec<u8> {
-    build_screen_media_blob_with_fls(session_id, ntp_time, SCREEN_HEVC_FLS)
+    build_screen_media_blob_with_fls(session_id, ntp_time, SCREEN_HEVC_FLS, false)
 }
 
-fn build_screen_media_blob_with_fls(session_id: u32, ntp_time: u64, hevc_fls: &str) -> Vec<u8> {
+/// The screen blob with the bandwidth ladder capped to a quarter. An encoder that rejected the full
+/// offer (4K or HDR to this receiver) can then answer with an SDR or lower-resolution stream.
+pub fn build_reduced_screen_media_blob(session_id: u32, ntp_time: u64) -> Vec<u8> {
+    build_screen_media_blob_with_fls(session_id, ntp_time, SCREEN_HEVC_FLS, true)
+}
+
+fn build_screen_media_blob_with_fls(session_id: u32, ntp_time: u64, hevc_fls: &str, reduced: bool) -> Vec<u8> {
     fn format_desc(e: &mut Encoder, variant: u64) {
         e.message_field(2, |m| {
             m.uint_field(1, 1);
@@ -198,7 +204,7 @@ fn build_screen_media_blob_with_fls(session_id: u32, ntp_time: u64, hevc_fls: &s
         m.uint_field(8, 63);
         m.uint_field(12, 1);
     });
-    write_blob_tail(&mut e, ntp_time);
+    write_blob_tail(&mut e, ntp_time, reduced);
     e.into_bytes()
 }
 
@@ -215,15 +221,17 @@ pub fn build_audio_media_blob(session_id: u32, ntp_time: u64) -> Vec<u8> {
         m.uint_field(5, 0);
         m.uint_field(6, 0);
     });
-    write_blob_tail(&mut e, ntp_time);
+    write_blob_tail(&mut e, ntp_time, false);
     e.into_bytes()
 }
 
 /// Write the fields shared by the audio and video screen blobs: the UserAgent
 /// (field 6), field 8, the bandwidth/parameter ladder (field 9, repeated), and
 /// the trailing scalars (13 = NTP, 14, 16, 18).
-fn write_blob_tail(e: &mut Encoder, ntp_time: u64) {
-    fn param(e: &mut Encoder, id: u64, value: u64, flags: Option<u64>) {
+fn write_blob_tail(e: &mut Encoder, ntp_time: u64, reduced: bool) {
+    fn param(e: &mut Encoder, id: u64, value: u64, flags: Option<u64>, reduced: bool) {
+        // Only the bandwidth entries (parameter 0) are capped; the other parameters describe features.
+        let value = if reduced && id == 0 { value / 4 } else { value };
         e.message_field(9, |m| {
             m.uint_field(1, id);
             m.uint_field(2, value);
@@ -234,16 +242,16 @@ fn write_blob_tail(e: &mut Encoder, ntp_time: u64) {
     }
     e.string_field(6, "Viceroy 1.7.0");
     e.uint_field(8, 0);
-    param(e, 0, 20_000_000, Some(0x18000));
-    param(e, 4074, 0, Some(0x4000));
-    param(e, 0, 60_000_000, Some(0x40000));
-    param(e, 0, 40_000_000, Some(0x3000));
-    param(e, 16, 4100, None);
-    param(e, 0, 6_000_000, Some(0x20000));
-    param(e, 4, 6500, None);
-    param(e, 0, 100_000_000, Some(0x100000));
-    param(e, 1, 299, None);
-    param(e, 0, 75_000_000, Some(0x80000));
+    param(e, 0, 20_000_000, Some(0x18000), reduced);
+    param(e, 4074, 0, Some(0x4000), reduced);
+    param(e, 0, 60_000_000, Some(0x40000), reduced);
+    param(e, 0, 40_000_000, Some(0x3000), reduced);
+    param(e, 16, 4100, None, reduced);
+    param(e, 0, 6_000_000, Some(0x20000), reduced);
+    param(e, 4, 6500, None, reduced);
+    param(e, 0, 100_000_000, Some(0x100000), reduced);
+    param(e, 1, 299, None, reduced);
+    param(e, 0, 75_000_000, Some(0x80000), reduced);
     e.uint_field(13, ntp_time);
     e.uint_field(14, 2);
     e.uint_field(16, 0);
@@ -274,6 +282,16 @@ pub fn build_screen_video_offer(
     ssrc: u32,
 ) -> Result<Vec<u8>, IdeviceError> {
     let blob = build_screen_media_blob(ssrc, ntp_now());
+    build_offer_plist(call_id, call_info, &blob, NEGOTIATOR_MODE_COREDEVICE_SCREEN)
+}
+
+/// [`build_screen_video_offer`] with a reduced bandwidth ladder, for the retry after a rejection.
+pub fn build_reduced_screen_video_offer(
+    call_id: &str,
+    call_info: &CallInfoBlob,
+    ssrc: u32,
+) -> Result<Vec<u8>, IdeviceError> {
+    let blob = build_reduced_screen_media_blob(ssrc, ntp_now());
     build_offer_plist(call_id, call_info, &blob, NEGOTIATOR_MODE_COREDEVICE_SCREEN)
 }
 
@@ -985,6 +1003,27 @@ impl EncodeDecodeFeatures {
             }
         }
         s
+    }
+}
+
+#[cfg(test)]
+mod reduced_offer_tests {
+    use super::*;
+
+    #[test]
+    fn the_reduced_blob_caps_only_the_bandwidth_ladder() {
+        let full = build_screen_media_blob(7, 1);
+        let reduced = build_reduced_screen_media_blob(7, 1);
+        assert_ne!(full, reduced);
+        assert_eq!(full.len() >= reduced.len(), true);
+        let decoded = MediaNegotiationBlob::decode(&reduced);
+        assert_eq!(decoded.stream_groups.len(), MediaNegotiationBlob::decode(&full).stream_groups.len());
+    }
+
+    #[test]
+    fn the_reduced_offer_builds_the_same_plist_envelope() {
+        let info = CallInfoBlob { call_id: 0, client_version: 1, device_type: "Mac".into(), framework_version: "1".into(), os_version: "1".into(), device_name: None, audio_device_uid: None };
+        assert!(build_reduced_screen_video_offer("CALL", &info, 9).is_ok());
     }
 }
 

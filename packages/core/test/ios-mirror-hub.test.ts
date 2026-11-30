@@ -260,3 +260,34 @@ test("new subscribers wait for last native close before opening a replacement ca
   await b.close();
   await f.hub.close();
 });
+
+test("an Apple TV capture opens as tvOS, reports its stream class and refuses touch", async t => {
+  const opened: string[] = [];
+  const classes: string[] = [];
+  let waiting: ((batch: NativeBatch) => void) | undefined;
+  let served = false;
+  const capture: NativeCapture = {
+    read() {
+      if (!served) { served = true; return Promise.resolve({ generation: 1, dropped: 0, configuration: { revision: 1, width: 3840, height: 2160, codec: "hvc1.2.4.L153.B0", description: Buffer.from([1]), bitDepth: 10, streamClass: "uhd-10bit" }, frames: [{ key: true, timestamp: 0, data: Buffer.from([1]) }] }); }
+      return new Promise(resolve => { waiting = resolve; });
+    },
+    async touch() { assert.fail("an Apple TV never receives touch"); }, requestKeyframe() {}, async close() { waiting?.({ generation: 1, dropped: 0, frames: [] }); },
+  };
+  const hub = new IosMirrorHub(async (udid, appleOs) => { opened.push(`${udid}:${appleOs}`); return capture; }, () => {}, () => {}, (appleOs, streamClass) => classes.push(`${appleOs}:${streamClass}`));
+  t.after(() => hub.close());
+  const subscription = await hub.open("tv", "tvos");
+  const batch = await subscription.read();
+  assert.deepEqual(opened, ["tv:tvos"]);
+  assert.deepEqual(classes, ["tvos:uhd-10bit"]);
+  assert.equal(batch.configuration?.bitDepth, 10);
+  assert.equal(batch.configuration?.streamClass, "uhd-10bit");
+  assert.equal(hub.snapshot().appleTvCaptures, 1);
+  await assert.rejects(subscription.touch([{ phase: 0, x: 1, y: 1, width: 2, height: 2 }], 1), /no touchscreen/);
+});
+
+test("an iPhone capture still opens as iOS by default", async t => {
+  const f = fixture();
+  t.after(() => f.hub.close());
+  await f.hub.open("phone");
+  assert.equal(f.hub.snapshot().appleTvCaptures, 0);
+});

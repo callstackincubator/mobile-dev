@@ -46,7 +46,7 @@ async function startService() {
   finally { starting = undefined; }
 }
 
-export async function connectIosCapture(path: string, udid: string): Promise<IosCapture> {
+export async function connectIosCapture(path: string, udid: string, appleOs: "ios" | "tvos" = "ios"): Promise<IosCapture> {
   const socket = await connect(path);
   socket.setEncoding("utf8");
   let incoming = "";
@@ -105,7 +105,7 @@ export async function connectIosCapture(path: string, udid: string): Promise<Ios
       socket.write(encoded + "\n");
     });
   };
-  try { await request({ method: "open", udid }); }
+  try { await request({ method: "open", udid, ...(appleOs === "tvos" ? { appleOs } : {}) }); }
   catch (error) { socket.destroy(); throw error; }
   return {
     async read() {
@@ -123,10 +123,10 @@ export async function connectIosCapture(path: string, udid: string): Promise<Ios
   };
 }
 
-export async function openSharedIosCapture(udid: string): Promise<IosCapture> {
+export async function openSharedIosCapture(udid: string, appleOs: "ios" | "tvos" = "ios"): Promise<IosCapture> {
   if (process.platform !== "darwin" || process.arch !== "arm64") throw new ExpectedOperationError("unsupported_platform", "Physical iOS mirroring requires an Apple Silicon Mac.");
   // Only connection establishment starts a service; device-open errors must reach the panel unchanged.
   try { const socket = await connect(mirrorSocketPath); socket.destroy(); }
   catch { await startService(); }
-  return connectIosCapture(mirrorSocketPath, udid);
+  return connectIosCapture(mirrorSocketPath, udid, appleOs);
 }

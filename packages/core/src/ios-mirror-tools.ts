@@ -2,6 +2,7 @@ import { parseResourceInput } from "./resource-input.ts";
 import { openRequestSession } from "./request-session.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import { IosMirrorInputBusyError } from "@mobile-dev/shared/ios-mirror-errors.ts";
+import { physicalUnavailableHint } from "@mobile-dev/shared/ios-devices.ts";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
@@ -32,16 +33,20 @@ export function registerIosMirrorTools(server: McpServer, appUri: string, sessio
   });
 
   registerAppTool(server, "mobile_ios_mirror_session", {
-    title: "Mirror physical iOS device", description: "Open an interactive HEVC screen stream for a connected, paired iPhone or iPad over USB or Wi-Fi. Supports pointer taps and drags.",
+    title: "Mirror physical iOS device", description: "Open an interactive HEVC screen stream for a connected, paired iPhone or iPad over USB or Wi-Fi, or an awake, network-paired Apple TV. Supports pointer taps and drags on iPhone and iPad; an Apple TV takes remote presses through the device tools instead.",
     inputSchema: { udid: z.string().regex(/^[A-Fa-f0-9-]{8,64}$/) }, annotations, _meta: { ui: { resourceUri: appUri, visibility: ["app"] } },
   }, async ({ udid }, context) => {
     try {
       context.signal.throwIfAborted();
       const devices = await discover();
       const device = devices.find(device => device.udid === udid);
+      const appleOs = device?.appleOs === "tvos" ? "tvos" as const : "ios" as const;
+      // A sleeping Apple TV is not an error to retry blindly: say how to wake it.
+      if (device !== undefined && device.state !== "connected" && appleOs === "tvos") throw new ExpectedOperationError("device_unavailable", physicalUnavailableHint(device) ?? "The Apple TV is asleep.");
       if (device === undefined || device.state !== "connected") throw new ExpectedOperationError("device_unavailable", "The physical iOS device is no longer connected.");
-      const bezel = await readBezel(device);
-      const id = await openRequestSession(context.signal, () => sessions.open(udid), id => sessions.closeSession(id));
+      // A television has no bezel to draw around its screen.
+      const bezel = appleOs === "tvos" ? undefined : await readBezel(device);
+      const id = await openRequestSession(context.signal, () => sessions.open(udid, appleOs), id => sessions.closeSession(id));
       return { content: [{ type: "text", text: `Mirroring ${device.name}.` }], structuredContent: { name: device.name }, _meta: { bezel, sessionId: id, frameUri: `ios-video://mobile-dev/${id}/video` } };
     } catch (error) {
       captureServerError(error, "mobile_ios_mirror_session", { signal: context.signal });

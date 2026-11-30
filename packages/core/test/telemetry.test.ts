@@ -11,7 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
 import { MeasurementWindow, sampleTrace, scrubErrorEvent, scrubMetric, scrubSpan, sampleMetric, createErrorEventFilter, METRIC_SAMPLE_RATE, TELEMETRY_META_KEY } from "../../shared/src/telemetry.ts";
-import { captureServerError, installTracePropagation, instrumentMcpServer, IOSLogProcessingTelemetry, recordAndroidBackendStartup, recordAndroidBootWait, recordIosMirrorSharing, recordIosHitchOperation, recordBrowserPanelContext, recordBrowserPanelSessions, recordPanelRuntime, recordBaguetteDiscoveryTime, recordBaguetteFrameworkRestart, recordResourceSaving, recordSimulatorBoot } from "../src/telemetry.ts";
+import { captureServerError, installTracePropagation, instrumentMcpServer, IOSLogProcessingTelemetry, recordAndroidBackendStartup, recordAndroidBootWait, recordIosMirrorSharing, recordIosMirrorStream, recordIosHitchOperation, recordBrowserPanelContext, recordBrowserPanelSessions, recordPanelRuntime, recordBaguetteDiscoveryTime, recordBaguetteFrameworkRestart, recordResourceSaving, recordSimulatorBoot } from "../src/telemetry.ts";
 import { recordPluginUpdate } from "../../../apps/codex-plugin/server/plugin-updates.ts";
 import { deferEpisodeReport, ExpectedOperationError, FailureEpisodes } from "../../shared/src/error-reporting.ts";
 import { parseResourceInput } from "../src/resource-input.ts";
@@ -351,6 +351,31 @@ test("shared iOS capture metrics retain surface attribution and honor opt-out", 
   process.env.MOBILE_DEV_TELEMETRY = "off";
   recordIosHitchOperation("connect", "failed", 456);
   recordIosMirrorSharing(1, 3, 10);
+  await Sentry.flush();
+  assert.equal(JSON.stringify(envelopes), sent);
+});
+
+test("Apple TV mirror metrics carry only the OS family and a bounded stream class", async t => {
+  const envelopes: Envelope[] = [];
+  Sentry.init({
+    dsn: "https://public@example.com/1", defaultIntegrations: false, beforeSendMetric: scrubMetric,
+    transport: () => ({ async send(envelope) { envelopes.push(envelope); return { statusCode: 200 }; }, async flush() { return true; } }),
+  });
+  const previous = process.env.MOBILE_DEV_TELEMETRY;
+  delete process.env.MOBILE_DEV_TELEMETRY;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.MOBILE_DEV_TELEMETRY;
+    else process.env.MOBILE_DEV_TELEMETRY = previous;
+    await Sentry.close();
+  });
+  recordIosMirrorSharing(2, 3, 0, 1);
+  recordIosMirrorStream("tvos", "uhd-10bit");
+  await Sentry.flush();
+  const sent = JSON.stringify(envelopes);
+  for (const fragment of ["ios.mirror.shared.apple_tv_captures", "ios.mirror.stream_configured", '"device_os":{"value":"tvos"', '"stream_class":{"value":"uhd-10bit"']) contains(sent, fragment);
+  for (const fragment of ["udid", "AppleTV", "sessionId"]) contains(sent, fragment, false);
+  process.env.MOBILE_DEV_TELEMETRY = "off";
+  recordIosMirrorStream("ios", "hd-8bit");
   await Sentry.flush();
   assert.equal(JSON.stringify(envelopes), sent);
 });

@@ -2,6 +2,7 @@ use idevice::{ReadWrite, RemoteXpcClient, core_device::hid::{
     UniversalHidServiceClient, build_touchscreen_report,
     TOUCHSCREEN_STATE_CONTACT, TOUCHSCREEN_STATE_RELEASE,
 }};
+use crate::platform::{AppleOs, Surface, select_touchscreen};
 use std::time::{Duration, Instant};
 
 #[cfg_attr(not(test), napi_derive::napi(object))]
@@ -53,23 +54,25 @@ pub struct TouchClient<R: ReadWrite> {
 }
 
 impl<R: ReadWrite> TouchClient<R> {
-    pub async fn connect(stream: R) -> Result<Self, String> {
+    /// Opens the touchscreen on an iPhone. An Apple TV has none, so it yields `None` and the mirror runs
+    /// without touch input instead of failing.
+    pub async fn connect(stream: R, os: AppleOs) -> Result<Option<Self>, String> {
         let result = RemoteXpcClient::new(stream).await;
         let mut remote = result.map_err(|error| error.to_string())?;
         let handshake = remote.do_handshake().await;
         handshake.map_err(|error| error.to_string())?;
         let mut hid = UniversalHidServiceClient::new(remote);
         let result = hid.list_connected_services().await;
-        let surfaces = result.map_err(|error| error.to_string())?;
-        let mut touchscreens = surfaces.iter().filter(|surface| {
-            surface.primary_usage_page == Some(0x0d) && surface.primary_usage == Some(4) && surface.service_id > 0
-        });
-        let surface = touchscreens.next();
-        let touchscreen = surface.ok_or("The iPhone did not register a touchscreen input surface.")?;
-        let service_id = touchscreen.service_id;
-        if touchscreens.next().is_some() { return Err("The iPhone registered more than one touchscreen input surface.".into()); }
+        let listed = result.map_err(|error| error.to_string())?;
+        let surfaces: Vec<Surface> = listed.iter().map(|surface| Surface {
+            usage_page: surface.primary_usage_page, usage: surface.primary_usage, service_id: surface.service_id,
+        }).collect();
+        let Some(service_id) = select_touchscreen(os, &surfaces)? else {
+            eprintln!("[mobile-dev:ios-mirror] touch_unavailable os={}", os.label());
+            return Ok(None);
+        };
         eprintln!("[mobile-dev:ios-mirror] touch_ready service_id={service_id}");
-        Ok(Self { hid, service_id, state: TouchState::default(), origin: Instant::now(), timestamp: 0 })
+        Ok(Some(Self { hid, service_id, state: TouchState::default(), origin: Instant::now(), timestamp: 0 }))
     }
 
     async fn write(&mut self, point: Point, state: u8) -> Result<(), String> {

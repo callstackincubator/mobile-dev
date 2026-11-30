@@ -8,6 +8,22 @@ export function decodeVideoBytes(data: string): Uint8Array {
   return bytes;
 }
 
+type VideoConfiguration = NonNullable<IosVideoBatch["configuration"]>;
+
+/**
+ * WebCodecs settings for a device's HEVC stream. An 8-bit stream prefers hardware. A 10-bit one (the
+ * Main10 stream of a 4K HDR Apple TV) takes no preference, so a host without a hardware Main10
+ * decoder can still fall back to software instead of refusing the stream.
+ */
+export function decoderConfig(configuration: VideoConfiguration): VideoDecoderConfig {
+  const tenBit = (configuration.bitDepth ?? 8) > 8;
+  return {
+    codec: configuration.codec, description: decodeVideoBytes(configuration.description),
+    codedWidth: configuration.width, codedHeight: configuration.height, optimizeForLatency: true,
+    hardwareAcceleration: tenBit ? "no-preference" : "prefer-hardware",
+  };
+}
+
 export class PhysicalIosVideo {
   private decoder?: VideoDecoder;
   private generation = -1;
@@ -54,11 +70,10 @@ export class PhysicalIosVideo {
       this.generation = batch.generation;
     }
     if (this.decoder === undefined && configuration) {
-      const description = decodeVideoBytes(configuration.description);
-      const config: VideoDecoderConfig = { codec: configuration.codec, description, codedWidth: configuration.width, codedHeight: configuration.height, optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" };
+      const config = decoderConfig(configuration);
       const support = await VideoDecoder.isConfigSupported(config);
       if (this.closed) return;
-      if (support.supported !== true) throw new StopReconnectError("This host cannot decode the iPhone's HEVC stream.");
+      if (support.supported !== true) throw new StopReconnectError((configuration.bitDepth ?? 8) > 8 ? "This host cannot decode the device's 10-bit HEVC stream." : "This host cannot decode the iPhone's HEVC stream.");
       const decoder = new VideoDecoder({
         output: frame => {
           try { if (this.closed === false && this.decoder === decoder) this.output(frame); }

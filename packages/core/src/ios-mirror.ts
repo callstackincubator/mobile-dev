@@ -3,11 +3,12 @@ import { randomBytes } from "node:crypto";
 import type { IosVideoBatch } from "@mobile-dev/shared/ios-video.ts";
 import type { TouchInput } from "@mobile-dev/shared/protocol.ts";
 import { openSharedIosCapture } from "./ios-mirror-client.ts";
-import type { IosCapture, NativeTouchSample } from "./ios-native-capture.ts";
+import { APPLE_TV_NO_TOUCH } from "@mobile-dev/shared/ios-mirror-errors.ts";
+import type { AppleOs, IosCapture, NativeTouchSample } from "./ios-native-capture.ts";
 export type { NativeCapture, NativeTouchSample } from "./ios-native-capture.ts";
-export type OpenCapture = (udid: string) => Promise<IosCapture>;
+export type OpenCapture = (udid: string, appleOs?: AppleOs) => Promise<IosCapture>;
 
-type Session = { capture: IosCapture; udid: string; expires: number; reading: boolean; inputting: boolean; generation?: number; closed: boolean };
+type Session = { capture: IosCapture; udid: string; appleOs: AppleOs; expires: number; reading: boolean; inputting: boolean; generation?: number; closed: boolean };
 
 export class IosMirrorSessions {
   private readonly sessions = new Map<string, Session>();
@@ -26,16 +27,16 @@ export class IosMirrorSessions {
     this.expiry.unref();
   }
 
-  async open(udid: string) {
+  async open(udid: string, appleOs: AppleOs = "ios") {
     if (this.disposed) throw new ExpectedOperationError("session_closed", "The plugin server has closed.");
     if (this.sessions.size + this.opening >= 4) throw new ExpectedOperationError("resource_limit", "Too many physical device streams. Close another panel first.");
     this.opening++;
     try {
-      const capture = await this.openCapture(udid);
+      const capture = await (appleOs === "tvos" ? this.openCapture(udid, appleOs) : this.openCapture(udid));
       if (this.disposed) { await capture.close(); throw new ExpectedOperationError("session_closed", "The plugin server has closed."); }
       const bytes = randomBytes(32);
       const id = bytes.toString("hex");
-      this.sessions.set(id, { capture, udid, expires: Date.now() + 300000, reading: false, inputting: false, closed: false });
+      this.sessions.set(id, { capture, udid, appleOs, expires: Date.now() + 300000, reading: false, inputting: false, closed: false });
       return id;
     } finally { this.opening--; }
   }
@@ -65,6 +66,8 @@ export class IosMirrorSessions {
 
   async input(id: string, messages: TouchInput[], generation: number) {
     const session = this.session(id);
+    // An Apple TV has no touch surface: its panel sends remote presses through agent-device instead.
+    if (session.appleOs === "tvos") throw new ExpectedOperationError("invalid_input", APPLE_TV_NO_TOUCH);
     if (session.generation !== generation) throw new ExpectedOperationError("device_unavailable", "Wait for a fresh physical iOS screen before sending input.");
     if (session.inputting) throw new ExpectedOperationError("resource_limit", "Physical iOS input is already pending.");
     session.inputting = true;

@@ -1,4 +1,4 @@
-use crate::{codec, control, input::{TouchClient, TouchSample}, media, queue::{Queue, Frame}};
+use crate::{codec, control, input::{TouchClient, TouchSample}, media, platform::{self, AppleOs, Offer, Stage, TOUCH_UNSUPPORTED}, queue::{Queue, Frame}, tvos};
 
 use std::{future::Future, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
@@ -8,7 +8,7 @@ async fn setup<T, E: std::fmt::Display>(deadline: tokio::time::Instant, operatio
 }
 
 use idevice::{IdeviceError, IdeviceService, core_device::{build_start_audio_parameters, build_start_video_parameters}, core_device_proxy::CoreDeviceProxy, usbmuxd::{Connection, UsbmuxdAddr, UsbmuxdDevice}, rsd::RsdHandshake};
-use media::{hevc::{HevcAccessUnitAssembler, HevcDepacketizerEvent}, negotiation::{CallInfoBlob, build_screen_audio_offer, build_screen_video_offer, parse_screen_video_answer}, rtcp, rtp::RtpPacket};
+use media::{hevc::{HevcAccessUnitAssembler, HevcDepacketizerEvent}, negotiation::{CallInfoBlob, build_reduced_screen_video_offer, build_screen_audio_offer, build_screen_video_offer, parse_screen_video_answer}, rtcp, rtp::RtpPacket};
 use napi::{bindgen_prelude::Buffer, Error, Result};
 use napi_derive::napi;
 use tokio::sync::{Notify, mpsc};
@@ -71,6 +71,18 @@ pub struct VideoConfiguration {
     pub height: u32,
     pub codec: String,
     pub description: Buffer,
+    /// 8 for SDR, 10 for the Main10 stream of a 4K HDR output.
+    pub bit_depth: u32,
+    /// A bounded resolution and depth label such as `uhd-10bit`, for telemetry and the panel.
+    pub stream_class: String,
+}
+
+#[napi(object)]
+pub struct OpenOptions {
+    /// `ios` (default) or `tvos`. An Apple TV is reached through network pairing, never usbmuxd.
+    pub apple_os: Option<String>,
+    /// Directory holding the Apple TV's RemotePairing record; defaults to the plugin's own.
+    pub pairing_directory: Option<String>,
 }
 
 #[napi(object)]
@@ -90,6 +102,7 @@ pub struct VideoBatch {
 
 #[napi]
 pub struct Capture {
+    os: AppleOs,
     shared: Arc<Shared>,
     commands: mpsc::UnboundedSender<Command>,
 }
@@ -112,6 +125,7 @@ impl Capture {
             queue.configuration.as_ref().map(|value| VideoConfiguration {
                 revision: value.revision as f64, width: value.width, height: value.height,
                 codec: value.codec.clone(), description: value.description.clone().into(),
+                bit_depth: u32::from(value.bit_depth), stream_class: value.stream_class().to_owned(),
             })
         } else { None };
         let frames = queue.frames.drain(..).map(|frame| VideoFrame {
@@ -126,6 +140,7 @@ impl Capture {
 
     #[napi]
     pub async fn touch(&self, samples: Vec<TouchSample>, generation: u32) -> Result<()> {
+        if self.os.has_touchscreen() == false { return Err(Error::from_reason(TOUCH_UNSUPPORTED)); }
         let _timing = mobile_dev_telemetry::Timer::start(mobile_dev_telemetry::Timing::Input);
         if samples.is_empty() || samples.len() > 64 { return Err(Error::from_reason("Send between one and 64 physical iOS touch samples.")); }
         let (reply, received) = tokio::sync::oneshot::channel();
@@ -152,22 +167,25 @@ impl Drop for Capture {
 }
 
 #[napi]
-pub async fn open_device(udid: String) -> Result<Capture> {
+pub async fn open_device(udid: String, options: Option<OpenOptions>) -> Result<Capture> {
     let _timing = mobile_dev_telemetry::Timer::start(mobile_dev_telemetry::Timing::Connect);
-    let shared = Arc::new(Shared { queue: Mutex::new(Queue::default()), changed: Notify::new(), stopped: Notify::new() });
+    let apple_os = options.as_ref().and_then(|options| options.apple_os.as_deref());
+    let os = AppleOs::parse(apple_os).map_err(Error::from_reason)?;
+    let pairing_directory = options.and_then(|options| options.pairing_directory).map(std::path::PathBuf::from);
+    let shared = Arc::new(Shared { queue: Mutex::new(Queue::with_max_bytes(os.queue_bytes())), changed: Notify::new(), stopped: Notify::new() });
     let (sender, receiver) = mpsc::unbounded_channel();
     let (started, ready) = tokio::sync::oneshot::channel();
     let worker_shared = shared.clone();
     tokio::spawn(async move {
         let mut started = Some(started);
-        let result = run(&udid, &worker_shared, receiver, &mut started).await;
+        let result = run(&udid, os, pairing_directory, &worker_shared, receiver, &mut started).await;
         if let Err(error) = &result {
             if let Some(started) = started {
                 let message = error.clone();
                 let response = Err(message);
                 let _ = started.send(response);
             }
-            eprintln!("[mobile-dev:ios-mirror] capture_failed error={error}");
+            eprintln!("[mobile-dev:ios-mirror] capture_failed os={} error={error}", os.label());
         }
         let mut queue = worker_shared.queue.lock().unwrap();
         queue.error = result.err();
@@ -180,7 +198,7 @@ pub async fn open_device(udid: String) -> Result<Capture> {
     });
     let startup = tokio::time::timeout(Duration::from_secs(30), ready).await;
     match startup {
-        Ok(Ok(Ok(()))) => Ok(Capture { shared, commands: sender }),
+        Ok(Ok(Ok(()))) => Ok(Capture { os, shared, commands: sender }),
         Ok(Ok(Err(message))) => Err(Error::from_reason(message)),
         Ok(Err(_)) => {
             let error = Error::from_reason("The physical device capture worker stopped during setup.");
@@ -190,6 +208,8 @@ pub async fn open_device(udid: String) -> Result<Capture> {
     }
 }
 
+fn device_noun(os: AppleOs) -> &'static str { match os { AppleOs::Ios => "iPhone", AppleOs::Tvos => "Apple TV" } }
+
 fn connection_id(response: &plist::Value) -> std::result::Result<u64, String> {
     response.as_dictionary().and_then(|d| d.get("connection")).and_then(plist::Value::as_dictionary)
         .and_then(|d| d.get("streamConfig")).and_then(plist::Value::as_dictionary)
@@ -198,19 +218,34 @@ fn connection_id(response: &plist::Value) -> std::result::Result<u64, String> {
         .ok_or_else(|| "The device returned no stream identity.".into())
 }
 
-async fn run(udid: &str, shared: &Shared, mut commands: mpsc::UnboundedReceiver<Command>, started: &mut Option<tokio::sync::oneshot::Sender<std::result::Result<(), String>>>) -> std::result::Result<(), String> {
+async fn run(udid: &str, os: AppleOs, pairing_directory: Option<std::path::PathBuf>, shared: &Shared, mut commands: mpsc::UnboundedReceiver<Command>, started: &mut Option<tokio::sync::oneshot::Sender<std::result::Result<(), String>>>) -> std::result::Result<(), String> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(25);
-    let path = UsbmuxdAddr::SOCKET_FILE.into();
-    let address = UsbmuxdAddr::UnixSocket(path);
-    let discovery = connected_devices(&address);
-    let devices = setup(deadline, discovery).await?;
-    let device = devices.iter().filter(|device| device.udid == udid).min_by_key(|device| if device.connection_type == Connection::Usb { 0 } else { 1 })
-        .ok_or("The iPhone is no longer connected. Check USB or Wi-Fi pairing in Xcode.")?;
-    let provider = device.to_provider(address, "mobile-dev");
-    let connect = CoreDeviceProxy::connect(&provider);
-    let proxy = setup(deadline, connect).await?;
-    let rsd_port = proxy.tunnel_info().server_rsd_port;
-    let adapter = proxy.create_software_tunnel().map_err(|e| format!("Could not create the developer tunnel: {e}"))?;
+    // Holds the Apple TV's pairing connection open for as long as the tunnel runs.
+    let mut _pairing: Option<Box<dyn std::any::Any + Send>> = None;
+    let (adapter, rsd_port) = match os {
+        AppleOs::Ios => {
+            let path = UsbmuxdAddr::SOCKET_FILE.into();
+            let address = UsbmuxdAddr::UnixSocket(path);
+            let discovery = connected_devices(&address);
+            let devices = setup(deadline, discovery).await?;
+            let device = devices.iter().filter(|device| device.udid == udid).min_by_key(|device| if device.connection_type == Connection::Usb { 0 } else { 1 })
+                .ok_or("The iPhone is no longer connected. Check USB or Wi-Fi pairing in Xcode.")?;
+            let provider = device.to_provider(address, "mobile-dev");
+            let connect = CoreDeviceProxy::connect(&provider);
+            let proxy = setup(deadline, connect).await?;
+            let rsd_port = proxy.tunnel_info().server_rsd_port;
+            let adapter = proxy.create_software_tunnel().map_err(|e| format!("Could not create the developer tunnel: {e}"))?;
+            (adapter, rsd_port)
+        }
+        AppleOs::Tvos => {
+            // An Apple TV is never on usbmuxd: its tunnel comes from network (RemotePairing) pairing.
+            let tunnel = tvos::connect(udid, pairing_directory, deadline).await.map_err(|(stage, message)| platform::tag_failure(os, stage, message))?;
+            let tvos::Tunnel { adapter, rsd_port, pairing } = tunnel;
+            _pairing = Some(Box::new(pairing));
+            eprintln!("[mobile-dev:ios-mirror] tunnel_ready os={}", os.label());
+            (adapter, rsd_port)
+        }
+    };
     let mut adapter = adapter.to_async_handle();
     let mut ids = Vec::with_capacity(2);
     let result = async {
@@ -218,11 +253,12 @@ async fn run(udid: &str, shared: &Shared, mut commands: mpsc::UnboundedReceiver<
         let stream = setup(deadline, connect).await?;
         let discover = RsdHandshake::new(stream);
         let handshake = setup(deadline, discover).await?;
-        let port = handshake.services.get("com.apple.coredevice.displayservice").ok_or("The iPhone does not expose its display service. Enable Developer Mode.")?.port;
+        let display = |message: String| platform::tag_failure(os, Stage::Display, message);
+        let port = handshake.services.get("com.apple.coredevice.displayservice").ok_or_else(|| display(format!("The {} does not expose its display service. Enable Developer Mode.", device_noun(os))))?.port;
         let connect = adapter.connect(port);
-        let stream = setup(deadline, connect).await?;
+        let stream = setup(deadline, connect).await.map_err(display)?;
         let connect = control::Control::new(stream);
-        let mut control = setup(deadline, connect).await?;
+        let mut control = setup(deadline, connect).await.map_err(display)?;
         let bind = adapter.bind_udp(0);
         let audio = setup(deadline, bind).await?;
         let bind = adapter.bind_udp(0);
@@ -238,24 +274,44 @@ async fn run(udid: &str, shared: &Shared, mut commands: mpsc::UnboundedReceiver<
             let offer = build_screen_audio_offer(&call_id, &call_info).map_err(|e| e.to_string())?;
             let params = build_start_audio_parameters(&receiver_ip, audio.local_port(), &sender_ip, 50000, offer, 140, session);
             let start = control.invoke("com.apple.coredevice.feature.startmediastream", params, None);
-            let answer = setup(deadline, start).await?;
+            let negotiation = |message: String| platform::tag_failure(os, Stage::Negotiation, message);
+            let answer = setup(deadline, start).await.map_err(negotiation)?;
             ids.push(connection_id(&answer)?);
-            let call_id = Uuid::new_v4().to_string().to_uppercase();
-            let offer = build_screen_video_offer(&call_id, &call_info, our_ssrc).map_err(|e| e.to_string())?;
-            let params = build_start_video_parameters(&receiver_ip, video.local_port(), &sender_ip, 50001, offer, 140, 1, session);
-            let start = control.invoke("com.apple.coredevice.feature.startmediastream", params, None);
-            let answer = setup(deadline, start).await?;
+            // The full offer first. An Apple TV that rejects it (4K or HDR to this receiver) gets one
+            // reduced-bandwidth retry, so it can answer with an SDR or lower-resolution stream.
+            let mut accepted = None;
+            let mut rejection = String::new();
+            for kind in platform::offers(os) {
+                let call_id = Uuid::new_v4().to_string().to_uppercase();
+                let built = match kind {
+                    Offer::Full => build_screen_video_offer(&call_id, &call_info, our_ssrc),
+                    Offer::Reduced => build_reduced_screen_video_offer(&call_id, &call_info, our_ssrc),
+                };
+                let offer = built.map_err(|e| e.to_string())?;
+                let params = build_start_video_parameters(&receiver_ip, video.local_port(), &sender_ip, 50001, offer, 140, 1, session);
+                let start = control.invoke("com.apple.coredevice.feature.startmediastream", params, None);
+                match setup(deadline, start).await {
+                    Ok(value) => { eprintln!("[mobile-dev:ios-mirror] video_offer_accepted os={} offer={kind:?}", os.label()); accepted = Some(value); break; }
+                    Err(error) => { eprintln!("[mobile-dev:ios-mirror] video_offer_rejected os={} offer={kind:?} error={error}", os.label()); rejection = error; }
+                }
+            }
+            let answer = accepted.ok_or_else(|| negotiation(rejection))?;
             ids.push(connection_id(&answer)?);
             let feedback_port = control::sender_port(&answer)?;
             let answer = answer.as_dictionary().and_then(|d| d.get("negotiatorAnswer")).and_then(plist::Value::as_data).ok_or("No HEVC negotiation answer.")?;
             let identity = parse_screen_video_answer(answer).map_err(|e| e.to_string())?;
-            let hid_port = handshake.services.get("com.apple.coredevice.hid.universalhidservice")
-                .ok_or("The iPhone does not expose its touch-input service. Prepare it with Xcode 27 and enable Developer Mode.")?.port;
-            let connect = adapter.connect(hid_port);
-            let stream = setup(deadline, connect).await?;
-            let connect = TouchClient::connect(stream);
-            input = Some(setup(deadline, connect).await?);
-            eprintln!("[mobile-dev:ios-mirror] capture_started receiver_ssrc={our_ssrc} media_ssrc={} feedback_port={feedback_port}", identity.ssrc);
+            if os.has_touchscreen() {
+                let hid_port = handshake.services.get("com.apple.coredevice.hid.universalhidservice")
+                    .ok_or("The iPhone does not expose its touch-input service. Prepare it with Xcode 27 and enable Developer Mode.")?.port;
+                let connect = adapter.connect(hid_port);
+                let stream = setup(deadline, connect).await?;
+                let connect = TouchClient::connect(stream, os);
+                input = setup(deadline, connect).await?;
+            } else {
+                // An Apple TV has no touchscreen: input arrives as remote presses through agent-device.
+                eprintln!("[mobile-dev:ios-mirror] touch_skipped os={}", os.label());
+            }
+            eprintln!("[mobile-dev:ios-mirror] capture_started os={} receiver_ssrc={our_ssrc} media_ssrc={} feedback_port={feedback_port}", os.label(), identity.ssrc);
             let mut assembler = HevcAccessUnitAssembler::new(identity.payload_type, identity.ssrc);
             let mut interval = tokio::time::interval(Duration::from_millis(500));
             let mut last_key = Instant::now() - Duration::from_secs(1);
@@ -364,7 +420,10 @@ async fn run(udid: &str, shared: &Shared, mut commands: mpsc::UnboundedReceiver<
                                         let parameters = assembler.parameter_sets().ok_or("Missing HEVC configuration.")?;
                                         Some(codec::configuration(parameters)?)
                                     } else { None };
-                                    if let Some(configuration) = &configuration { configuration_revision = configuration.revision; }
+                                    if let Some(configuration) = &configuration {
+                                        configuration_revision = configuration.revision;
+                                        eprintln!("[mobile-dev:ios-mirror] stream_configured os={} class={} width={} height={} bit_depth={}", os.label(), configuration.stream_class(), configuration.width, configuration.height, configuration.bit_depth);
+                                    }
                                     let first = *first_timestamp.get_or_insert(unit.rtp_timestamp);
                                     let timestamp = f64::from(unit.rtp_timestamp.wrapping_sub(first)) * (1_000_000.0 / 90_000.0);
                                     let frame = Frame { bytes: unit.bytes, timestamp, key: unit.is_sync };

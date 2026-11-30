@@ -223,6 +223,7 @@ function fixture(t: TestContext) {
       }
       if (call.name === "mobile_android_describe_ui" && androidAccessibility) return { content: [], structuredContent: androidAccessibility };
       if (call.name.endsWith("_describe_ui")) return { content: [], structuredContent: { tree: { elements: [{ label: "Continue", role: "AXButton", frame: { x: 10, y: 20, width: 100, height: 100 } }] } } };
+      if (call.name === "device_screenshot") return { content: [{ type: "image", mimeType: "image/png", data: "AA==" }] };
       if (call.name.endsWith("_capture_screenshot")) return {
         content: [{ type: "image", mimeType: "image/png", data: call.arguments.image ?? "AA==" }],
         structuredContent: { copied: screenshotCopied, ...(screenshotCopied ? {} : { clipboardError: "Clipboard unavailable" }) },
@@ -1508,4 +1509,60 @@ for (const platform of ["ios", "android"] as const) test(`selecting a stopped ${
   await waitFor(() => panel.element("screen").draws > 0);
   assert.equal(f.calls.filter(call => call.name === (platform === "ios" ? "mobile_boot_simulator" : "mobile_boot_android_emulator")).length, 1);
   assert.equal(panel.root.buttons[0].disabled, false);
+});
+
+const physicalTv: PhysicalIosDevice = { ...physicalPhone, udid: "00008110-000A0B1C2D3E4F00", name: "Living Room", model: "Apple TV 4K", productType: "AppleTV14,1", runtime: "tvOS 27.0", appleOs: "tvos" };
+
+test("a physical Apple TV mirrors live and its input is remote presses, never touch", async t => {
+  const f = fixture(t);
+  f.setPhysicalDevices([physicalTv]);
+  await f.ios.load({ platform: "ios", kind: "physical", deviceId: physicalTv.udid });
+  await f.ios.picker.refresh();
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  assert.equal(f.calls.some(call => call.name === "mobile_ios_mirror_session"), true);
+  assert.equal(f.ios.element("platform-label").textContent, "tvOS · Unverified");
+  await waitFor(() => f.ios.root.tvButtons.every(button => !button.disabled));
+  const screen = f.ios.element("screen");
+  dispatch(screen, "pointerdown", { pointerId: 1, button: 0, clientX: 75, clientY: 150 });
+  dispatch(screen, "pointerup", { pointerId: 1 });
+  dispatch(screen, "keydown", { key: "ArrowDown", code: "ArrowDown" });
+  dispatch(screen, "keydown", { key: "Enter", code: "Enter" });
+  dispatch(screen, "keydown", { key: "Escape", code: "Escape" });
+  await waitFor(() => f.calls.filter(call => call.name === "device_tv-remote").length === 3);
+  assert.deepEqual(f.calls.filter(call => call.name === "device_tv-remote").map(call => call.arguments.button), ["down", "select", "menu"]);
+  assert.equal(f.calls.some(call => call.name === "mobile_ios_mirror_input"), false, "touch never reaches the Apple TV");
+  assert.equal(f.calls.find(call => call.name === "device_open")?.arguments.udid, physicalTv.udid);
+});
+
+test("an asleep Apple TV shows a wake hint, not an error, and mirrors when it wakes", async t => {
+  const f = fixture(t);
+  f.setPhysicalDevices([{ ...physicalTv, state: "asleep" }]);
+  await f.ios.load({ platform: "ios", kind: "physical", deviceId: physicalTv.udid });
+  await f.ios.picker.refresh();
+  await waitFor(() => /Asleep/.test(f.ios.element("empty").textContent));
+  assert.match(f.ios.element("empty-description").textContent, /Wake the Apple TV with its remote/);
+  assert.equal(f.ios.element("notice-message").textContent, "", "asleep is an idle state, not a reported error");
+  assert.equal(f.calls.some(call => call.name === "mobile_ios_mirror_session"), false);
+  f.setPhysicalDevices([physicalTv]);
+  await f.ios.picker.refresh();
+  await waitFor(() => f.calls.some(call => call.name === "mobile_ios_mirror_session"));
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  assert.equal(f.ios.element("empty").hidden, true);
+});
+
+test("an Apple TV that refuses a video stream degrades to bounded screenshots with a notice", async t => {
+  const f = fixture(t);
+  f.setPhysicalDevices([physicalTv]);
+  f.failPhysicalCapture("display-rejected: The Apple TV declined the screen stream.");
+  await f.ios.load({ platform: "ios", kind: "physical", deviceId: physicalTv.udid });
+  await f.ios.picker.refresh();
+  await waitFor(() => f.calls.some(call => call.name === "device_screenshot"));
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  assert.match(f.ios.element("notice-message").textContent, /Live video is unavailable from this Apple TV.*screenshots/);
+  assert.match(f.ios.element("notice-message").textContent, /declined the screen stream/);
+  assert.equal(f.ios.element("screenshot").disabled, true, "the live-mirror screenshot tool has no session in degraded mode");
+  await waitFor(() => f.ios.root.tvButtons.every(button => !button.disabled));
+  dispatch(f.ios.element("screen"), "keydown", { key: "Enter", code: "Enter" });
+  await waitFor(() => f.calls.some(call => call.name === "device_tv-remote"));
+  assert.equal(f.calls.some(call => call.name === "mobile_ios_mirror_close"), false);
 });

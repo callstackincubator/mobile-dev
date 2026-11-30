@@ -1,31 +1,34 @@
 import type { IosVideoBatch } from "@mobile-dev/shared/ios-video.ts";
-import { IosMirrorInputBusyError } from "@mobile-dev/shared/ios-mirror-errors.ts";
-import type { IosCapture, NativeCapture, NativeTouchSample } from "./ios-native-capture.ts";
+import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
+import { APPLE_TV_NO_TOUCH, IosMirrorInputBusyError } from "@mobile-dev/shared/ios-mirror-errors.ts";
+import type { AppleOs, IosCapture, NativeCapture, NativeTouchSample } from "./ios-native-capture.ts";
 
 type Subscriber = {
   frames: IosVideoBatch["frames"]; bytes: number; generation: number; dropped: number;
   waitingKey: boolean; delivered?: number; closed: boolean; wake?: () => void; reading: boolean;
 };
 type Device = {
-  capture: NativeCapture; subscribers: Set<Subscriber>; generation?: number; keyRequested: boolean;
+  capture: NativeCapture; appleOs: AppleOs; subscribers: Set<Subscriber>; generation?: number; keyRequested: boolean;
   configuration?: IosVideoBatch["configuration"]; sequence: number; dropped: number;
   closed: boolean; failure?: Error; reader?: Promise<void>; input: Promise<void>;
   pointer?: { owner: Subscriber; sample: NativeTouchSample; generation: number };
 };
-export type MirrorHubState = { captures: number; subscribers: number; dropped: number };
+export type MirrorHubState = { captures: number; subscribers: number; dropped: number; appleTvCaptures?: number };
 
 export class IosMirrorHub {
   private readonly devices = new Map<string, Device>();
   private readonly operations = new Map<string, Promise<void>>();
-  private readonly openNative: (udid: string) => Promise<NativeCapture>;
+  private readonly openNative: (udid: string, appleOs: AppleOs) => Promise<NativeCapture>;
+  private readonly configured: (appleOs: AppleOs, streamClass: string) => void;
   private readonly changed: (state: MirrorHubState) => void;
   private readonly failed: (error: Error) => void;
   private disposed = false;
   private opening = 0;
   private dropped = 0;
 
-  constructor(open: (udid: string) => Promise<NativeCapture>, changed = (_state: MirrorHubState) => {}, failed = (_error: Error) => {}) {
+  constructor(open: (udid: string, appleOs: AppleOs) => Promise<NativeCapture>, changed = (_state: MirrorHubState) => {}, failed = (_error: Error) => {}, configured = (_appleOs: AppleOs, _streamClass: string) => {}) {
     this.openNative = open;
+    this.configured = configured;
     this.changed = changed;
     this.failed = failed;
   }
@@ -40,12 +43,10 @@ export class IosMirrorHub {
   }
 
   private report() {
-    let subscribers = 0;
-    for (const device of this.devices.values()) subscribers += device.subscribers.size;
-    this.changed({ captures: this.devices.size, subscribers, dropped: this.dropped });
+    this.changed(this.snapshot());
   }
 
-  async open(udid: string): Promise<IosCapture> {
+  async open(udid: string, appleOs: AppleOs = "ios"): Promise<IosCapture> {
     return this.exclusive(udid, async () => {
       if (this.disposed) throw new Error("The shared iOS capture service has closed.");
       let device = this.devices.get(udid);
@@ -53,10 +54,10 @@ export class IosMirrorHub {
         if (this.devices.size + this.opening >= 4) throw new Error("Too many physical device streams. Close another panel first.");
         this.opening++;
         let capture: NativeCapture;
-        try { capture = await this.openNative(udid); }
+        try { capture = await this.openNative(udid, appleOs); }
         finally { this.opening--; }
         if (this.disposed) { await capture.close(); throw new Error("The shared iOS capture service has closed."); }
-        device = { capture, subscribers: new Set(), sequence: 0, dropped: 0, closed: false, keyRequested: false, input: Promise.resolve() };
+        device = { capture, appleOs, subscribers: new Set(), sequence: 0, dropped: 0, closed: false, keyRequested: false, input: Promise.resolve() };
         this.devices.set(udid, device);
       }
       if (device.failure) throw device.failure;
@@ -128,6 +129,7 @@ export class IosMirrorHub {
           const { description, ...configuration } = batch.configuration;
           const encoded = description.toString("base64");
           device.configuration = { ...configuration, description: encoded };
+          if (configuration.streamClass !== undefined) this.configured(device.appleOs, configuration.streamClass);
         }
         const nativeDropped = Math.max(0, batch.dropped - device.dropped);
         device.dropped = batch.dropped;
@@ -189,6 +191,7 @@ export class IosMirrorHub {
   private touch(device: Device, subscriber: Subscriber, samples: NativeTouchSample[], generation: number): Promise<void> {
     const result = device.input.then(async () => {
       this.check(device, subscriber);
+      if (device.appleOs === "tvos") throw new ExpectedOperationError("invalid_input", APPLE_TV_NO_TOUCH);
       if (subscriber.delivered !== generation || device.generation === undefined) throw new Error("Wait for a fresh physical iOS screen before sending input.");
       if (device.pointer && device.pointer.owner !== subscriber) throw new IosMirrorInputBusyError();
       const nativeGeneration = device.generation;
@@ -229,7 +232,8 @@ export class IosMirrorHub {
 
   snapshot(): MirrorHubState {
     let subscribers = 0;
-    for (const device of this.devices.values()) subscribers += device.subscribers.size;
-    return { captures: this.devices.size, subscribers, dropped: this.dropped };
+    let appleTvCaptures = 0;
+    for (const device of this.devices.values()) { subscribers += device.subscribers.size; if (device.appleOs === "tvos") appleTvCaptures++; }
+    return { captures: this.devices.size, subscribers, dropped: this.dropped, appleTvCaptures };
   }
 }

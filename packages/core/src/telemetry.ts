@@ -64,12 +64,20 @@ export function recordBaguetteFrameworkRestart(outcome: "restarted" | "failed") 
   Sentry.metrics.count("baguette.framework_restart", 1, { attributes });
 }
 
-export function recordIosMirrorSharing(captures: number, subscribers: number, dropped: number) {
+export function recordIosMirrorSharing(captures: number, subscribers: number, dropped: number, appleTvCaptures = 0) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical" };
   Sentry.metrics.gauge("ios.mirror.shared.captures", captures, { attributes });
   Sentry.metrics.gauge("ios.mirror.shared.subscribers", subscribers, { attributes });
+  Sentry.metrics.gauge("ios.mirror.shared.apple_tv_captures", appleTvCaptures, { attributes });
   if (dropped > 0) Sentry.metrics.count("ios.mirror.shared.queue_dropped", dropped, { attributes });
+}
+
+/** One configured physical stream: the OS family and a bounded resolution and depth class, never a device identifier. */
+export function recordIosMirrorStream(appleOs: "ios" | "tvos", streamClass: string) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical", device_os: appleOs, stream_class: streamClass };
+  Sentry.metrics.count("ios.mirror.stream_configured", 1, { attributes });
 }
 
 export function recordIosHitchOperation(operation: "connect" | "finish", outcome: "success" | "failed", duration: number) {
