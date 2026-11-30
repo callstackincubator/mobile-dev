@@ -176,8 +176,12 @@ plugins, so the device panels, logs, performance, storage, and TraceSift work th
 same way. Chat actions such as Send to chat and annotations are hidden because
 there is no chat to send to.
 
-There is no download yet. Build it from a checkout on an Apple Silicon Mac with
-Xcode 27, following [the Mac app guide](CONTRIBUTING.md#mac-app):
+On Apple Silicon with macOS 15 or later, download
+`mobile-dev-<version>-mac-app-darwin-arm64.zip` from the
+[GitHub release](https://github.com/callstackincubator/mobile-dev/releases) and extract
+`Mobile Dev.app`. The app is ad hoc signed and has no Apple notarization.
+
+To build from source with Xcode 27, follow [the Mac app guide](CONTRIBUTING.md#mac-app).
 
 ```sh
 npm ci
