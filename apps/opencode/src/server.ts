@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { Plugin, Skill } from "@opencode/plugin";
 import { BROWSER_CARD_URL } from "@mobile-dev/shared/browser-cards.ts";
+import { installedRuntime } from "./installed-runtime.ts";
 import { MobileDev, panelUrl } from "./rpc.ts";
 import { callTool, connectRuntime, listTools, toolResult } from "./runtime.ts";
 
-const runtime = new URL("./runtime/server.mjs", import.meta.url);
 const opensPanel = new Set(["mobile_open_simulator", "mobile_open_workspace", "mobile_open_app_intel"]);
 const skillNames = ["mobile-dev", "agent-device", "mobile-dev-testing"];
 
@@ -23,6 +23,7 @@ async function readSkill(name: string): Promise<Skill.Info> {
 export default {
   id: "mobile-dev",
   async setup(ctx) {
+    const runtime = await installedRuntime(new URL("./", import.meta.url));
     const node = typeof ctx.options.node === "string" ? ctx.options.node : "node";
     const start = (sendMessage?: (text: string, signal: AbortSignal) => Promise<void>) =>
       connectRuntime(node, runtime, ctx.location.directory, ctx.app.version, sendMessage);

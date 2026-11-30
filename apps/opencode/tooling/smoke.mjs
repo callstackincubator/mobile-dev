@@ -1,30 +1,41 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
 
-const root = await mkdtemp(join(tmpdir(), "mobile-dev-opencode-"));
+const root = await realpath(await mkdtemp(join(tmpdir(), "mobile-dev-opencode-")));
 const project = join(root, "project");
 const directories = Object.fromEntries(["CONFIG", "DATA", "CACHE", "STATE"].map(name => [`XDG_${name}_HOME`, join(root, name.toLowerCase())]));
 const config = join(directories.XDG_CONFIG_HOME, "opencode");
 const password = randomUUID();
-const plugin = resolve(process.argv[2] ?? "release/opencode/mobile-dev");
+const git = process.argv[2] === "--git";
+const plugin = git ? process.argv[3] : resolve(process.argv[2] ?? "release/opencode/mobile-dev");
+assert.ok(plugin, "Pass a Git package specifier after --git.");
+const cli = process.env.OPENCODE_CLI_PATH ?? "opencode";
+const env = {
+  ...process.env, ...directories, HOME: root, OPENCODE_CONFIG_DIR: config, OPENCODE_DB: ":memory:",
+  OPENCODE_SERVER_PASSWORD: password, MOBILE_DEV_TELEMETRY: "off",
+};
 await Promise.all([mkdir(config, { recursive: true }), mkdir(project)]);
-await writeFile(join(config, "opencode.json"), JSON.stringify({
-  plugins: [{ package: plugin, options: { node: process.execPath } }],
-}));
-const server = spawn(process.env.OPENCODE_CLI_PATH ?? "opencode", ["serve", "--hostname", "127.0.0.1", "--port", "0"], {
-  cwd: project,
-  env: {
-    ...process.env, ...directories, HOME: root, OPENCODE_CONFIG_DIR: config, OPENCODE_DB: ":memory:",
-    OPENCODE_SERVER_PASSWORD: password, MOBILE_DEV_TELEMETRY: "off",
-  },
-  stdio: ["ignore", "pipe", "inherit"],
+try {
+  if (git) {
+    execFileSync(cli, ["plugin", "add", plugin], { cwd: project, env, timeout: 90_000, stdio: "inherit" });
+  } else {
+    await writeFile(join(config, "opencode.json"), JSON.stringify({
+      plugins: [{ package: plugin, options: { node: process.execPath } }],
+    }));
+  }
+} catch (error) {
+  await rm(root, { recursive: true, force: true });
+  throw error;
+}
+const server = spawn(cli, ["serve", "--hostname", "127.0.0.1", "--port", "0"], {
+  cwd: project, env, stdio: ["ignore", "pipe", "inherit"],
 });
 const closed = once(server, "close");
 const lines = createInterface({ input: server.stdout });
