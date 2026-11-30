@@ -97,6 +97,8 @@ const pinned = JSON.parse(lock).packages["node_modules/agent-device"];
 const installed = JSON.parse(await readFile(`${runtime}/node_modules/agent-device/package.json`, "utf8"));
 const wanted = JSON.parse(await readFile(`${runtime}/package.json`, "utf8")).dependencies["agent-device"];
 if (installed.version !== wanted || pinned.version !== installed.version) throw new Error("Run npm run vendor:agent-device to install the pinned runtime.");
+const runnerDispatch = await readFile(`${runtime}/node_modules/agent-device/dist/apple/runner/AgentDeviceRunner/AgentDeviceRunnerUITests/RunnerTests+CommandDispatch.swift`, "utf8");
+if (!runnerDispatch.includes("mobile-dev patch: a remote press")) throw new Error("Run npm run vendor:agent-device to apply the tvOS remote patch.");
 await cp(`${runtime}/node_modules`, "dist/agent-device/node_modules", { recursive: true, verbatimSymlinks: true });
 await copyFile(`${runtime}/config.json`, "dist/agent-device/config.json");
 await copyFile(`${runtime}/package-lock.json`, "dist/agent-device/package-lock.json");

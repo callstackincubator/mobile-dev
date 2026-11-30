@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CameraIcon, CheckIcon, HouseIcon, CopyIcon, PowerIcon, SmartphoneIcon, Undo2Icon, type LucideIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CameraIcon, CheckIcon, HouseIcon, LoaderCircleIcon, CopyIcon, PowerIcon, SmartphoneIcon, Undo2Icon, type LucideIcon } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty";
@@ -46,6 +46,7 @@ export const SimulatorView = memo(function SimulatorView({ workspace, paneKey, d
         <div data-element="device-nine-patch" className="pointer-events-none absolute inset-0 z-3" hidden />
         <canvas data-element="screen" className="block size-full touch-none bg-black outline-none" tabIndex={0} aria-label={`${label} screen. Click or drag to interact. Focus to type.`} />
       </div>
+      <div data-element="tv-remote-status" className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-background/90 px-2.5 py-1 text-xs text-muted-foreground" role="status" hidden><LoaderCircleIcon className="size-3.5 animate-spin" />Preparing TV remote…</div>
       <div data-element="stopped" className="absolute inset-0 z-10 bg-background/70" hidden><Empty><EmptyHeader><EmptyMedia variant="icon"><PowerIcon /></EmptyMedia><EmptyTitle>Device stopped</EmptyTitle></EmptyHeader><EmptyContent><Button data-element="start-device" size="sm">Start device</Button></EmptyContent></Empty></div>
       <ScreenAnnotationOverlay store={annotations} />
       <TestRecorderOverlay store={annotations} deviceId={deviceId} platform={platform} />
