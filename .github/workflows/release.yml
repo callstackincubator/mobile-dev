@@ -103,6 +103,19 @@ jobs:
           npm run package:release
           npm run package:claude -- --release
 
+      - name: Build and verify the standalone Mac app ZIP
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          npm run build:mac -- --release
+          archive="release/mobile-dev-$RELEASE_VERSION-mac-app-darwin-arm64.zip"
+          ditto -c -k --keepParent "release/mac/Mobile Dev.app" "$archive"
+          ditto -x -k "$archive" "$RUNNER_TEMP/mobile-dev-mac"
+          app="$RUNNER_TEMP/mobile-dev-mac/Mobile Dev.app"
+          codesign --verify --strict "$app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$RELEASE_VERSION"
+          "$app/Contents/Resources/node/node" --check "$app/Contents/Resources/runtime/server.mjs"
+
       - name: Validate the extracted release ZIP
         env:
           RELEASE_ARCHIVE: ${{ steps.release.outputs.archive }}

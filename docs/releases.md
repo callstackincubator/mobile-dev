@@ -87,7 +87,7 @@ Download `mobile-dev-<version>-darwin-arm64.zip` directly from the release's
 assets for manual store upload. The Codex ZIP contains at most 5,000 entries. Testing Studio downloads
 `mobile-dev-<version>-testing-runtime-darwin-arm64.tar.gz` from the same release on first use
 and caches it after verifying the pinned size and SHA-256. The same ZIP is also retained, with the
-Claude packages, as one Actions artifact for 30 days; extract the Actions artifact
+Claude packages and the Mac app, as one Actions artifact for 30 days; extract the Actions artifact
 wrapper before uploading the plugin ZIP. Publishing a GitHub release does not submit or publish it to the OpenAI
 plugin directory. A tag that already has a GitHub release will fail release
 creation rather than replace existing assets; download the ZIP from the completed
@@ -112,6 +112,14 @@ after updating so its MCP process and UI use the refreshed files. This is an exp
 not a promise of immediate automatic background updates. The first successful
 release with this workflow creates the branch.
 
+## Standalone Mac app
+
+The workflow builds `Mobile Dev.app` for Apple Silicon with `npm run build:mac -- --release`
+and attaches `mobile-dev-<version>-mac-app-darwin-arm64.zip` to the GitHub release.
+It extracts the ZIP, verifies the ad hoc signature, checks the bundle version against
+the tag and uses the bundled Node executable to check the server's syntax.
+The app's UI and server source maps are included in the release's Sentry upload.
+
 ## Claude packages
 
 The same build packages Claude with `npm run package:claude -- --release` and
@@ -119,7 +127,7 @@ checks the extracted plugin ZIP and the desktop bundle with `npm run test:claude
 including that no file exceeds the Claude plugin directory's 5 MiB limit. The
 GitHub release attaches `mobile-dev-<version>-claude-plugin-darwin-arm64.zip` and
 `mobile-dev-<version>-claude-desktop-darwin-arm64.mcpb` beside the Codex ZIP; all
-three are also kept as one Actions artifact for 30 days.
+three are kept with the other release assets in the Actions artifact for 30 days.
 
 The `publish` job runs once per host. For Claude it publishes the plugin to
 `release/claude`, laid out as the local package in `release/claude-plugin`: a Claude
