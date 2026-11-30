@@ -14,6 +14,8 @@ import { coreDeviceLaunchCode, coreDeviceLaunchHint } from "./coredevice-errors.
 import { appKeyOf, appleOsOfPlatformName, appleOsOfRuntime, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import { findDeviceBuild, findSimulatorBuild } from "./ios-device-build.ts";
 import { tvosSceneLaunchIssue } from "./tvos-scene.ts";
+import { looksLikeMetroFailure, withMetroHint } from "./tvos-metro.ts";
+import { APPLE_TV_WAKE_HINT, physicalUnavailableHint, type PhysicalIosDevice } from "@mobile-dev/shared/ios-devices.ts";
 
 /** Home screens and system UI, which are never the app to record. */
 export const LAUNCHER_APP = /^com\.apple\.springboard$|^com\.apple\.PineBoard$|^com\.android\.systemui$|launcher/i;
@@ -36,13 +38,14 @@ export interface DeviceOps {
   physicalIos?: {
     /** Paired, connected, Developer Mode on, and a signing team for the runner; throws what to fix. */
     ready(deviceId: string, options?: { projectPath?: string }): Promise<void>;
-    hasApp(deviceId: string, appId: string): Promise<boolean>;
-    launch(deviceId: string, appId: string): Promise<void>;
+    /** `appleOs: "tvos"` (a physical Apple TV) gets the longer network timeouts. */
+    hasApp(deviceId: string, appId: string, options?: { appleOs?: AppleOs }): Promise<boolean>;
+    launch(deviceId: string, appId: string, options?: { appleOs?: AppleOs }): Promise<void>;
     /**
      * Installs a device build of the app that is already on this Mac (never a simulator build).
      * Resolves "no_build" when none matches, so the caller can say how to build one.
      */
-    install?(deviceId: string, appId: string, options?: { projectPath?: string }): Promise<"installed" | "no_build">;
+    install?(deviceId: string, appId: string, options?: { projectPath?: string; appleOs?: AppleOs }): Promise<"installed" | "no_build">;
   };
   isBooted(platform: MatrixPlatform, deviceId: string): Promise<boolean>;
   /** Boots the device and waits for it to be usable. Returns the id to run on (an Android AVD becomes a serial). */
@@ -110,17 +113,20 @@ export function createLaneExecutor(deps: LaneExecutorDeps): LaneExecutor {
       if (lane.kind === "physical") {
         if (!deps.ops.physicalIos) throw new ExpectedOperationError("unsupported_platform", "Physical iOS runs are unavailable on this server.");
         const physical = deps.ops.physicalIos;
+        const os = lane.appleOs === "tvos" ? { appleOs: "tvos" as const } : {};
         await physical.ready(deviceId, { projectPath: deps.projectPath });
         signal.throwIfAborted();
-        if (!await physical.hasApp(deviceId, appId)) {
+        if (!await physical.hasApp(deviceId, appId, os)) {
           // A simulator build has the wrong slice and no provisioning, and an installed app cannot be
           // pulled back off a phone, so the only source is a device build already on this Mac.
           setState("installing");
-          const result = physical.install ? await physical.install(deviceId, appId, { projectPath: deps.projectPath }) : "no_build";
-          if (result === "no_build") throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no device build of it was found on this Mac. Build it for a physical device (for an Expo app, \`npx expo run:ios --device\`), then run again.`);
+          const result = physical.install ? await physical.install(deviceId, appId, { projectPath: deps.projectPath, ...os }) : "no_build";
+          if (result === "no_build") throw new ExpectedOperationError("app_unavailable", lane.appleOs === "tvos"
+            ? `App not installed: ${appId} is not on ${lane.deviceName}, and no Apple TV device build of it was found on this Mac (Debug-appletvos). Build it for tvOS with the Apple TV as the destination, then run again.`
+            : `App not installed: ${appId} is not on ${lane.deviceName}, and no device build of it was found on this Mac. Build it for a physical device (for an Expo app, \`npx expo run:ios --device\`), then run again.`);
         }
         signal.throwIfAborted();
-        if (!deps.projectMode) await deps.ops.physicalIos.launch(deviceId, appId);
+        if (!deps.projectMode) await deps.ops.physicalIos.launch(deviceId, appId, os);
         return deviceId;
       }
       if (!await deps.ops.isBooted(lane.platform, deviceId)) {
@@ -147,8 +153,25 @@ export function createLaneExecutor(deps: LaneExecutorDeps): LaneExecutor {
       if (!deps.projectMode) await deps.ops.launch(lane.platform, deviceId, appId);
       return deviceId;
     },
-    run: (lane, deviceId, signal, onProgress) => deps.runTest(lane, deviceId, signal, onProgress),
+    run: async (lane, deviceId, signal, onProgress) => {
+      const result = await deps.runTest(lane, deviceId, signal, onProgress).catch(error => { throw physicalTvMetroError(lane, error); });
+      return physicalTvMetroResult(lane, result);
+    },
   };
+}
+
+const physicalTv = (lane: Lane) => lane.kind === "physical" && lane.appleOs === "tvos";
+
+/** A failed run on a physical Apple TV that describes a Metro connection failure, explained. */
+function physicalTvMetroError(lane: Lane, error: unknown): unknown {
+  if (!physicalTv(lane) || !(error instanceof Error) || !looksLikeMetroFailure(error.message)) return error;
+  return new ExpectedOperationError("app_unavailable", withMetroHint(error.message));
+}
+
+function physicalTvMetroResult(lane: Lane, result: TestRunResult): TestRunResult {
+  if (!physicalTv(lane) || result.status === "passed") return result;
+  const text = [result.error, result.output].filter(Boolean).join("\n");
+  return looksLikeMetroFailure(text) ? { ...result, error: withMetroHint(result.error ?? "The app could not load its JavaScript.") } : result;
 }
 
 /** The first other device of the same platform in the matrix that has the app installed. */
@@ -209,9 +232,10 @@ async function developerModeDisabledWith(run: Commands["run"], deviceId: string)
  * devicectl's failures as something to act on. The raw text names no fix, and "not installed" and
  * "locked" are the two a tester meets first. Anything unrecognised keeps devicectl's own lines.
  */
-export function physicalIosError(error: unknown, action: string, appId?: string): Error {
+export function physicalIosError(error: unknown, action: string, appId?: string, os: AppleOs = "ios"): Error {
   if (error instanceof ExpectedOperationError) return error;
   const output = commandOutput(error);
+  if (os === "tvos") return physicalTvosError(error, output, action, appId);
   if (/\blocked\b|passcode|DeviceLocked/i.test(output))
     return new ExpectedOperationError("device_unavailable", `${action} failed: the device is locked. Unlock it and keep the screen on, then try again.`);
   if (/Developer Mode/i.test(output))
@@ -229,6 +253,22 @@ export function physicalIosError(error: unknown, action: string, appId?: string)
   const failure = commandError(error, action, "devicectl");
   // A launch that raced the app's own shutdown is retried by the user, so it stays a reported failure with its real explanation.
   if (launch === "10004" && !(failure instanceof ExpectedOperationError)) failure.message = `${failure.message} ${coreDeviceLaunchHint(launch, appId)}`;
+  return failure;
+}
+
+/** devicectl's failures for an Apple TV: no Developer Mode, no unlock, and a device that sleeps and leaves the network. */
+function physicalTvosError(error: unknown, output: string, action: string, appId?: string): Error {
+  if (/no devices matched|device not found|unavailable|not connected|tunnel|timed out|timeout|not reachable|network/i.test(output))
+    return new ExpectedOperationError("device_unavailable", `${action} failed: the Apple TV is asleep or off the network. ${APPLE_TV_WAKE_HINT}`);
+  if (/not been explicitly trusted|profile has not been|invalid code signature|untrusted developer|0xe8008018/i.test(output))
+    return new ExpectedOperationError("device_unavailable", `${action} failed: the developer profile is not trusted on the Apple TV. Open Settings → General → Profiles on the Apple TV (or VPN & Device Management) and trust it, then try again.`);
+  if (/provisioning profile|not provisioned|entitlement|0xe8008015|0xe800801f|doesn't include|not.*included in the profile/i.test(output))
+    return new ExpectedOperationError("app_unavailable", `${action} failed: this build is not provisioned for the Apple TV${appId ? ` (${appId})` : ""}. Register the Apple TV with your team and rebuild for tvOS with automatic signing (in Xcode with the Apple TV as destination, or \`npx expo run:ios --device\` in a react-native-tvos project).`);
+  if (/not installed|could not be found|no such app|ApplicationNotFound|is not an installed/i.test(output))
+    return new ExpectedOperationError("app_unavailable", `${action} failed: ${appId ?? "the app"} is not installed on the Apple TV. Build it for tvOS and install it, then try again.`);
+  const failure = commandError(error, action, "devicectl");
+  const launch = coreDeviceLaunchCode(output);
+  if (launch === "10002") return new ExpectedOperationError("device_unavailable", `${action} failed: ${coreDeviceLaunchHint(launch, appId)}`);
   return failure;
 }
 
@@ -295,7 +335,7 @@ export function androidInstallError(error: unknown, action: string, appId?: stri
 }
 
 /** The real thing: `simctl` for iOS simulators, the emulator through `ServeEmu` and `adb` for Android. */
-export function systemDeviceOps(deps: { simulators: Simctl; android: ServeEmu; drivers: DriverFactory; commands?: Commands; foreground?: (platform: MatrixPlatform, deviceId: string) => Promise<string | null> }): DeviceOps {
+export function systemDeviceOps(deps: { /** Physical device discovery; tests only. */ listPhysical?: () => Promise<PhysicalIosDevice[]>; simulators: Simctl; android: ServeEmu; drivers: DriverFactory; commands?: Commands; foreground?: (platform: MatrixPlatform, deviceId: string) => Promise<string | null> }): DeviceOps {
   const commands = deps.commands ?? systemCommands;
   const simctl = (args: string[], timeout = 30_000) => commands.run("xcrun", ["simctl", ...args], { timeout });
   const adb = async (serial: string, args: string[], timeout = 30_000) => commands.run(await commands.adb(), ["-s", serial, ...args], { timeout });
@@ -369,29 +409,33 @@ export function systemDeviceOps(deps: { simulators: Simctl; android: ServeEmu; d
     },
     physicalIos: {
       async ready(deviceId, options) {
-        const device = (await listIosDevices()).find(entry => entry.udid === deviceId);
-        if (!device) throw new ExpectedOperationError("device_unavailable", "The iPhone or iPad is no longer in device discovery. Reconnect it and refresh Devices.");
-        if (device.state !== "connected" || device.pairingState !== "paired") throw new ExpectedOperationError("device_unavailable", `${device.name} is not connected and paired. Reconnect and trust this Mac, then refresh Devices.`);
-        // Developer Mode is what lets the test runner start; a phone without it fails minutes later with a signing-like error.
-        if (await developerModeDisabledWith(commands.run, deviceId)) throw new ExpectedOperationError("device_unavailable", `Developer Mode is off on ${device.name}. Turn it on in Settings → Privacy & Security → Developer Mode, restart the phone, then try again.`);
+        const device = (await (deps.listPhysical ?? listIosDevices)()).find(entry => entry.udid === deviceId);
+        const tvos = device?.appleOs === "tvos";
+        if (!device) throw new ExpectedOperationError("device_unavailable", "The iPhone, iPad or Apple TV is no longer in device discovery. Reconnect it (an Apple TV: wake it with its remote) and refresh Devices.");
+        const unavailable = physicalUnavailableHint(device);
+        if (unavailable) throw new ExpectedOperationError("device_unavailable", unavailable);
+        // Developer Mode is what lets the test runner start on a phone; tvOS has no such switch, so it is not checked there.
+        if (!tvos && await developerModeDisabledWith(commands.run, deviceId)) throw new ExpectedOperationError("device_unavailable", `Developer Mode is off on ${device.name}. Turn it on in Settings → Privacy & Security → Developer Mode, restart the phone, then try again.`);
         await ensureIosSigning({ projectPath: options?.projectPath });
       },
-      async hasApp(deviceId, appId) {
+      async hasApp(deviceId, appId, options) {
+        const tvos = options?.appleOs === "tvos";
         try {
-          const output = await commands.run("/usr/bin/xcrun", ["devicectl", "device", "info", "apps", "--device", deviceId, "--include-all-apps", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json", "--json-output", "-"], { timeout: 15_000 });
+          const output = await commands.run("/usr/bin/xcrun", ["devicectl", "device", "info", "apps", "--device", deviceId, "--include-all-apps", "--quiet", "--timeout", tvos ? "30" : "10", "--omit-deprecated-fields-in-json", "--json-output", "-"], { timeout: tvos ? 45_000 : 15_000 });
           const parsed = JSON.parse(output) as { result?: { apps?: { bundleIdentifier?: string }[] } };
           return parsed.result?.apps?.some(app => app.bundleIdentifier === appId) ?? false;
-        } catch (error) { throw physicalIosError(error, "Reading the apps on the device"); }
+        } catch (error) { throw physicalIosError(error, "Reading the apps on the device", undefined, options?.appleOs); }
       },
-      async launch(deviceId, appId) {
-        try { await commands.run("/usr/bin/xcrun", ["devicectl", "device", "process", "launch", "--device", deviceId, appId], { timeout: 30_000 }); }
-        catch (error) { throw physicalIosError(error, "Opening the app", appId); }
+      async launch(deviceId, appId, options) {
+        const tvos = options?.appleOs === "tvos";
+        try { await commands.run("/usr/bin/xcrun", ["devicectl", "device", "process", "launch", "--device", deviceId, appId], { timeout: tvos ? 90_000 : 30_000 }); }
+        catch (error) { throw physicalIosError(error, "Opening the app", appId, options?.appleOs); }
       },
       async install(deviceId, appId, options) {
-        const build = await findDeviceBuild(appId, commands, options?.projectPath);
+        const build = await findDeviceBuild(appId, commands, options?.projectPath, undefined, options?.appleOs ?? "ios");
         if (!build) return "no_build";
-        try { await commands.run("/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", deviceId, build], { timeout: 300_000 }); }
-        catch (error) { throw physicalIosError(error, "Installing the app", appId); }
+        try { await commands.run("/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", deviceId, build], { timeout: options?.appleOs === "tvos" ? 600_000 : 300_000 }); }
+        catch (error) { throw physicalIosError(error, "Installing the app", appId, options?.appleOs); }
         return "installed";
       },
     },

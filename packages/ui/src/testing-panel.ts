@@ -1854,6 +1854,7 @@ export class TestingPanel {
     const mirror = this.deviceApps.getSnapshot().device;
     if (mirror?.kind !== "physical" || mirror.platform !== "ios") return selected;
     return [known.get(mirror.udid) ?? { deviceId: mirror.udid, name: mirror.name, platform: "ios", kind: "physical", runtime: mirror.runtime,
+      ...(deviceAppleOs(mirror) === "tvos" ? { appleOs: "tvos" as const, unverified: true } : {}),
       booted: mirror.state === "connected" && mirror.pairingState === "paired" }];
   }
 

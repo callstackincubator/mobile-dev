@@ -22,7 +22,7 @@ export type MatrixView = { matrixId: string; /** The test the lanes run, relativ
 
 /** One device in the checklist. `installed` is unknown (undefined) for a device that is off. */
 export type MatrixDeviceOption = {
-  deviceId: string; name: string; platform: MatrixPlatform; /** `tvos` for an Apple TV simulator. */ appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
+  deviceId: string; name: string; platform: MatrixPlatform; /** `tvos` for an Apple TV simulator. */ appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; /** A physical Apple TV, whose support is not yet tested on hardware. */ unverified?: boolean; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
 };
 
 /**
@@ -140,9 +140,15 @@ export function parsePhysicalIosMatrixDevices(value: unknown): MatrixDeviceOptio
   const devices = record(value)?.physicalDevices;
   if (!Array.isArray(devices)) return [];
   return devices.map(record).filter((device): device is Record<string, unknown> => device !== null && Boolean(str(device.udid)))
-    .map(device => ({ deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform: "ios", kind: "physical", runtime: str(device.runtime),
-      booted: str(device.state) === "connected" && str(device.pairingState) === "paired",
-      connectionState: str(device.state) !== "connected" ? "Disconnected" : str(device.pairingState) !== "paired" ? "Pair this device" : "Connected" }));
+    .map(device => {
+      const tvos = str(device.appleOs) === "tvos";
+      const connected = str(device.state) === "connected";
+      const paired = str(device.pairingState) === "paired";
+      return { deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform: "ios" as const, kind: "physical" as const, runtime: str(device.runtime),
+        ...(tvos ? { appleOs: "tvos" as const, unverified: true } : {}),
+        booted: connected && paired,
+        connectionState: !paired ? (tvos || connected ? "Pair this device" : "Disconnected") : !connected ? (tvos ? "Asleep" : "Disconnected") : "Connected" };
+    });
 }
 
 export type MatrixPreferences = { limit: number };

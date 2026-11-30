@@ -286,11 +286,11 @@ export class TestingDevices {
   private readonly load: typeof loadVendoredAgentDevice;
 
   /** Lets a physical iPhone finish tearing the recorder's runner down once its session is closed. */
-  private readonly settle: (deviceId: string) => Promise<void>;
+  private readonly settle: (deviceId: string, appleOs?: AppleOs) => Promise<void>;
   /** The device the attached session holds, kept so its release knows whether to settle. */
-  private attachedDevice?: { deviceId: string; platform: "ios" | "android" };
+  private attachedDevice?: { deviceId: string; platform: "ios" | "android"; appleOs?: AppleOs };
 
-  constructor(load = loadVendoredAgentDevice, settle: (deviceId: string) => Promise<void> = settlePhysicalIos) { this.load = load; this.settle = settle; }
+  constructor(load = loadVendoredAgentDevice, settle: (deviceId: string, appleOs?: AppleOs) => Promise<void> = (deviceId, appleOs) => settlePhysicalIos(deviceId, undefined, undefined, undefined, appleOs)) { this.load = load; this.settle = settle; }
 
   private async connect(): Promise<AgentDeviceClient> {
     pinStateDir();
@@ -324,7 +324,7 @@ export class TestingDevices {
       app: target.bundleId, relaunch: false, noRecord: true, timeoutMs: 120_000,
     });
     this.attached = this.key(target);
-    this.attachedDevice = { deviceId: target.deviceId, platform: target.platform };
+    this.attachedDevice = { deviceId: target.deviceId, platform: target.platform, ...(target.appleOs ? { appleOs: target.appleOs } : {}) };
   }
 
   /** The runner's own snapshot call, with the runner's own options: a different tree is a different test. */
@@ -475,6 +475,6 @@ export class TestingDevices {
       captureServerError(error, "testing.release");
     }
     // Closing returns before the phone has torn the runner (and the app it drove) down; see `settlePhysicalIos`.
-    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId).catch(() => undefined);
+    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId, held.appleOs).catch(() => undefined);
   }
 }

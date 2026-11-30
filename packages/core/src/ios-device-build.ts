@@ -1,7 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { xcodeSdkSuffixes, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { appleOsOfPlatformName, xcodeSdkSuffixes, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import type { Commands } from "./app-control/commands.ts";
 
 /**
@@ -53,8 +53,17 @@ async function findBuild(os: AppleOs, appId: string, commands: Pick<Commands, "r
   for (const { path } of candidates) {
     try {
       const identifier = (await commands.run("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", join(path, "Info.plist")], { timeout: 5_000 })).trim();
-      if (identifier === appId) return path;
+      if (identifier !== appId) continue;
+      // A device product directory is named for its SDK, but only the bundle says what it was built for.
+      if (!simulator && await builtFor(path, commands) === (os === "tvos" ? "ios" : "tvos")) continue;
+      return path;
     } catch { /* an unreadable bundle is not a match */ }
   }
   return undefined;
+}
+
+/** The OS family the bundle at `app` was built for (`DTPlatformName`), or undefined when it names none. */
+async function builtFor(app: string, commands: Pick<Commands, "run">): Promise<AppleOs | undefined> {
+  try { return appleOsOfPlatformName((await commands.run("/usr/bin/plutil", ["-extract", "DTPlatformName", "raw", "-o", "-", join(app, "Info.plist")], { timeout: 5_000 })).trim()); }
+  catch { return undefined; }
 }

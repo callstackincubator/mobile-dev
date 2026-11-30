@@ -12,6 +12,7 @@ import { Badge } from "./ui/badge.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
 import { Label } from "./ui/label.tsx";
+import { PHYSICAL_APPLE_TV_UNVERIFIED } from "@mobile-dev/shared/ios-devices.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/base-select.tsx";
 
 /** One row of the checklist: a checkbox, the device, and what is true of it right now. */
@@ -21,7 +22,8 @@ function DeviceRow({ device, checked, busy, appMissing, unavailable, onToggle }:
     <input id={id} type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked} disabled={busy || (device.kind === "physical" && !device.booted && !checked) || (appMissing && !checked) || (unavailable !== undefined && !checked)} onChange={event => onToggle(event.target.checked)} />
     <Label htmlFor={id} className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm font-normal">
       <span className="truncate">{device.name}</span>
-      {device.kind === "physical" && <Badge variant="outline">Device</Badge>}
+      {device.kind === "physical" && <Badge variant="outline">{device.appleOs === "tvos" ? "Apple TV" : "Device"}</Badge>}
+      {device.unverified && <Badge variant="outline" title={PHYSICAL_APPLE_TV_UNVERIFIED} data-matrix-unverified>Unverified</Badge>}
       {device.runtime && <span className="shrink-0 text-xs text-muted-foreground">{device.runtime}</span>}
     </Label>
     {unavailable && <span className="sr-only">{unavailable}</span>}

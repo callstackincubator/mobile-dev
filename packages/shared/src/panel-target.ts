@@ -23,7 +23,8 @@ export function recordablePlatform(device: SimulatorDevice): "ios" | "android" {
 
 /** The Apple OS of an iOS-platform device: tvOS for an Apple TV simulator, otherwise iOS. */
 export function deviceAppleOs(device: SimulatorDevice): AppleOs {
-  return device.kind === "physical" ? "ios" : appleOsOfRuntime(device.runtime);
+  if (device.kind === "physical") return "appleOs" in device && device.appleOs === "tvos" ? "tvos" : "ios";
+  return appleOsOfRuntime(device.runtime);
 }
 
 /** Whether the Testing Studio recorder can drive the device: with taps and swipes, or on an Apple TV with a remote. */

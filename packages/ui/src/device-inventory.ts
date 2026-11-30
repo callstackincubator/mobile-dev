@@ -1,6 +1,6 @@
 import { androidBookingNamesSchema, type AndroidBookingNames } from "@mobile-dev/shared/android-devices.ts";
-import { appleOsOfRuntime } from "@mobile-dev/shared/apple-os.ts";
-import { physicalConnectionLabel, type PhysicalIosDevice } from "@mobile-dev/shared/ios-devices.ts";
+import { deviceAppleOs } from "@mobile-dev/shared/panel-target.ts";
+import { physicalAvailability, physicalConnectionLabel, type PhysicalIosDevice } from "@mobile-dev/shared/ios-devices.ts";
 import { errorMessage, type SimulatorDevice, type Status } from "@mobile-dev/shared/protocol.ts";
 import type { HostBridge } from "./host-bridge.ts";
 
@@ -11,8 +11,15 @@ export function describeDevice(device: SimulatorDevice, platform: Platform, book
   const physical = device.kind === "physical";
   const running = device.state === "Booted" || physical && device.state === "connected";
   const runtime = device.runtime.replace(/^com\.apple\.CoreSimulator\.SimRuntime\./, "").replace(/^(iOS|tvOS|watchOS|visionOS)-/, "$1 ").replace(/-/g, ".");
-  let detail = physical ? physicalConnectionLabel(device.transportType) : runtime;
-  if (physical && !running) detail += device.state === "unauthorized" ? " · Unauthorized" : " · Offline";
+  const appleOs = deviceAppleOs(device);
+  const appleTv = physical && appleOs === "tvos";
+  let detail = physical ? (appleTv ? "Apple TV · " : "") + physicalConnectionLabel(device.transportType, appleOs) : runtime;
+  if (physical && !running) {
+    const availability = appleTv && "pairingState" in device ? physicalAvailability(device) : undefined;
+    detail += availability === "asleep" ? " · Asleep (wake it with its remote)" : availability === "unpaired" ? " · Not paired" : device.state === "unauthorized" ? " · Unauthorized" : " · Offline";
+  }
+  // Physical Apple TV support was built against fixtures, not hardware.
+  if (appleTv) detail += " · Unverified";
   const specs = detail ? `${device.name} · ${detail}` : device.name;
   const booked = platform === "android" && physical && running && Object.hasOwn(bookingNames, device.udid);
   const title = booked ? bookingNames[device.udid] : device.name;
@@ -20,7 +27,8 @@ export function describeDevice(device: SimulatorDevice, platform: Platform, book
     device, value: device.udid, title, label: booked ? title : specs, detail: booked ? specs : detail,
     group: physical ? "Connected devices" : platform === "ios" ? "Simulators" : "Emulators",
     tablet: /ipad|tablet|pixel.*tab/i.test(physical ? device.model ?? device.name : device.name),
-    appleOs: platform === "ios" && !physical ? appleOsOfRuntime(device.runtime) : "ios" as const,
+    appleOs,
+    unverified: appleTv,
     running, statusLabel: physical ? "Connected" : "Running",
     canStop: !physical && running && (platform === "ios" || /^emulator-\d+$/.test(device.udid)),
   };
@@ -72,7 +80,8 @@ export class DeviceInventory {
     if (devices.status === "fulfilled") status = devices.value.structuredContent as Status;
     else status = { connected: false, managed: false, baseUrl: "", devices: [], error: errorMessage(devices.reason) };
     const physicalData = physical.status === "fulfilled" ? physical.value?.structuredContent as { physicalDevices: PhysicalIosDevice[] } | undefined : undefined;
-    this.physical = physicalData?.physicalDevices.filter(device => device.state === "connected") ?? [];
+    // An Apple TV sleeps and leaves the network, so it stays listed (as asleep) instead of vanishing.
+    this.physical = physicalData?.physicalDevices.filter(device => device.state === "connected" || device.appleOs === "tvos") ?? [];
     const errors = [status.error];
     if (physical.status === "rejected") errors.push(errorMessage(physical.reason));
     this.error = errors.filter(Boolean).join(" · ");

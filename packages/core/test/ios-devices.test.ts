@@ -88,11 +88,11 @@ test("transport labels distinguish an unreported transport from USB and Wi-Fi", 
   assert.equal(wireless, "Wi-Fi");
 });
 
-test("discovery uses bounded devicectl JSON output and requests only physical iOS devices", async () => {
+test("discovery uses bounded devicectl JSON output and requests only physical iOS and tvOS devices", async () => {
   const devices = await listIosDevices(undefined, async (file, args, options) => {
     assert.equal(file, "/usr/bin/xcrun");
     assert.deepEqual(args, ["devicectl", "list", "devices", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json",
-      "--filter", "properties.hardware.reality = 'physical' AND properties.hardware.platform = 'iOS'", "--json-output", "-"]);
+      "--filter", "properties.hardware.reality = 'physical' AND (properties.hardware.platform = 'iOS' OR properties.hardware.platform = 'tvOS')", "--json-output", "-"]);
     assert.equal(options.encoding, "utf8");
     assert.equal(options.timeout, 15000);
     assert.equal(options.maxBuffer, 4 * 1024 * 1024);

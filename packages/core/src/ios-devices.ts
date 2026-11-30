@@ -15,7 +15,7 @@ type DeviceCommand = (file: string, args: string[], options: { encoding: "utf8";
 const text = z.string();
 const identifier = z.uuid();
 const physical = z.literal("physical");
-const ios = z.literal("iOS");
+const ios = z.enum(["iOS", "tvOS"]);
 const success = z.literal("success");
 const number = z.number();
 const jsonVersion = number.min(5, "Physical iOS discovery requires Xcode 27 or later (devicectl JSON version 5 or later).");
@@ -41,7 +41,7 @@ export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | 
   signal?.throwIfAborted();
   if (!run) return [];
   const args = ["devicectl", "list", "devices", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json",
-    "--filter", "properties.hardware.reality = 'physical' AND properties.hardware.platform = 'iOS'", "--json-output", "-"];
+    "--filter", "properties.hardware.reality = 'physical' AND (properties.hardware.platform = 'iOS' OR properties.hardware.platform = 'tvOS')", "--json-output", "-"];
   const output = await run("/usr/bin/xcrun", args, { encoding: "utf8", timeout: 15000, maxBuffer: 4 * 1024 * 1024, signal });
   signal?.throwIfAborted();
   let payload: unknown;
@@ -63,8 +63,11 @@ export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | 
   }
   return knownDevices.map(({ identifier, properties }) => {
     const udid = normalizedUdid(properties.hardware.udid);
-    const transport = transports.get(udid);
+    const tvos = properties.hardware.platform === "tvOS";
+    // An Apple TV has no USB pairing: it is only ever reached through CoreDevice over the network.
+    const transport = tvos ? undefined : transports.get(udid);
     const { connection } = properties;
+    const paired = connection.pairingState === "paired";
     // CoreDevice's connection state tracks its tunnel, which can close while usbmuxd still reaches the phone.
     const disconnectedState = connection.state === "connected" ? "disconnected" : connection.state;
     return {
@@ -73,9 +76,12 @@ export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | 
       name: properties.state.name,
       model: properties.hardware.marketingName,
       productType: properties.hardware.productType,
-      state: transport ? "connected" : disconnectedState,
-      runtime: `iOS ${properties.software.osVersionNumber.stringValue}`,
+      // An Apple TV has no usbmuxd entry to fall back on, so CoreDevice's own state is the answer; a paired one
+      // that is not connected has slept or left the network, which is not "offline" like a phone.
+      state: tvos ? (connection.state === "connected" ? "connected" : paired ? "asleep" : connection.state) : transport ? "connected" : disconnectedState,
+      runtime: `${tvos ? "tvOS" : "iOS"} ${properties.software.osVersionNumber.stringValue}`,
       platform: "ios",
+      ...(tvos ? { appleOs: "tvos" as const } : {}),
       kind: "physical",
       transportType: transport ?? connection.transportType,
       pairingState: connection.pairingState,
@@ -88,7 +94,7 @@ export function registerIosDeviceTools(server: McpServer, discover: () => Promis
   const failures = new FailureEpisodes();
   server.registerTool("mobile_list_ios_devices", {
     title: "List physical iOS devices",
-    description: "Discover physical iPhones and iPads with Xcode 27 and macOS USB or Wi-Fi device discovery. Returns the hardware UDID, CoreDevice ID, transport, connection and pairing state. Includes remembered disconnected or unavailable devices. This does not open a developer tunnel or a screen stream.",
+    description: "Discover physical iPhones, iPads and Apple TVs with Xcode 27 and macOS USB or Wi-Fi device discovery. Returns the hardware UDID, appleOs (tvos for an Apple TV, which pairs over the network only), CoreDevice ID, transport, connection and pairing state. Includes remembered disconnected or unavailable devices. This does not open a developer tunnel or a screen stream.",
     inputSchema: {}, outputSchema: { physicalDevices },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async () => {

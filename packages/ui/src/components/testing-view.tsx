@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { BotIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleIcon, CircleXIcon, CopyIcon, FileCode2Icon, FilePlus2Icon, FlaskConicalIcon, FolderOpenIcon, GripVerticalIcon, HistoryIcon, LoaderCircleIcon, MoreHorizontalIcon, MousePointerClickIcon, PlayIcon, SaveIcon, SquareIcon, Trash2Icon, UserIcon, WandSparklesIcon, XIcon } from "lucide-react";
 import type { TestingRuntimeProgress } from "@mobile-dev/shared/testing-runtime.ts";
 import { TestingNote } from "./testing-note";
+import { PHYSICAL_APPLE_TV_UNVERIFIED, physicalUnavailableHint } from "@mobile-dev/shared/ios-devices.ts";
 import type { DeviceAppsStore } from "../device-apps.ts";
 import { platformLabel } from "../testing-panel.ts";
 import type { TestingPanel } from "../testing-panel.ts";
@@ -287,10 +288,13 @@ export function TestingView({ panel, deviceApps }: { panel: TestingPanel; device
   const deviceId = device?.udid ?? "";
   const platform = device ? recordablePlatform(device) : "ios";
   // Why the recorder cannot start yet, in the order the user has to fix them.
+  const appleTv = device !== undefined && device.kind === "physical" && deviceAppleOs(device) === "tvos" && "pairingState" in device ? device : undefined;
+  const tvHint = appleTv ? physicalUnavailableHint(appleTv) : undefined;
   const blocker = !state.projectPath ? "Preparing Testing Studio…"
     : state.loadingProject ? ""
       : state.targets.length === 0 ? (panel.noProject ? "Open the app you want to record in the mirror. Testing Studio records against the app in the foreground." : "No mobile app identifier was found. Open the app in the mirror, or use E2E setup to enter one.")
         : !target?.bundleId ? `Target "${target?.name}" has no app identifier. Enter one in E2E setup.`
+          : tvHint ? tvHint
           : !booted ? "Recording needs a booted simulator, emulator or connected phone in the mirror. If one is available, choose it from Add device."
             : !isRecordableDevice(device) ? "Pair and trust this iOS device, or authorize USB debugging on this Android phone, or choose a simulator or emulator."
               : mismatch;
@@ -327,6 +331,8 @@ export function TestingView({ panel, deviceApps }: { panel: TestingPanel; device
         Add {platformLabel(panel.foregroundTarget!.platform)} app</Button> : undefined}>{panel.storedRunHint}</TestingNote>}
 
     {blocker && !state.agent?.active && !(state.selectedTestPath && panel.storedRunHint) && <TestingNote tone={blocker === "Preparing Testing Studio…" ? "info" : "warning"} data-testing-blocker>{blocker}</TestingNote>}
+
+    {appleTv && <TestingNote tone="info" data-testing-apple-tv-unverified>{PHYSICAL_APPLE_TV_UNVERIFIED}</TestingNote>}
 
     <AgentRecordingBanner panel={panel} />
 
