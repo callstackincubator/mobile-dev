@@ -403,8 +403,11 @@ export class TestingPanel {
         const screen = screenSize(content?.screen);
         return { tree: Array.isArray(tree) ? tree as ScreenComponent[] : [], ...(screen ? { screen } : {}) };
       },
-      fill: async (deviceId, nodeId, value) => {
-        await this.call("mobile_testing_fill", { deviceId, projectPath, bundleId, nodeId, text: value }, 30_000);
+      fill: async (deviceId, nodeId, value, appleOs) => {
+        await this.call("mobile_testing_fill", { deviceId, projectPath, bundleId, nodeId, text: value, ...(appleOs ? { appleOs } : {}) }, 30_000);
+      },
+      press: async (deviceId, button, durationMs) => {
+        await this.call("mobile_testing_press", { deviceId, projectPath, bundleId, button, ...(durationMs === undefined ? {} : { durationMs }) }, 90_000);
       },
       // Fire and forget: giving the device back must never hold up stopping a recording, and a
       // release that fails leaves the session for the next `read` to take over.
@@ -1344,11 +1347,12 @@ export class TestingPanel {
     const deviceId = recordable ? device.udid : "";
     const platform = recordable ? recordablePlatform(device) : undefined;
     const kind = recordable && device.kind === "physical" ? "physical" : undefined;
-    const key = `${projectPath}\u0000${platform ?? ""}\u0000${kind ?? ""}\u0000${deviceId}\u0000${bundleId}`;
+    const appleOs = recordable && deviceAppleOs(device) === "tvos" ? "tvos" : undefined;
+    const key = `${projectPath}\u0000${platform ?? ""}\u0000${kind ?? ""}\u0000${appleOs ?? ""}\u0000${deviceId}\u0000${bundleId}`;
     if (key === this.reportedContext && !force) return;
     this.reportedContext = key;
     try {
-      await this.call("mobile_testing_set_context", { projectPath, deviceId, ...(platform ? { platform } : {}), ...(kind ? { kind } : {}), bundleId }, 10_000);
+      await this.call("mobile_testing_set_context", { projectPath, deviceId, ...(platform ? { platform } : {}), ...(kind ? { kind } : {}), ...(appleOs ? { appleOs } : {}), bundleId }, 10_000);
     } catch {
       // The next change reports again; a selection the server missed only means an agent is told
       // to ask the user, which is the refusal it would have given anyway.

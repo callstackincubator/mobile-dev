@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
-import { TVOS_RECORDING_NOTICE } from "@mobile-dev/shared/apple-os.ts";
 
 /** Mounts the real Testing view with a project and target, mirroring `runtime` on a booted simulator. */
 async function mountWith(runtime: string, t: test.TestContext) {
@@ -36,11 +35,11 @@ async function mountWith(runtime: string, t: test.TestContext) {
   return { window, errors: mounted.errors as string[] };
 }
 
-test("a booted Apple TV shows the remote-steps notice and a disabled Record", async t => {
+test("a booted Apple TV can be recorded: no notice and an enabled Record", async t => {
   const { window, errors } = await mountWith("tvOS 27.0", t);
   assert.equal(errors.length, 0, errors.join("\n"));
-  assert.match(window.document.querySelector("[data-testing-blocker]")?.textContent ?? "", new RegExp(TVOS_RECORDING_NOTICE.slice(0, 40).replace(/[()]/g, ".")));
-  assert.equal((window.document.querySelector("[data-testing-record]") as HTMLButtonElement | null)?.disabled ?? true, true);
+  assert.equal(window.document.querySelector("[data-testing-blocker]"), null);
+  assert.equal((window.document.querySelector("[data-testing-record]") as HTMLButtonElement | null)?.disabled, false);
 });
 
 test("a booted iPhone simulator does not show the tvOS notice", async t => {

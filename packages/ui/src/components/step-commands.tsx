@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, HandIcon, MousePointerClickIcon, PlusIcon, SparklesIcon, TextCursorInputIcon, TypeIcon, WandSparklesIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, HandIcon, Gamepad2Icon, MousePointerClickIcon, PlusIcon, SparklesIcon, TextCursorInputIcon, TypeIcon, WandSparklesIcon, XIcon } from "lucide-react";
 import { DEFAULT_ASSERTION_TIMEOUT_MS, stepIsAssertion, stepNeedsValue } from "@mobile-dev/shared/test-recording.ts";
 import type { AgentParams, AgentStepKind, PinnedStepKind, RecordedStepKind, StepOffer, SwipeDirection, VisionMode } from "@mobile-dev/shared/test-recording.ts";
 import { Branch } from "./cascading-menu";
@@ -26,6 +26,9 @@ export const OFFER_LABEL: Record<RecordedStepKind, string> = {
   assertDisabled: "Is Disabled",
   assertSelected: "Is Selected",
   swipe: "Swipe",
+  assertFocused: "Is Focused",
+  pressUntilFocused: "Press until focused",
+  press: "Press",
   agentAct: "Agent action",
   agentAssert: "Agent check",
   agentWaitFor: "Agent wait",
@@ -35,6 +38,7 @@ export function OfferIcon({ kind }: { kind: RecordedStepKind }) {
   const Icon = kind === "agentAct" ? WandSparklesIcon
     : kind === "agentAssert" || kind === "agentWaitFor" ? SparklesIcon
       : kind === "swipe" ? HandIcon
+        : kind === "pressUntilFocused" || kind === "press" ? Gamepad2Icon
         : kind === "fill" ? TextCursorInputIcon
           : kind === "assertText" || kind === "assertContainsText" || kind === "assertValue" ? TypeIcon
             : kind === "assertNotVisible" ? EyeOffIcon
@@ -138,12 +142,14 @@ export function StepCommandList({ commands, onChoose, renderRow, initialTimeoutM
   // The four swipes are one command chosen four ways, so they are one row with a branch rather
   // than four rows that read as four commands. Every other offer is a row of its own.
   const swipes = commands.filter(offer => offer.kind === "swipe");
-  const actions = commands.filter(offer => !stepIsAssertion(offer.kind) && offer.kind !== "swipe");
+  const focusPresses = commands.filter(offer => offer.kind === "pressUntilFocused");
+  const actions = commands.filter(offer => !stepIsAssertion(offer.kind) && offer.kind !== "swipe" && offer.kind !== "pressUntilFocused");
   const assertions = commands.filter(offer => stepIsAssertion(offer.kind));
   return <>
-    {(actions.length > 0 || swipes.length > 0) && <MenuGroup>Actions</MenuGroup>}
+    {(actions.length > 0 || swipes.length > 0 || focusPresses.length > 0) && <MenuGroup>Actions</MenuGroup>}
     {actions.map(row)}
     {swipes.length > 0 && <SwipeBranch swipes={swipes} onChoose={onChoose} />}
+    {focusPresses.length > 0 && <SwipeBranch kind="pressUntilFocused" swipes={focusPresses} onChoose={onChoose} />}
     {assertions.length > 0 && <MenuGroup>Assertions</MenuGroup>}
     {assertions.map(row)}
   </>;
@@ -198,27 +204,29 @@ const DIRECTION_ICON = { up: ArrowUpIcon, down: ArrowDownIcon, left: ArrowLeftIc
  * viewport when the tap resolved to nothing nameable. That second form is why swipe is offered on
  * a bare point at all — it is about the viewport, not about anything in it.
  */
-function SwipeBranch({ swipes, onChoose }: {
+function SwipeBranch({ swipes, onChoose, kind = "swipe" }: {
   swipes: readonly StepOffer[]; onChoose: (kind: PinnedStepKind, value?: string) => void;
+  /** `pressUntilFocused` is the Apple TV's version of the same four-way choice. */
+  kind?: "swipe" | "pressUntilFocused";
 }) {
   return <Branch
-    label="Swipe" width={BRANCH_WIDTH} align="top" flip
-    attributes={{ "data-element": "recorder-swipe" }}
+    label={OFFER_LABEL[kind]} width={BRANCH_WIDTH} align="top" flip
+    attributes={{ "data-element": kind === "swipe" ? "recorder-swipe" : "recorder-focus-press" }}
     renderRow={handlers => <MenuRow
-      chevron icon={<OfferIcon kind="swipe" />}
-      attributes={{ "data-recorder-panel": "swipe" }}
+      chevron icon={<OfferIcon kind={kind} />}
+      attributes={{ "data-recorder-panel": kind === "swipe" ? "swipe" : "focus-press" }}
       title={swipes[0]?.source.replace(/"(up|down|left|right)"/, "…")}
       onOpen={handlers.onOpen} onClick={handlers.onClick}
-    >{OFFER_LABEL.swipe}</MenuRow>}
+    >{OFFER_LABEL[kind]}</MenuRow>}
   >
     {swipes.map(offer => {
       const direction = (offer.suggestedValue ?? "up") as SwipeDirection;
       const Icon = DIRECTION_ICON[direction];
       return <MenuRow
         key={direction} title={offer.source}
-        attributes={{ "data-recorder-swipe": direction }}
+        attributes={{ [kind === "swipe" ? "data-recorder-swipe" : "data-recorder-focus-press"]: direction }}
         icon={<Icon className="size-4 shrink-0 text-muted-foreground" />}
-        onClick={() => onChoose("swipe", direction)}
+        onClick={() => onChoose(kind, direction)}
       >{direction[0]!.toUpperCase()}{direction.slice(1)}</MenuRow>;
     })}
   </Branch>;

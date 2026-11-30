@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { ScreenComponent } from "../src/screen-annotations.ts";
 import { scaledComponents } from "../src/screen-annotations.ts";
-import { agentActSuggestion, agentStepLabel, allStepOffers, ancestorChain, anchorSelector, emitE2eTest, emitE2eTestLines, treeHealth, resolveComponentSelector, resolveSelector, selectorSource, stepLabel, stepOffers, swipeDirection, swipePath, testFileSlug } from "../src/test-recording.ts";
+import { DEFAULT_MAX_FOCUS_PRESSES, REMOTE_BUTTONS, agentActSuggestion, pressLabel, remoteButtonForKey, selectorIsFocused, stepEffect, usesRemote, agentStepLabel, allStepOffers, ancestorChain, anchorSelector, emitE2eTest, emitE2eTestLines, treeHealth, resolveComponentSelector, resolveSelector, selectorSource, stepLabel, stepOffers, swipeDirection, swipePath, testFileSlug } from "../src/test-recording.ts";
 import type { RecordedSelector, RecordedStep, VisionMode } from "../src/test-recording.ts";
 
 /**
@@ -798,4 +798,97 @@ test("components are left alone when the mirror already measures what the runner
   assert.deepEqual(scaledComponents(tree, screen, screen), tree);
   // A screen the runner could not name must not silently collapse every rectangle to zero.
   assert.deepEqual(scaledComponents(tree, { width: 0, height: 0 }, screen), tree);
+});
+
+const MOVIES = component({ bounds: { x: 100, y: 200, width: 300, height: 80 }, label: "Movies", text: "Movies", role: "button", focused: true });
+const SETTINGS = component({ bounds: { x: 100, y: 300, width: 300, height: 80 }, label: "Settings", text: "Settings", role: "button" });
+
+test("a remote recording emits one tvRemote helper and the steps call it", () => {
+  const steps: RecordedStep[] = [
+    { id: "1", kind: "assertFocused", label: "Expect focused", selector: { kind: "text", text: "Movies" } },
+    { id: "2", kind: "press", label: pressLabel("down"), button: "down" },
+    { id: "3", kind: "assertFocused", label: "Expect focused", selector: { kind: "text", text: "Settings" } },
+    { id: "4", kind: "press", label: pressLabel("select"), button: "select" },
+    { id: "5", kind: "press", label: pressLabel("select", 1200), button: "select", durationMs: 1200 },
+    { id: "6", kind: "pressUntilFocused", label: "x", selector: { kind: "text", text: "About" }, direction: "down", maxPresses: 4 },
+  ];
+  const source = emitE2eTest(steps, { title: "tv" });
+  assert.match(source, /async \({ app, screen, device }\) =>/);
+  assert.equal(source.match(/tvRemote\(/g)?.length, 1, "the unstable call is named once");
+  assert.match(source, /await expect\(screen\.getByText\("Movies"\)\)\.toBeFocused\(\);/);
+  assert.match(source, /await press\(device, "down"\);/);
+  assert.match(source, /await press\(device, "select", 1200\);/);
+  assert.match(source, /await pressUntilFocused\(device, screen\.getByText\("About"\), "down", 4\);/);
+  assert.equal(usesRemote(steps), true);
+});
+
+test("a recording without remote steps emits no helper and no device fixture", () => {
+  const source = emitE2eTest([{ id: "1", kind: "assertVisible", label: "x", selector: { kind: "text", text: "Home" } }], { title: "t" });
+  assert.ok(!source.includes("tvRemote") && !source.includes("device"));
+});
+
+test("a remote file's lines stay put when it is cut off after a step", () => {
+  const steps: RecordedStep[] = [
+    { id: "1", kind: "assertVisible", label: "x", selector: { kind: "text", text: "Home" } },
+    { id: "2", kind: "press", label: "p", button: "down" },
+  ];
+  const full = emitE2eTestLines(steps, { title: "t" });
+  const cut = emitE2eTestLines(steps.slice(0, 1), { title: "t", remote: true });
+  assert.deepEqual(cut.spans[0], full.spans[0]);
+});
+
+test("tvOS offers focus and no touch commands; iOS offers none of the tvOS ones", () => {
+  const selector: RecordedSelector = { kind: "text", text: "Settings" };
+  const tvShort = stepOffers(selector, SETTINGS, "tvos").map(offer => offer.kind);
+  assert.deepEqual(tvShort, ["assertFocused", "assertVisible"]);
+  const tvAll = allStepOffers(selector, SETTINGS, "tvos").map(offer => offer.kind);
+  for (const hidden of ["tap", "doubleTap", "longPress", "swipe", "scrollUntilVisible"]) assert.ok(!tvAll.includes(hidden as never), hidden);
+  assert.equal(tvAll.filter(kind => kind === "pressUntilFocused").length, 4);
+  assert.ok(tvAll.includes("assertFocused"));
+  assert.deepEqual(allStepOffers({ kind: "point", point: { x: 1, y: 1 } }, undefined, "tvos"), []);
+  assert.deepEqual(stepOffers({ kind: "point", point: { x: 1, y: 1 } }, undefined, "tvos"), []);
+  for (const os of [undefined, "ios" as const]) {
+    for (const list of [stepOffers(selector, SETTINGS, os), allStepOffers(selector, SETTINGS, os)]) {
+      assert.ok(list.every(offer => offer.kind !== "assertFocused" && offer.kind !== "pressUntilFocused"));
+    }
+  }
+  assert.deepEqual(stepOffers(selector, SETTINGS).map(offer => offer.kind), ["tap", "assertVisible", "scrollUntilVisible"]);
+});
+
+test("focus is read from the component and moves by pressing", () => {
+  const selector: RecordedSelector = { kind: "text", text: "Settings" };
+  assert.equal(selectorIsFocused([MOVIES, SETTINGS], selector), false);
+  assert.equal(selectorIsFocused([MOVIES, { ...SETTINGS, focused: true }], selector), true);
+  assert.equal(selectorIsFocused([SETTINGS], { kind: "point", point: { x: 0, y: 0 } }), false);
+  assert.equal(stepEffect("pressUntilFocused"), "focus");
+  assert.equal(stepEffect("assertFocused"), "none");
+  assert.equal(stepEffect("press"), "none");
+  assert.equal(stepLabel("pressUntilFocused", selector, "down"), 'Press down until "Settings" is focused');
+  assert.equal(pressLabel("select", 1000), "Long press select (1000 ms)");
+  assert.equal(DEFAULT_MAX_FOCUS_PRESSES, 10);
+});
+
+test("the mirror's keys map to remote buttons the runner implements", () => {
+  assert.equal(remoteButtonForKey("ArrowDown"), "down");
+  assert.equal(remoteButtonForKey("Enter"), "select");
+  assert.equal(remoteButtonForKey("Escape"), "menu");
+  assert.equal(remoteButtonForKey("Space"), undefined);
+  assert.ok(REMOTE_BUTTONS.every(button => !button.includes("play")));
+});
+
+test("a remote press is not a call the runner reports, so it never shifts the live step mapping", () => {
+  const { calls, spans } = emitE2eTestLines([
+    { id: "1", kind: "press", label: "p", button: "down" },
+    { id: "2", kind: "assertFocused", label: "a", selector: { kind: "text", text: "Settings" } },
+  ], { title: "t" });
+  assert.deepEqual(spans[0]!.calls, []);
+  assert.equal(spans[1]!.calls.length, 1);
+  assert.ok(calls.includes(spans[1]!.calls[0]!) && !calls.includes(spans[0]!.from));
+});
+
+test("fill is offered on an Apple TV text field, since the runner types into a focused tvOS field", () => {
+  const field = component({ bounds: TAB, role: "textbox", label: "Apple TV Name", value: "Apple TV" });
+  const selector: RecordedSelector = { kind: "role", role: "textbox", name: "Apple TV Name" };
+  assert.ok(allStepOffers(selector, field, "tvos").some(offer => offer.kind === "fill"));
+  assert.ok(!allStepOffers(selector, SETTINGS, "tvos").some(offer => offer.kind === "fill"));
 });

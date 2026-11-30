@@ -24,11 +24,12 @@ test("detects tvOS in Podfile and pbxproj sources", () => {
   assert.equal(nativeSourceTargetsTvOS("SDKROOT = iphoneos;", "pbxproj"), false);
 });
 
-test("a tvOS simulator stays platform ios but is not recordable", () => {
+test("a tvOS simulator stays platform ios and is recordable once booted", () => {
   assert.equal(recordablePlatform(tv), "ios");
   assert.equal(deviceAppleOs(tv), "tvos");
   assert.equal(deviceAppleOs(phone), "ios");
-  assert.equal(isRecordableDevice(tv), false);
+  assert.equal(isRecordableDevice(tv), true);
+  assert.equal(isRecordableDevice({ ...tv, state: "Shutdown" }), false);
   assert.equal(isRecordableDevice(phone), true);
 });
 

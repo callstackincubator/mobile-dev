@@ -7,9 +7,9 @@ import { platformLabel } from "../testing-panel.ts";
 import type { TestingPanel } from "../testing-panel.ts";
 import { OPEN_STEP, formatRunDuration, testRecorder } from "../test-recorder.ts";
 import type { DevicePlatform, TestRunView } from "../test-recorder.ts";
-import { TVOS_RECORDING_NOTICE } from "@mobile-dev/shared/apple-os.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import { deviceAppleOs, isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
-import { allStepOffers, isAgentStep, testFileSlug } from "@mobile-dev/shared/test-recording.ts";
+import { allStepOffers, isAgentStep, isPinnedStep, testFileSlug } from "@mobile-dev/shared/test-recording.ts";
 import { draftLabel } from "@mobile-dev/shared/test-drafts.ts";
 import type { RecordedStep } from "@mobile-dev/shared/test-recording.ts";
 import { MenuRow, OFFER_LABEL, OfferIcon, StepCommandList } from "./step-commands.tsx";
@@ -292,7 +292,6 @@ export function TestingView({ panel, deviceApps }: { panel: TestingPanel; device
       : state.targets.length === 0 ? (panel.noProject ? "Open the app you want to record in the mirror. Testing Studio records against the app in the foreground." : "No mobile app identifier was found. Open the app in the mirror, or use E2E setup to enter one.")
         : !target?.bundleId ? `Target "${target?.name}" has no app identifier. Enter one in E2E setup.`
           : !booted ? "Recording needs a booted simulator, emulator or connected phone in the mirror. If one is available, choose it from Add device."
-            : device && deviceAppleOs(device) === "tvos" ? TVOS_RECORDING_NOTICE
             : !isRecordableDevice(device) ? "Pair and trust this iOS device, or authorize USB debugging on this Android phone, or choose a simulator or emulator."
               : mismatch;
   return <section className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 [&_button:not(:disabled)]:cursor-pointer" aria-label="Testing Studio">
@@ -333,7 +332,7 @@ export function TestingView({ panel, deviceApps }: { panel: TestingPanel; device
 
     <MatrixLanes panel={panel} deviceApps={deviceApps} />
 
-    <TestingRecorder panel={panel} deviceId={deviceId} />
+    <TestingRecorder panel={panel} deviceId={deviceId} appleOs={device ? deviceAppleOs(device) : "ios"} />
   </section>;
 }
 
@@ -900,7 +899,7 @@ function StoredTestPreview({ panel, source, path, loading }: { panel: TestingPan
  * the mirror canvas by the simulator panel, which holds the device connection; this is the readout
  * and the controls.
  */
-function TestingRecorder({ panel, deviceId }: { panel: TestingPanel; deviceId: string }) {
+function TestingRecorder({ panel, deviceId, appleOs }: { panel: TestingPanel; deviceId: string; appleOs: AppleOs }) {
   const state = useSyncExternalStore(testRecorder.subscribe, testRecorder.getSnapshot);
   const panelState = useSyncExternalStore(panel.subscribe, panel.getSnapshot);
   const recording = state.recordingDeviceId === deviceId && deviceId !== "";
@@ -1036,7 +1035,7 @@ function TestingRecorder({ panel, deviceId }: { panel: TestingPanel; deviceId: s
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">{sourceSteps
               ? <SourceStepList source={testRecorder.source} mode="source" onEdit={value => testRecorder.editSource(value)} />
-              : <StepList steps={state.steps} onHoverStep={hoverStep} onUnhoverStep={unhoverStep} onFocusStep={setFocusedStep} />}</div>
+              : <StepList steps={state.steps} appleOs={appleOs} onHoverStep={hoverStep} onUnhoverStep={unhoverStep} onFocusStep={setFocusedStep} />}</div>
           </div>
 
           {panelState.overwritePath && <Alert>
@@ -1147,8 +1146,10 @@ function ClearStepsButton({ steps }: { steps: number }) {
  * the numbering, the ambiguous badge and the preview are recomputed from one list rather than kept
  * in step by hand.
  */
-function StepList({ steps, onHoverStep, onUnhoverStep, onFocusStep }: {
+function StepList({ steps, appleOs, onHoverStep, onUnhoverStep, onFocusStep }: {
   steps: readonly RecordedStep[];
+  /** Which commands a step can be changed to: an Apple TV has no tap and no scroll. */
+  appleOs: AppleOs;
   onHoverStep: (stepId: string | undefined) => void;
   /** Clears the highlight, but only if this row is still the one holding it. */
   onUnhoverStep: (stepId: string) => void;
@@ -1185,10 +1186,10 @@ function StepList({ steps, onHoverStep, onUnhoverStep, onFocusStep }: {
       <span className="min-w-0 flex-1 truncate" title={step.label}>{step.label}</span>
       {/* Both badges are about a locator, and an agent step has none: nothing was resolved, so
           nothing can be ambiguous or fall back to a coordinate. */}
-      {!isAgentStep(step) && step.ambiguous && <span className="shrink-0 text-amber-600" title="This matched more than one element. Add a testID to pin it.">ambiguous</span>}
-      {!isAgentStep(step) && step.selector.kind === "point" && <span className="shrink-0 text-amber-600" title="Nothing resolved here, so the test taps a coordinate.">coordinates</span>}
+      {isPinnedStep(step) && step.ambiguous && <span className="shrink-0 text-amber-600" title="This matched more than one element. Add a testID to pin it.">ambiguous</span>}
+      {isPinnedStep(step) && step.selector.kind === "point" && <span className="shrink-0 text-amber-600" title="Nothing resolved here, so the test taps a coordinate.">coordinates</span>}
       {isAgentStep(step) && <span className="shrink-0 text-muted-foreground" title="Resolved by the agent at run time, not by a locator.">agent</span>}
-      <StepMenu step={step} index={index} />
+      <StepMenu step={step} index={index} appleOs={appleOs} />
       <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove step ${index + 1}`} onClick={() => testRecorder.removeStep(step.id)}><XIcon /></Button>
     </li>)}
     {steps.length === 0 && <li className="rounded-lg border border-dashed px-3 py-5 text-center text-muted-foreground">No steps yet. Right-click an element in the mirror to add one.</li>}
@@ -1211,10 +1212,10 @@ const STEP_COMMANDS_WIDTH = 230;
  * would throw away the one it was recorded for. Agentic is recorded over the mirror, where there
  * is a screen to describe.
  */
-function StepMenu({ step, index }: { step: RecordedStep; index: number }) {
+function StepMenu({ step, index, appleOs }: { step: RecordedStep; index: number; appleOs: AppleOs }) {
   const [open, setOpen] = useState(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const offers = isAgentStep(step) ? [] : allStepOffers(step.selector, step.target);
+  const offers = isPinnedStep(step) ? allStepOffers(step.selector, step.target, appleOs) : [];
   const hold = () => { if (leaving.current) clearTimeout(leaving.current); };
   const close = () => { hold(); setOpen(false); };
   const release = () => {
@@ -1247,7 +1248,7 @@ function StepMenu({ step, index }: { step: RecordedStep; index: number }) {
           trail from the step to the command reads in one glance. It opens on the left because the
           step list is the rightmost pane in the workspace: to the right is the window's edge, and
           to the left is the preview, which is where there is room for it. */}
-      {!isAgentStep(step) && <Branch
+      {isPinnedStep(step) && <Branch
         label={`Change command for step ${index + 1}`} width={STEP_COMMANDS_WIDTH} align="top" side="left"
         attributes={{ "data-element": "testing-step-commands", "data-testing-step-commands-panel": step.id }}
         renderRow={handlers => <MenuRow chevron icon={<OfferIcon kind={step.kind} />}
@@ -1255,7 +1256,7 @@ function StepMenu({ step, index }: { step: RecordedStep; index: number }) {
           title={`Currently ${OFFER_LABEL[step.kind]}`}
           onOpen={handlers.onOpen} onClick={handlers.onClick}>Change command</MenuRow>}
       >
-        <StepCommandList commands={offers} initialTimeoutMs={!isAgentStep(step) ? step.timeoutMs : undefined}
+        <StepCommandList commands={offers} initialTimeoutMs={isPinnedStep(step) ? step.timeoutMs : undefined}
           onChoose={(kind, value, timeoutMs) => { close(); testRecorder.changeStepCommand(step.id, kind, value, timeoutMs); }} />
       </Branch>}
     </PopoverContent>

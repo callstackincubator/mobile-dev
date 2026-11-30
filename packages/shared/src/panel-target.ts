@@ -26,13 +26,9 @@ export function deviceAppleOs(device: SimulatorDevice): AppleOs {
   return device.kind === "physical" ? "ios" : appleOsOfRuntime(device.runtime);
 }
 
-/**
- * Whether the Testing Studio recorder can drive the device with taps and swipes. An Apple TV is
- * operated with a remote, so it is not recordable until remote steps exist.
- */
+/** Whether the Testing Studio recorder can drive the device: with taps and swipes, or on an Apple TV with a remote. */
 export function isRecordableDevice(device?: SimulatorDevice): boolean {
   if (!device) return false;
-  if (deviceAppleOs(device) === "tvos") return false;
   if (device.kind === "physical") {
     // Android phones are listed like emulators: Booted once adb has authorized them.
     if (device.platform === "android") return device.state === "Booted";

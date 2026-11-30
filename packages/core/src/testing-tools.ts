@@ -449,6 +449,17 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
     return dataResult({ tree, ...(screen ? { screen } : {}) });
   }));
 
+  registerAppTool(server, "mobile_testing_press", {
+    title: "Press an Apple TV remote button while recording", description: "Press a remote button on the Apple TV the recorder holds, through the recorder's own device session so it never competes with the mirror's.",
+    inputSchema: { deviceId: deviceIdSchema, projectPath, bundleId: z.string().min(1).max(512), button: z.enum(["up", "down", "left", "right", "select", "menu", "home"]), durationMs: z.number().int().min(1).max(10_000).optional() },
+    annotations: write, _meta: appVisibility,
+  }, safe(async ({ deviceId, projectPath: selected, bundleId, button, durationMs }: { deviceId: string; projectPath: string; bundleId: string; button: "up" | "down" | "left" | "right" | "select" | "menu" | "home"; durationMs?: number }) => {
+    const project = await inspectProject(selected, { platform: "ios", bundleId });
+    const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
+    await devices.perform({ deviceId, platform: "ios", appleOs: "tvos", projectPath: selected, runtimeRoot, bundleId }, { kind: "press", button, ...(durationMs === undefined ? {} : { durationMs }) });
+    return dataResult({ ok: true });
+  }));
+
   registerAppTool(server, "mobile_testing_physical_app", {
     title: "Check app on physical device", description: "Check whether a selected app is installed on a connected iPhone, iPad or Android phone.",
     inputSchema: { platform: z.enum(["ios", "android"]), deviceId: deviceIdSchema, bundleId: z.string().min(1).max(512) }, annotations: read, _meta: appVisibility,
@@ -475,14 +486,17 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
 
   registerAppTool(server, "mobile_testing_fill", {
     title: "Enter recorded text on a physical iOS device", description: "Apply the recorded field fill through the runner's device session.",
-    inputSchema: { deviceId: deviceIdSchema, projectPath, bundleId: z.string().min(1).max(512), nodeId: z.string().min(1).max(128), text: z.string().max(10_000) },
+    inputSchema: { deviceId: deviceIdSchema, projectPath, bundleId: z.string().min(1).max(512), nodeId: z.string().min(1).max(128), text: z.string().max(10_000), appleOs: z.literal("tvos").optional() },
     annotations: write, _meta: appVisibility,
-  }, safe(async ({ deviceId, projectPath: selected, bundleId, nodeId, text }: { deviceId: string; projectPath: string; bundleId: string; nodeId: string; text: string }) => {
-    await connectedPhysicalIos(deviceId);
-    await ensureIosSigning({ projectPath: selected });
+  }, safe(async ({ deviceId, projectPath: selected, bundleId, nodeId, text, appleOs }: { deviceId: string; projectPath: string; bundleId: string; nodeId: string; text: string; appleOs?: "tvos" }) => {
+    // An Apple TV simulator has no touch surface, so its fill goes through the runner too; it needs no pairing or signing.
+    if (appleOs !== "tvos") {
+      await connectedPhysicalIos(deviceId);
+      await ensureIosSigning({ projectPath: selected });
+    }
     const project = await inspectProject(selected, { platform: "ios", bundleId });
     const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
-    await devices.fillNode({ deviceId, platform: "ios", projectPath: selected, runtimeRoot, bundleId }, nodeId, text);
+    await devices.fillNode({ deviceId, platform: "ios", ...(appleOs ? { appleOs } : {}), projectPath: selected, runtimeRoot, bundleId }, nodeId, text);
     return dataResult({ ok: true });
   }));
 

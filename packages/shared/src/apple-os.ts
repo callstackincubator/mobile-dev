@@ -30,9 +30,6 @@ export function nativeSourceTargetsTvOS(source: string, file: "podfile" | "pbxpr
     : /\bSDKROOT\s*=\s*"?appletvos"?\s*;/.test(source);
 }
 
-/** Shown instead of Record on an Apple TV: tap and swipe steps do not apply, and remote steps are not recorded yet. */
-export const TVOS_RECORDING_NOTICE = "tvOS recording needs remote steps (coming soon). Running existing tvOS tests still works.";
-
 /**
  * The target that fits a device: its platform and, on Apple platforms, its OS family. A target that
  * names no `appleOs` is an iPhone/iPad target, so a project with both an iOS and a tvOS target

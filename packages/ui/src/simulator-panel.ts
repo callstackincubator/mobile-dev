@@ -35,6 +35,8 @@ import type { HostBridge } from "./host-bridge.ts";
 import { isDeviceActive } from "./device-layout.ts";
 import { isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
 import { isTvOSRuntime } from "@mobile-dev/shared/apple-os.ts";
+import { remoteButtonForKey } from "@mobile-dev/shared/test-recording.ts";
+import type { RemoteButton } from "@mobile-dev/shared/test-recording.ts";
 
 export function createSimulatorPanel(
   app: HostBridge,
@@ -195,7 +197,7 @@ export function createSimulatorPanel(
   // instant. A failure stays quiet and unlocks the remote: the next press retries and reports it.
   function warmTvRemote() {
     const deviceId = selected?.udid;
-    if (!deviceId || !isTvOS() || disposed || tvRemoteDeviceId === deviceId || tvWarmupTimer !== undefined || testRecorder.isAgentRecording(deviceId)) return;
+    if (!deviceId || !isTvOS() || disposed || tvRemoteDeviceId === deviceId || tvWarmupTimer !== undefined || testRecorder.isAgentRecording(deviceId) || isRecordingSelected()) return;
     tvRemotePreparing = true;
     tvWarmupTimer = setTimeout(() => {
       tvWarmupTimer = undefined;
@@ -213,11 +215,25 @@ export function createSimulatorPanel(
     }, options.tvRemoteWarmupDelayMs ?? 4000);
   }
 
+  // While Testing Studio records an Apple TV, the recorder's own agent-device session owns the
+  // simulator, and agent-device allows one session per device. The mirror's remote session is
+  // closed before the recorder first reads the screen, and presses go through the recorder so each
+  // one is a step as well as an input. Queued with the opens so a warm-up still in flight is closed too.
+  function releaseTvRemote(): Promise<void> {
+    cancelTvWarmup();
+    tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
+      if (!tvRemoteDeviceId) return;
+      await call("device_close", { session: tvRemoteSession }, { timeout: 30000 }).catch(() => {});
+      tvRemoteDeviceId = undefined;
+    });
+    return tvRemoteQueue;
+  }
+
   function sendTvRemote(code: string) {
-    const button = ({ ArrowLeft: "left", ArrowUp: "up", ArrowDown: "down", ArrowRight: "right", Enter: "select", Escape: "menu", Home: "home" } as Record<string, string>)[code];
+    const button = remoteButtonForKey(code);
     const deviceId = selected?.udid;
     if (!button || !deviceId || !isTvOS() || !ready || tvRemotePreparing || inputBlocked || disposed || testRecorder.isAgentRecording(deviceId)) return;
-    if (isRecordingSelected()) testRecorder.invalidate();
+    if (isRecordingSelected()) { testRecorder.recordPress(button); return; }
     tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
       try {
         if (tvRemoteDeviceId !== deviceId) { tvRemotePreparing = true; deviceButtons(); }
@@ -377,9 +393,13 @@ export function createSimulatorPanel(
    * screen. On physical iOS the runner tree is scaled into the mirror's pixel space.
    */
   const recorderReader = {
-    get fillOnly() { return selected?.kind === "physical" && selected.platform === "ios"; },
+    // A physical iPhone takes only touch samples and an Apple TV has no touch surface: both fill through the runner.
+    get fillOnly() { return selected?.kind === "physical" && selected.platform === "ios" || isTvOS(); },
+    get appleOs() { return isTvOS() ? "tvos" as const : undefined; },
     readComponents: async () => {
       if (!selected) return [];
+      // See `releaseTvRemote`: the recorder's session needs the simulator to itself.
+      if (isTvOS()) await releaseTvRemote();
       const { tree, screen } = await testRecorder.readTree(selected.udid, recordablePlatform(selected), selected.kind === "physical" ? "physical" : undefined);
       // `screen` is the space the runner measured in; `points` is the space the mirror maps
       // pointer events into. They agree on an iOS simulator and do not on Android, where scrcpy
@@ -394,8 +414,13 @@ export function createSimulatorPanel(
     perform: (action:
       | { kind: "tap"; point: { x: number; y: number } }
       | { kind: "type"; text: string; nodeId?: string }
-      | { kind: "swipe"; from: { x: number; y: number }; to: { x: number; y: number } }) => {
-      if (action.kind === "tap") send({ type: "tap", x: action.point.x, y: action.point.y, ...points });
+      | { kind: "swipe"; from: { x: number; y: number }; to: { x: number; y: number } }
+      | { kind: "press"; button: RemoteButton; durationMs?: number }) => {
+      if (action.kind === "press") {
+        if (selected) void testRecorder.pressTree(selected.udid, action.button, action.durationMs)
+          .catch(error => notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed."));
+      }
+      else if (action.kind === "tap") send({ type: "tap", x: action.point.x, y: action.point.y, ...points });
       // The stream carries a swipe of its own, so a recorded `swipe` is taken as the gesture it
       // emits rather than merely written down. `duration` is in seconds here, and a third of one
       // is a deliberate drag: fast enough not to be read as a long press, slow enough that the
@@ -407,9 +432,9 @@ export function createSimulatorPanel(
       // there is no input message that clears a field. So a `fill` recorded into a field that
       // already has text leaves the app showing something the test will not produce — the step is
       // still right, the screen behind it is not. Non-ASCII is refused by the input schema.
-      else if (selected?.kind === "physical" && selected.platform === "ios") {
+      else if (selected?.kind === "physical" && selected.platform === "ios" || isTvOS()) {
         if (!action.nodeId) notice("The text field could not be identified. Read the screen and record the step again.");
-        else void testRecorder.fillTree(selected.udid, action.nodeId, action.text).catch(error => notice(error instanceof Error ? error.message : String(error)));
+        else void testRecorder.fillTree(selected!.udid, action.nodeId, action.text, isTvOS() ? "tvos" : undefined).catch(error => notice(error instanceof Error ? error.message : String(error)));
       }
       else if (action.text) send({ type: "type", text: action.text });
     },

@@ -99,7 +99,10 @@ export type TestingDeviceAction =
    * with "Gesture trajectory does not fit inside the viewport" whenever something shrinks the
    * window the gesture runtime measures, the on-screen keyboard above all.
    */
-  | { kind: "scroll"; direction: "up" | "down" | "left" | "right" };
+  | { kind: "scroll"; direction: "up" | "down" | "left" | "right" }
+  // An Apple TV remote press. It names no element — the remote acts on whatever holds focus — so it
+  // carries no ref, and `durationMs` makes it a long press.
+  | { kind: "press"; button: "up" | "down" | "left" | "right" | "select" | "menu" | "home"; durationMs?: number };
 
 /**
  * agent-device allows exactly one session per device, so a leaked session makes the user's next
@@ -192,6 +195,8 @@ function toComponent(entry: ProjectedNode, depth: number): ScreenComponent | und
     // selected tab from the rest without a second call.
     ...(entry.node.states?.["disabled"] === true ? { disabled: true } : {}),
     ...(entry.node.states?.["selected"] === true ? { selected: true } : {}),
+    // What `toBeFocused` reads. Only an Apple TV moves focus with a remote, but the state is the runner's own.
+    ...(entry.node.states?.["focused"] === true ? { focused: true } : {}),
   };
 }
 
@@ -249,6 +254,8 @@ type AgentDeviceClient = {
   apps: { open(options: Record<string, unknown>): Promise<unknown> };
   capture: { snapshot(options: Record<string, unknown>): Promise<{ nodes?: unknown }> };
   sessions: { close(options?: Record<string, unknown>): Promise<unknown> };
+  /** The unstable remote call, the same one the emitted test wraps in its `press` helper. */
+  command: { tvRemote(options: Record<string, unknown>): Promise<unknown> };
   interactions: {
     click(options: Record<string, unknown>): Promise<unknown>;
     fill(options: Record<string, unknown>): Promise<unknown>;
@@ -421,6 +428,8 @@ export class TestingDevices {
       // action on an element, so there is no element whose resting position the next step needs.
       case "swipe": await client.interactions.swipe({ ...this.selector(target), session: SESSION, from: action.from, to: action.to }); return;
       case "scroll": await client.interactions.scroll({ ...base, direction: action.direction }); return;
+      // On the recorder's own session, which is why the mirror's remote session is closed while recording.
+      case "press": await client.command.tvRemote({ ...this.selector(target), session: SESSION, button: action.button, ...(action.durationMs === undefined ? {} : { durationMs: action.durationMs }) }); return;
     }
   }
 
