@@ -1,24 +1,24 @@
 {
-  "sourceSHA256": "92d8b951cceb8006836ae6152ed204e815d43ade06b820a2e992cd1db22f453d",
-  "compiler": "Android (12470979, +pgo, -bolt, +lto, -mlgo, based on r522817c) clang version 18.0.3 (https://android.googlesource.com/toolchain/llvm-project d8003a456d14a3deb8054cdaa529ffbf02d9b262)\nTarget: x86_64-apple-darwin27.0.0\nThread model: posix\nInstalledDir: /Users/hurali/Library/Android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64/bin\n",
+  "sourceSHA256": "2434c9de79d2e6f63efa6c7b2d0aa7ff360666af3912c5129a3e88c6603db7d6",
+  "compiler": "Android (12470979, +pgo, -bolt, +lto, -mlgo, based on r522817c) clang version 18.0.3 (https://android.googlesource.com/toolchain/llvm-project d8003a456d14a3deb8054cdaa529ffbf02d9b262)\nTarget: x86_64-apple-darwin27.0.0\nThread model: posix\nInstalledDir: /Users/runner/Library/Android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64/bin\n",
   "api": 21,
   "flashlightCommit": "5ef203ae184547a3b2984fa4f9b76d672895f861",
   "binaries": {
     "arm64-v8a": {
-      "sha256": "bd687417b242cf89d62a37d14944a28459353c499d19579561d95ee762226ba2",
-      "bytes": 1558344
+      "sha256": "5361ca19c236ffa7c02a4f9bfa1f447fdd43294d82d10dfff85c7951779af9f6",
+      "bytes": 1568488
     },
     "armeabi-v7a": {
-      "sha256": "509482cca343d0f441a2463d540f286789245b5e60ffe550e33864ea05fc8400",
-      "bytes": 972596
+      "sha256": "c2c6a2fdcbe271acecc1b444245a9331cf3c98b06a0ab1e13903068e53ceab39",
+      "bytes": 980924
     },
     "x86": {
-      "sha256": "799bd4eb38bcf40b15ad93270ac50d4031320d095bd248f0c88c62c30b6b4d86",
-      "bytes": 1639092
+      "sha256": "e91870d531a658b7d7c47eea0046bd5f3efd100cedbf9d7439c5f38aeb4a9e27",
+      "bytes": 1651564
     },
     "x86_64": {
-      "sha256": "ecb18a221ab582e1644d88bdc52ea361a51c7fe673541c3f21282a81a74574ac",
-      "bytes": 1507720
+      "sha256": "21abece2e2d3a4f33907c2d99821e3335e1c1bf34accb130a052c761a9704ef2",
+      "bytes": 1518536
     }
   }
 }
