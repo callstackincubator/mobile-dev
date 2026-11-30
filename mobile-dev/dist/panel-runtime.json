@@ -1,6 +1,6 @@
 {
-  "version": "0.1.199",
-  "url": "https://github.com/callstackincubator/mobile-dev/releases/download/v0.1.199/mobile-dev-0.1.199-panel-runtime-darwin-arm64.tar.gz",
-  "sha256": "3801b6192a74c27037a9c0c0c503d10ae5dc708309feb0ec0b3501dbaad0b408",
-  "bytes": 41095650
+  "version": "0.1.200",
+  "url": "https://github.com/callstackincubator/mobile-dev/releases/download/v0.1.200/mobile-dev-0.1.200-panel-runtime-darwin-arm64.tar.gz",
+  "sha256": "382db413f1f451c614b1265c3347207a81db0ec4de4166e403d5448c13c0e94b",
+  "bytes": 41095862
 }

@@ -16,7 +16,7 @@ import {
   setAttribute,
   setTag,
   tagInstallIntegrity
-} from "./chunk-2NVPLCKP.mjs";
+} from "./chunk-PNK4XWAW.mjs";
 import "./chunk-WNUFIJT5.mjs";
 
 // packages/core/src/instrument.ts
@@ -74,6 +74,6 @@ client?.on("spanStart", (span) => {
 });
 
 // apps/claude/server/index.ts
-await import("./server-CO4UFVJN.mjs");
+await import("./server-X2F6YNEJ.mjs");
 
 //# debugId=2273c02e-4ed0-581a-b757-57804fe1dd20

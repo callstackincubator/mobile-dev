@@ -1,6 +1,6 @@
 {
   "name": "mobile-dev",
-  "version": "0.1.199",
+  "version": "0.1.200",
   "displayName": "Mobile Dev",
   "description": "Everything you need for mobile development with your agent. Live devices (simulators, emulators, and physical devices) beside your chat, app and device control, screen annotations, logs, app storage inspection, visual app flow maps of your screens and navigation, and dedicated tools to profile your app's performance (CPU, memory, FPS, CPU and React profiles with TraceSift). Requires an Apple Silicon Mac.",
   "author": {
