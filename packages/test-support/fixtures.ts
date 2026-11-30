@@ -37,6 +37,7 @@ export function fakeSimulatorInput() {
 
 export async function fakeBaguette() {
   let state = "Booted";
+  let runtime = "iOS 26.0";
   let sendFrames = true;
   let lifecycleState: string | undefined;
   let lifecycleFails = false;
@@ -49,8 +50,8 @@ export async function fakeBaguette() {
     response.setHeader("Content-Type", "application/json");
     if (path === "/simulators.json") {
       response.end(JSON.stringify({
-        running: state === "Booted" ? [{ udid: UDID, name: "iPhone 17", state, runtime: "iOS 26.0" }] : [],
-        available: [{ udid: UDID, name: "iPhone 17", state, runtime: "iOS 26.0" }, { udid: OTHER_UDID, name: "iPad", state: "Shutdown", runtime: "iOS 26.0" }],
+        running: state === "Booted" ? [{ udid: UDID, name: "iPhone 17", state, runtime }] : [],
+        available: [{ udid: UDID, name: "iPhone 17", state, runtime }, { udid: OTHER_UDID, name: "iPad", state: "Shutdown", runtime: "iOS 26.0" }],
       }));
     } else if (path.endsWith("/interface.json") || path.endsWith("/interface")) {
       if (request.method === "POST") { let body = ""; for await (const chunk of request) body += chunk; Object.assign(settings, JSON.parse(body)); }
@@ -87,6 +88,7 @@ export async function fakeBaguette() {
   return {
     url: `http://127.0.0.1:${address.port}`, inputs, requests, websocket,
     setState(next: string) { state = next; },
+    setRuntime(next: string) { runtime = next; },
     setFrames(enabled: boolean) { sendFrames = enabled; },
     setLifecycleState(next?: string) { lifecycleState = next; },
     setLifecycleFailure(enabled: boolean) { lifecycleFails = enabled; },

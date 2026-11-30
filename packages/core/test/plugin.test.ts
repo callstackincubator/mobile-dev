@@ -460,6 +460,31 @@ test("Device Hub blockage repairs automatically, limits repeated repairs, and pe
   assert.equal(wrongSession._meta?.inputBlocked, undefined);
 });
 
+test("tvOS stream skips the Device Hub input check and repair", async t => {
+  const fake = await fakeBaguette();
+  fake.setRuntime("tvOS 27.0");
+  let checks = 0;
+  let repairs = 0;
+  const input = {
+    async status() { checks++; return { state: "blocked" as const }; },
+    async repair() { repairs++; return { state: "ready" as const }; },
+  };
+  const plugin = await createTestPlugin("<title>Mobile Dev</title>", { panel: createPanel({ baguette: new Baguette(fake.url), simulatorInput: input }) });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "tvos-input-test", version: "1" });
+  t.after(async () => { await client.close(); await plugin.close(); await fake.close(); });
+  await plugin.server.connect(serverTransport);
+  await client.connect(clientTransport);
+
+  const session = await client.callTool({ name: "mobile_stream_session", arguments: { udid: UDID } });
+  assert.equal(session.isError, undefined);
+  assert.deepEqual(session.structuredContent?.inputStatus, { state: "ready" });
+  assert.equal(session.structuredContent?.inputRepairMessage, undefined);
+  assert.equal((await client.readResource({ uri: session._meta?.frameUri as string })).contents[0].mimeType, "image/jpeg");
+  assert.equal(checks, 0);
+  assert.equal(repairs, 0);
+});
+
 test("only a loopback HTTP origin can become a backend target", () => {
   for (const value of ["https://127.0.0.1", "http://example.com", "http://user:pass@localhost", "http://localhost/path", "http://localhost?url=x"]) {
     assert.throws(() => parseBaseUrl(value));

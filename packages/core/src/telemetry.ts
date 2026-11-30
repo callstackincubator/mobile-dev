@@ -21,6 +21,13 @@ export function recordResourceSaving(platform: "ios" | "android", enabled: boole
   Sentry.metrics.distribution("resource_saving.duration", duration, { unit: "millisecond", attributes });
 }
 
+/** Separates simulator boot request latency from the subsequent reported-state wait. */
+export function recordSimulatorBoot(phase: "request" | "state_wait", runtime: "ios" | "tvos", duration: number) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "simulator", device_platform: "ios", device_kind: "simulator", runtime, phase };
+  Sentry.metrics.distribution("simulator.boot.duration", duration, { unit: "millisecond", attributes });
+}
+
 export function recordBrowserPanelSessions(active: number) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   Sentry.metrics.gauge("browser_panel.sessions", active, { attributes: { component: "server" } });

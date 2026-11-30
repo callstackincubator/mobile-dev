@@ -162,7 +162,10 @@ function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, sh
 
   type PanelInputStatus = { inputStatus: InputStatus; inputRepairMessage?: string };
   const automaticRepairs = new Map<string, { attemptedAt: number; pending: Promise<PanelInputStatus> }>();
-  async function panelInputStatus(udid: string): Promise<PanelInputStatus> {
+  async function panelInputStatus(udid: string, runtime: string): Promise<PanelInputStatus> {
+    // Apple TV input uses the remote, not Device Hub's simulated HID surface. On tvOS the
+    // Device Hub flag can be set even when the remote works, and repair delays first video.
+    if (runtime.startsWith("tvOS ")) return { inputStatus: { state: "ready" } };
     const inputStatus = await simulatorInput.status(udid, { fresh: true });
     if (inputStatus.state !== "blocked") return { inputStatus };
     const previous = automaticRepairs.get(udid);
@@ -372,9 +375,10 @@ function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, sh
     _meta: { ui: { resourceUri: APP_URI, visibility: ["app"] } },
   }, guarded(async ({ udid, fps }: { udid: string; fps: number }, context) => {
     context.signal.throwIfAborted();
+    const device = await baguette.device(udid, true);
     const definition = await baguette.definition(udid);
     const bezel = await readBezel(baguette, udid, definition.screen);
-    const { inputStatus, inputRepairMessage } = await panelInputStatus(udid);
+    const { inputStatus, inputRepairMessage } = await panelInputStatus(udid, device.runtime);
     const sessionId = await openRequestSession(context.signal, () => streams.open(udid, fps), id => streams.closeSession(id));
     return {
       ...result({ udid, definition, fps, inputStatus, ...(inputRepairMessage ? { inputRepairMessage } : {}) }, `Stream ready for ${definition.identity.name}.`),
