@@ -34,6 +34,7 @@ import type { AndroidVideoBatch } from "./android-video.ts";
 import type { HostBridge } from "./host-bridge.ts";
 import { isDeviceActive } from "./device-layout.ts";
 import { isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
+import { isTvOSRuntime } from "@mobile-dev/shared/apple-os.ts";
 
 export function createSimulatorPanel(
   app: HostBridge,
@@ -123,7 +124,7 @@ export function createSimulatorPanel(
     return physicalIos ? selected?.state === "connected" : selected?.state === "Booted";
   }
 
-  function isTvOS() { return selected?.runtime.startsWith("tvOS ") === true; }
+  function isTvOS() { return isTvOSRuntime(selected?.runtime); }
 
   function deviceButtons() {
     const state = annotations.getSnapshot();

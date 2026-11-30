@@ -3,6 +3,7 @@
  * the user chose, and the small pure helpers the rows are drawn from. The server owns the run
  * (`packages/core/src/testing-matrix.ts`); this only reads it.
  */
+import { isTvOSRuntime, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 export type MatrixPlatform = "ios" | "android";
 export type LaneState = "queued" | "booting" | "installing" | "running" | "passed" | "failed" | "cancelled" | "error";
@@ -13,14 +14,14 @@ export const MAX_MATRIX_LIMIT = 8;
 export type LaneProgress = { stepIndex: number; phase: "start" | "end"; status?: string; error?: string };
 export type LaneResult = { status: string; steps: { line: number; status: string; error?: string }[]; error?: string; output?: string; durationMs?: number };
 export type MatrixLane = {
-  runId: string; deviceId: string; deviceName: string; platform: MatrixPlatform; kind?: "simulator" | "emulator" | "physical"; state: LaneState;
+  runId: string; deviceId: string; deviceName: string; platform: MatrixPlatform; appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; state: LaneState;
   resolvedDeviceId?: string; progress: LaneProgress[]; result?: LaneResult; error?: string; startedAt?: number; finishedAt?: number;
 };
 export type MatrixView = { matrixId: string; /** The test the lanes run, relative to the project. */ testPath?: string; lanes: MatrixLane[]; limit: number; startedAt: number; finishedAt?: number };
 
 /** One device in the checklist. `installed` is unknown (undefined) for a device that is off. */
 export type MatrixDeviceOption = {
-  deviceId: string; name: string; platform: MatrixPlatform; kind?: "simulator" | "emulator" | "physical"; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
+  deviceId: string; name: string; platform: MatrixPlatform; /** `tvos` for an Apple TV simulator. */ appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
 };
 
 const TERMINAL: ReadonlySet<LaneState> = new Set(["passed", "failed", "cancelled", "error"]);
@@ -75,6 +76,7 @@ export function parseMatrix(value: unknown): MatrixView | null {
     const result = record(lane.result);
     lanes.push({
       runId: str(lane.runId), deviceId: str(lane.deviceId), deviceName: str(lane.deviceName) || str(lane.deviceId), platform: lane.platform,
+      ...(lane.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}),
       ...(lane.kind === "physical" || lane.kind === "simulator" || lane.kind === "emulator" ? { kind: lane.kind } : {}),
       state: str(lane.state) as LaneState,
       ...(str(lane.resolvedDeviceId) ? { resolvedDeviceId: str(lane.resolvedDeviceId) } : {}),
@@ -111,7 +113,7 @@ export function parseMatrixDevices(platform: MatrixPlatform, value: unknown): Ma
     .map(device => {
       const physical = str(device.kind) === "physical";
       return {
-        deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform, kind: physical ? "physical" as const : platform === "ios" ? "simulator" as const : "emulator" as const, runtime: str(device.runtime),
+        deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform, kind: physical ? "physical" as const : platform === "ios" ? "simulator" as const : "emulator" as const, runtime: str(device.runtime), ...(platform === "ios" && !physical && isTvOSRuntime(str(device.runtime)) ? { appleOs: "tvos" as const } : {}),
         booted: str(device.state) === "Booted" || str(device.state) === "connected" || str(device.state) === "device",
         // An unauthorized or offline phone can be listed but not run on.
         ...(physical && str(device.state) !== "Booted" ? { connectionState: str(device.state) === "unauthorized" ? "Authorize USB debugging" : "Offline" } : {}),

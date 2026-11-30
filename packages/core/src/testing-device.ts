@@ -8,6 +8,7 @@ import { APP_FLOW_DIRECTORY, loadVendoredAgentDevice } from "./app-flow-host.ts"
 import { bundledE2eRoot } from "./e2e-runtime.ts";
 import { captureServerError } from "./telemetry.ts";
 import { isHardwareUdid, settlePhysicalIos } from "./physical-ios-settle.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 /**
  * The element tree the Testing Studio panel's recorder names selectors from: the one the `e2e` runner
@@ -55,6 +56,8 @@ export interface TestingDeviceTarget {
   /** An iOS simulator or hardware UDID, or an Android emulator's adb serial. */
   deviceId: string;
   platform: "ios" | "android";
+  /** `tvos` for an Apple TV simulator. agent-device still selects it as `ios`. */
+  appleOs?: AppleOs;
   /** The e2e project whose `@e2e-dev/mobile` projects the snapshot; its build, not ours. */
   projectPath: string;
   /** The project root in project mode, or Mobile Dev's pinned artifact in bundled mode. */

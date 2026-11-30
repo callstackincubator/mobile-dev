@@ -11,10 +11,11 @@ import type { TestRunProgress, TestRunResult } from "./testing-run.ts";
 import { listIosDevices } from "./ios-devices.ts";
 import { ensureIosSigning } from "./ios-signing.ts";
 import { coreDeviceLaunchCode, coreDeviceLaunchHint } from "./coredevice-errors.ts";
+import { appleOsOfPlatformName, appleOsOfRuntime, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import { findDeviceBuild } from "./ios-device-build.ts";
 
 /** Home screens and system UI, which are never the app to record. */
-export const LAUNCHER_APP = /^com\.apple\.springboard$|^com\.android\.systemui$|launcher/i;
+export const LAUNCHER_APP = /^com\.apple\.springboard$|^com\.apple\.PineBoard$|^com\.android\.systemui$|launcher/i;
 
 /** The per-platform app ids of a matrix request: a project may use different ones on each platform. */
 export interface MatrixAppIds { ios?: string; android?: string }
@@ -283,6 +284,16 @@ export function systemDeviceOps(deps: { simulators: Simctl; android: ServeEmu; d
     if (!udidSchema.safeParse(id).success) throw new ExpectedOperationError("invalid_input", "Use an iOS simulator UDID here. For a connected iPhone or iPad, select kind physical from device discovery.");
     return id;
   };
+  /** An iOS build on an Apple TV simulator (or the reverse) is installed but cannot run: say so instead of launching it. */
+  const assertAppMatchesDeviceOs = async (container: string, deviceId: string, appId: string) => {
+    if (!container) return;
+    let built: AppleOs | undefined;
+    try { built = appleOsOfPlatformName((await commands.run("/usr/bin/plutil", ["-extract", "DTPlatformName", "raw", "-o", "-", `${container}/Info.plist`], { timeout: 5_000 })).trim()); } catch { return; }
+    const device = await deps.simulators.device(ios(deviceId)).catch(() => undefined);
+    if (!built || !device?.runtime) return;
+    const on = appleOsOfRuntime(device.runtime);
+    if (built !== on) throw new ExpectedOperationError("unsupported_platform", `${appId} installed on ${device.name} is a ${built === "tvos" ? "tvOS" : "iOS"} build, but the device runs ${on === "tvos" ? "tvOS" : "iOS"}. Build it for ${on === "tvos" ? "an Apple TV simulator" : "an iOS simulator"} and install it.`);
+  };
   const wireless = (serial: string) => /:\d+$|\._adb(?:-tls-connect)?\._tcp\.?$/.test(serial);
   const adbShell = async (serial: string, args: string[], timeout = 10_000) => adb(serial, ["shell", ...args], timeout);
   return {
@@ -389,10 +400,13 @@ export function systemDeviceOps(deps: { simulators: Simctl; android: ServeEmu; d
       return running.udid;
     },
     async hasApp(platform, deviceId, appId) {
-      try {
-        if (platform === "ios") { await simctl(["get_app_container", ios(deviceId), appId, "app"]); return true; }
-        return parsePmPaths(await adb(deviceId, ["shell", "pm", "path", appId])).length > 0;
-      } catch { return false; }
+      if (platform === "ios") {
+        let container: string;
+        try { container = (await simctl(["get_app_container", ios(deviceId), appId, "app"])).trim(); } catch { return false; }
+        await assertAppMatchesDeviceOs(container, deviceId, appId);
+        return true;
+      }
+      try { return parsePmPaths(await adb(deviceId, ["shell", "pm", "path", appId])).length > 0; } catch { return false; }
     },
     async copyApp(platform, from, to, appId, signal) {
       if (platform === "ios") {

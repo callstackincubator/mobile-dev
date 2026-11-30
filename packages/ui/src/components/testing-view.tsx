@@ -7,7 +7,8 @@ import { platformLabel } from "../testing-panel.ts";
 import type { TestingPanel } from "../testing-panel.ts";
 import { OPEN_STEP, formatRunDuration, testRecorder } from "../test-recorder.ts";
 import type { DevicePlatform, TestRunView } from "../test-recorder.ts";
-import { isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
+import { TVOS_RECORDING_NOTICE } from "@mobile-dev/shared/apple-os.ts";
+import { deviceAppleOs, isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
 import { allStepOffers, isAgentStep, testFileSlug } from "@mobile-dev/shared/test-recording.ts";
 import { draftLabel } from "@mobile-dev/shared/test-drafts.ts";
 import type { RecordedStep } from "@mobile-dev/shared/test-recording.ts";
@@ -291,6 +292,7 @@ export function TestingView({ panel, deviceApps }: { panel: TestingPanel; device
       : state.targets.length === 0 ? (panel.noProject ? "Open the app you want to record in the mirror. Testing Studio records against the app in the foreground." : "No mobile app identifier was found. Open the app in the mirror, or use E2E setup to enter one.")
         : !target?.bundleId ? `Target "${target?.name}" has no app identifier. Enter one in E2E setup.`
           : !booted ? "Recording needs a booted simulator, emulator or connected phone in the mirror. If one is available, choose it from Add device."
+            : device && deviceAppleOs(device) === "tvos" ? TVOS_RECORDING_NOTICE
             : !isRecordableDevice(device) ? "Pair and trust this iOS device, or authorize USB debugging on this Android phone, or choose a simulator or emulator."
               : mismatch;
   return <section className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4 [&_button:not(:disabled)]:cursor-pointer" aria-label="Testing Studio">

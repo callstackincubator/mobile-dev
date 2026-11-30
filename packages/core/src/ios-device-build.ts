@@ -1,6 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { xcodeSdkSuffixes, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import type { Commands } from "./app-control/commands.ts";
 
 /**
@@ -19,12 +20,13 @@ async function appsIn(directory: string): Promise<string[]> {
   return entries.filter(name => name.endsWith(".app")).map(name => join(directory, name));
 }
 
-/** The `*-iphoneos` product directories under the build roots. */
-export async function deviceProductDirectories(projectPath?: string, home = homedir()): Promise<string[]> {
+/** The device product directories under the build roots: `*-iphoneos`, or `*-appletvos` for an Apple TV. */
+export async function deviceProductDirectories(projectPath?: string, home = homedir(), os: AppleOs = "ios"): Promise<string[]> {
   const products: string[] = [];
+  const suffixes = xcodeSdkSuffixes(os);
   const productsOf = async (root: string) => {
     for (const configuration of await readdir(root).catch(() => [] as string[])) {
-      if (configuration.endsWith("-iphoneos")) products.push(join(root, configuration));
+      if (suffixes.some(suffix => configuration.endsWith(suffix))) products.push(join(root, configuration));
     }
   };
   if (projectPath) await productsOf(join(projectPath, "ios", "build", "Build", "Products"));
@@ -33,9 +35,13 @@ export async function deviceProductDirectories(projectPath?: string, home = home
   return products;
 }
 
-export async function findDeviceBuild(appId: string, commands: Pick<Commands, "run">, projectPath?: string, home?: string): Promise<string | undefined> {
+export function findDeviceBuild(appId: string, commands: Pick<Commands, "run">, projectPath?: string, home?: string, os: AppleOs = "ios"): Promise<string | undefined> {
+  return findBuild(os, appId, commands, projectPath, home);
+}
+
+async function findBuild(os: AppleOs, appId: string, commands: Pick<Commands, "run">, projectPath?: string, home?: string): Promise<string | undefined> {
   const candidates: { path: string; time: number }[] = [];
-  for (const directory of await deviceProductDirectories(projectPath, home)) {
+  for (const directory of await deviceProductDirectories(projectPath, home, os)) {
     for (const app of await appsIn(directory)) candidates.push({ path: app, time: await modified(app) });
   }
   candidates.sort((a, b) => b.time - a.time);

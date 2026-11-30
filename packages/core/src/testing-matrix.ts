@@ -3,6 +3,7 @@ import { errorMessage } from "@mobile-dev/shared/protocol.ts";
 import { expectedOutcome } from "@mobile-dev/shared/error-reporting.ts";
 import type { LaneFailure } from "./testing-failure.ts";
 import type { TestRunProgress, TestRunResult } from "./testing-run.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 /**
  * Runs one test on several devices: a registry of matrices and their lanes, and a scheduler that
@@ -27,7 +28,7 @@ export function clampLimit(limit: number | undefined): number {
   return Math.min(MAX_MATRIX_LIMIT, Math.max(1, Math.floor(limit)));
 }
 
-export interface MatrixDevice { deviceId: string; platform: MatrixPlatform; kind?: "simulator" | "emulator" | "physical"; name?: string }
+export interface MatrixDevice { deviceId: string; platform: MatrixPlatform; /** `tvos` for an Apple TV simulator, which the iOS engine drives with a remote. */ appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; name?: string }
 
 export interface Lane {
   runId: string;
@@ -35,6 +36,7 @@ export interface Lane {
   deviceId: string;
   deviceName: string;
   platform: MatrixPlatform;
+  appleOs?: AppleOs;
   kind?: MatrixDevice["kind"];
   state: LaneState;
   /** The device the run actually used, once it is known. */
@@ -94,7 +96,7 @@ export class MatrixRegistry {
       matrixId: randomUUID(), testPath, startedAt: Date.now(), limit: clampLimit(limit),
       lanes: devices.map(device => ({
         runId: randomUUID(), deviceId: device.deviceId, deviceName: device.name ?? device.deviceId,
-        platform: device.platform, ...(device.kind ? { kind: device.kind } : {}), state: "queued" as LaneState, progress: [],
+        platform: device.platform, ...(device.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), ...(device.kind ? { kind: device.kind } : {}), state: "queued" as LaneState, progress: [],
       })),
     };
     const aborts = new Map(run.lanes.map(lane => [lane.runId, new AbortController()]));

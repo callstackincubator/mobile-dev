@@ -6,7 +6,8 @@ import { captureUiError, countUiEvent, getUiTelemetryAttributes, recordUiTiming 
 import { testRecorder } from "./test-recorder.ts";
 import type { DevicePlatform } from "./test-recorder.ts";
 import type { RecorderTreeSource } from "./test-recorder.ts";
-import { PANEL_HEARTBEAT_MS, isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
+import { targetForDevice, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { PANEL_HEARTBEAT_MS, deviceAppleOs, isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
 import type { ScreenComponent } from "@mobile-dev/shared/screen-annotations.ts";
 import { screenSize } from "@mobile-dev/shared/screen-annotations.ts";
 import { testFileSlug } from "@mobile-dev/shared/test-recording.ts";
@@ -89,7 +90,7 @@ const DRAFT_AUTOSAVE_MS = 700;
 /** One entry of the project selector. The server owns the list so a pick survives the panel document. */
 export interface TestingProjectOption { path: string; name: string }
 /** A target as the project's e2e config declares it; a static read may not see every field. */
-export interface TestingTargetOption { name: string; platform?: string; bundleId?: string }
+export interface TestingTargetOption { name: string; platform?: string; /** `tvos` for an Apple TV target, which the iOS engine drives with a remote. */ appleOs?: AppleOs; bundleId?: string }
 export type TestingModelPreference = { provider: "vercel" | "openrouter" | "openai-compatible" | "chatgpt" | "copilot" | "opencode-console" | "grok"; model: string; endpoint?: string };
 export type TestingProviderOption = { id: string; label: string; subscription?: string; defaultModel?: string };
 export type TestingSetupOptions = { targets: { name: string; platform: "ios" | "android"; bundleId: string }[]; provider: TestingModelPreference["provider"] | "none"; model?: string; endpoint?: string; installDependencies: boolean; installSkill: boolean; registerMcp: boolean };
@@ -238,6 +239,7 @@ function parseTargets(data: Record<string, unknown>): TestingTargetOption[] {
     .map(entry => ({
       name: text(entry.name),
       ...(text(entry.platform) ? { platform: text(entry.platform) } : {}),
+      ...(entry.appleOs === "tvos" || entry.appleOs === "ios" ? { appleOs: entry.appleOs } : {}),
       ...(text(entry.bundleId) ? { bundleId: text(entry.bundleId) } : {}),
     }));
 }
@@ -632,7 +634,7 @@ export class TestingPanel {
       if (revision !== this.loadRevision || this.snapshot.runtimeMode !== "bundled") return;
       const data = object(response.structuredContent) ?? {};
       const targets = parseTargets(data);
-      const preferred = targets.find(entry => entry.platform === platform) ?? targets[0];
+      const preferred = targetForDevice(targets, platform, deviceAppleOs(device)) ?? targets[0];
       const source = text(data.targetSource);
       this.update({ targets, targetName: preferred?.name ?? "", ...(["expo-cli", "static-expo", "foreground", "none"].includes(source) ? { targetSource: source as TestingSnapshot["targetSource"] } : {}) });
     } catch { /* the next foreground change retries */ } finally {
@@ -671,7 +673,7 @@ export class TestingPanel {
       const targets = parseTargets(data);
       // The target on the mirrored device's platform, so a project with both records against the
       // right one without being asked; else the first, which `targetMismatch` then reports on.
-      const preferred = (device ? targets.find(entry => entry.platform === recordablePlatform(device)) : undefined) ?? targets[0];
+      const preferred = (device ? targetForDevice(targets, recordablePlatform(device), deviceAppleOs(device)) : undefined) ?? targets[0];
       const preference = object(data.modelPreference);
       const modelPreference = preference && text(preference.provider) && text(preference.model) ? { provider: text(preference.provider) as TestingModelPreference["provider"], model: text(preference.model), ...(text(preference.endpoint) ? { endpoint: text(preference.endpoint) } : {}) } : this.hostModelDefault();
       const setup = object(data.setup);

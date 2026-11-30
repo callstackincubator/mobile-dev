@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appleOsOfRuntime, type AppleOs } from "./apple-os.ts";
 import type { SimulatorDevice } from "./protocol.ts";
 
 const platform = z.enum(["ios", "android"]).optional().describe("The task's established platform. Omit when undecided.");
@@ -20,8 +21,18 @@ export function recordablePlatform(device: SimulatorDevice): "ios" | "android" {
   return device.platform === "android" ? "android" : "ios";
 }
 
+/** The Apple OS of an iOS-platform device: tvOS for an Apple TV simulator, otherwise iOS. */
+export function deviceAppleOs(device: SimulatorDevice): AppleOs {
+  return device.kind === "physical" ? "ios" : appleOsOfRuntime(device.runtime);
+}
+
+/**
+ * Whether the Testing Studio recorder can drive the device with taps and swipes. An Apple TV is
+ * operated with a remote, so it is not recordable until remote steps exist.
+ */
 export function isRecordableDevice(device?: SimulatorDevice): boolean {
   if (!device) return false;
+  if (deviceAppleOs(device) === "tvos") return false;
   if (device.kind === "physical") {
     // Android phones are listed like emulators: Booted once adb has authorized them.
     if (device.platform === "android") return device.state === "Booted";

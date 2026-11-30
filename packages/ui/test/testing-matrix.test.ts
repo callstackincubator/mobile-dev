@@ -189,3 +189,10 @@ test("opening another test clears the device choice", async () => {
   assert.deepEqual(panel.getSnapshot().matrixSelected, []);
   panel.dispose();
 });
+
+test("an Apple TV simulator is a tvos matrix device on platform ios", () => {
+  const [tv, phone] = parseMatrixDevices("ios", { devices: [{ udid: "T", name: "Apple TV 4K", state: "Booted", runtime: "tvOS 27.0" }, { udid: "P", name: "iPhone", state: "Booted", runtime: "iOS 26.0" }] });
+  assert.equal(tv.platform, "ios");
+  assert.equal(tv.appleOs, "tvos");
+  assert.equal(phone.appleOs, undefined);
+});

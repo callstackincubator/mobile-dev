@@ -21,6 +21,7 @@ import { baguetteEnvironment } from "./baguette-runtime.ts";
 import { panelRuntimePath } from "./panel-runtime.ts";
 import { captureServerError, recordAccessibilityBridgeRestart, recordBaguetteFrameworkRestart, recordSimulatorBoot } from "./telemetry.ts";
 import type { ResourceSaving } from "./resource-saving.ts";
+import { isTvOSRuntime } from "@mobile-dev/shared/apple-os.ts";
 
 type DescribedUi = { tree?: { label?: unknown } };
 const NO_ACCESSIBILITY_DATA = "no accessibility data";
@@ -385,7 +386,7 @@ export class Baguette {
       return definitionSchema.parse(payload);
     } catch (error) {
       const diagnostic = getDefinitionDiagnostic(error);
-      if (listed.runtime.startsWith("tvOS ") && diagnostic?.stage === "profile_chrome_identifier"
+      if (isTvOSRuntime(listed.runtime) && diagnostic?.stage === "profile_chrome_identifier"
           && diagnostic.failure === "missing") {
         return this.tvosDefinition(udid, listed.name);
       }
@@ -433,7 +434,7 @@ export class Baguette {
         const inProgress = device.state === (action === "boot" ? "Booting" : "ShuttingDown");
         if (!inProgress) {
           const requestStarted = performance.now();
-          const tvBoot = action === "boot" && device.runtime.startsWith("tvOS ");
+          const tvBoot = action === "boot" && isTvOSRuntime(device.runtime);
           try {
             // Baguette's boot route waits for guest startup and repairs its HID surface. tvOS
             // uses the TV remote instead, so its long post-Booted wait and repair are unnecessary.
@@ -452,7 +453,7 @@ export class Baguette {
           const current = status.devices.find(item => item.udid === udid);
           if (!current) throw new SimulatorUnavailableError("This simulator is no longer available. Refresh the device list.");
           if (current.state === expected) {
-            if (action === "boot") recordSimulatorBoot("state_wait", device.runtime.startsWith("tvOS ") ? "tvos" : "ios", performance.now() - readyStarted);
+            if (action === "boot") recordSimulatorBoot("state_wait", isTvOSRuntime(device.runtime) ? "tvos" : "ios", performance.now() - readyStarted);
             const target = { platform: "ios" as const, id: udid, key: udid, state: current.state };
             if (action === "boot") {
               await this.resourceSaving?.apply(target, signal);

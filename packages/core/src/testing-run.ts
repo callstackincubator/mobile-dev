@@ -9,6 +9,7 @@ import { dirname, extname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { APP_FLOW_DIRECTORY } from "./app-flow-host.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 /**
  * Runs one recorded test with the project's own `e2e` CLI, live per-step, and turns its report into
@@ -315,7 +316,7 @@ export interface TestRunRequest {
  * what lets a test matrix run the same test on several devices at once; without it the runner takes
  * whichever booted device it finds, as a single run always has.
  */
-export interface BundledTarget { platform: "ios" | "android"; bundleId: string; device?: string }
+export interface BundledTarget { platform: "ios" | "android"; /** `tvos` when the pinned device is an Apple TV; the engine platform stays `ios`. */ appleOs?: AppleOs; bundleId: string; device?: string }
 
 export type BundledModelProvider = "vercel" | "openrouter" | "openai-compatible" | "chatgpt" | "copilot" | "opencode-console" | "grok";
 

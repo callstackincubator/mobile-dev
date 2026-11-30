@@ -4,10 +4,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { TestingTarget } from "./testing-projects.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 const execute = promisify(execFile);
 
-export interface ForegroundTestingTarget { platform: "ios" | "android"; bundleId: string }
+export interface ForegroundTestingTarget { platform: "ios" | "android"; appleOs?: AppleOs; bundleId: string }
 export interface DiscoveredTestingTargets { targets: TestingTarget[]; source: "expo-cli" | "static-expo" | "foreground" | "none"; warning?: string }
 
 function expoObject(value: unknown): Record<string, unknown> | undefined {
@@ -69,7 +70,7 @@ export async function discoverTestingTargets(projectPath: string, foreground?: F
   }
   const targets = expoTargets(await staticExpoConfig(projectPath));
   if (targets.length) return { targets, source: "static-expo" };
-  if (foreground?.bundleId) return { targets: [{ name: foreground.platform, platform: foreground.platform, bundleId: foreground.bundleId }], source: "foreground",
+  if (foreground?.bundleId) return { targets: [{ name: foreground.appleOs === "tvos" ? "tvos" : foreground.platform, platform: foreground.platform, ...(foreground.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: foreground.bundleId }], source: "foreground",
     warning: "No static Expo app identifier was found; using the foreground app. You can edit it before setup." };
   return { targets: [], source: "none", warning: "No mobile app identifier was found. Open the app in the mirror or enter one in setup." };
 }

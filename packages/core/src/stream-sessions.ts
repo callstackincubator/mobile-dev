@@ -6,6 +6,7 @@ import { SimulatorUnavailableError } from "./simulator-unavailable.ts";
 import { epochNow } from "@mobile-dev/shared/stream.ts";
 import type { FrameRead } from "@mobile-dev/shared/stream.ts";
 import type { Baguette } from "./baguette.ts";
+import { isTvOSRuntime } from "@mobile-dev/shared/apple-os.ts";
 
 type Frame = { sequence: number; bytes: Buffer; receivedAt: number; data?: string };
 type Session = {
@@ -229,7 +230,7 @@ export class StreamSessions {
     if (session.socket?.readyState !== WebSocket.OPEN || session.connecting || !session.frame) throw new ExpectedOperationError("device_unavailable", "The simulator stream is reconnecting.");
     const socket = session.socket;
     const validated = messages.map(message => streamMessageSchema.parse(message));
-    if (session.runtime?.startsWith("tvOS ")) {
+    if (isTvOSRuntime(session.runtime)) {
       throw new ExpectedOperationError("unsupported_platform", "Use the TV remote for Apple TV input. Baguette HID input can crash the tvOS simulator.");
     }
     const sent = session.input.then(() => {

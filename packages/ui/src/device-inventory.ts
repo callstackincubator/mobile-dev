@@ -1,4 +1,5 @@
 import { androidBookingNamesSchema, type AndroidBookingNames } from "@mobile-dev/shared/android-devices.ts";
+import { appleOsOfRuntime } from "@mobile-dev/shared/apple-os.ts";
 import { physicalConnectionLabel, type PhysicalIosDevice } from "@mobile-dev/shared/ios-devices.ts";
 import { errorMessage, type SimulatorDevice, type Status } from "@mobile-dev/shared/protocol.ts";
 import type { HostBridge } from "./host-bridge.ts";
@@ -19,6 +20,7 @@ export function describeDevice(device: SimulatorDevice, platform: Platform, book
     device, value: device.udid, title, label: booked ? title : specs, detail: booked ? specs : detail,
     group: physical ? "Connected devices" : platform === "ios" ? "Simulators" : "Emulators",
     tablet: /ipad|tablet|pixel.*tab/i.test(physical ? device.model ?? device.name : device.name),
+    appleOs: platform === "ios" && !physical ? appleOsOfRuntime(device.runtime) : "ios" as const,
     running, statusLabel: physical ? "Connected" : "Running",
     canStop: !physical && running && (platform === "ios" || /^emulator-\d+$/.test(device.udid)),
   };
