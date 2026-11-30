@@ -3,7 +3,8 @@
  * the user chose, and the small pure helpers the rows are drawn from. The server owns the run
  * (`packages/core/src/testing-matrix.ts`); this only reads it.
  */
-import { isTvOSRuntime, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { appKeyOf, isTvOSRuntime, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { planProgress, type CallPlan } from "@mobile-dev/shared/stored-test-steps.ts";
 
 export type MatrixPlatform = "ios" | "android";
 export type LaneState = "queued" | "booting" | "installing" | "running" | "passed" | "failed" | "cancelled" | "error";
@@ -24,6 +25,19 @@ export type MatrixDeviceOption = {
   deviceId: string; name: string; platform: MatrixPlatform; /** `tvos` for an Apple TV simulator. */ appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
 };
 
+/**
+ * Why a device cannot run the open test, or undefined when it can. An iPhone never runs an Apple TV
+ * test and an Apple TV never runs an iPhone one: the apps are different builds, and the checklist
+ * says so instead of letting the lane fail after it has booted the device.
+ */
+export function matrixDeviceUnavailable(device: { platform: MatrixPlatform; appleOs?: AppleOs | undefined }, apps: Partial<Record<AppKey, string>>): string | undefined {
+  const key = appKeyOf(device);
+  if (apps[key] || key === "android") return undefined;
+  if (key === "tvos" && apps.ios) return "This test is for iPhone and iPad; an Apple TV runs a different build.";
+  if (key === "ios" && apps.tvos) return "This test is for Apple TV; an iPhone or iPad cannot run it.";
+  return undefined;
+}
+
 const TERMINAL: ReadonlySet<LaneState> = new Set(["passed", "failed", "cancelled", "error"]);
 export const isTerminalLane = (state: LaneState) => TERMINAL.has(state);
 export const matrixFinished = (matrix: MatrixView | null) => matrix !== null && matrix.lanes.every(lane => isTerminalLane(lane.state));
@@ -38,9 +52,10 @@ const STATE_LABEL: Record<LaneState, string> = {
 };
 
 /** "Running step 3 of 7" once the lane has started steps, else the plain state. */
-export function laneLabel(lane: MatrixLane, totalSteps?: number): string {
+export function laneLabel(lane: MatrixLane, totalSteps?: number, plan?: CallPlan): string {
   if (lane.state !== "running") return STATE_LABEL[lane.state];
-  const done = new Set(lane.progress.filter(entry => entry.phase === "end").map(entry => entry.stepIndex)).size;
+  // A focus loop reports a step per attempt, so the plan, not the runner's own count, says how many calls finished.
+  const done = plan ? planProgress(lane.progress, plan).done : new Set(lane.progress.filter(entry => entry.phase === "end").map(entry => entry.stepIndex)).size;
   const step = Math.min(done + 1, totalSteps ?? done + 1);
   return lane.progress.length === 0 ? "Running" : totalSteps ? `Running step ${step} of ${totalSteps}` : `Running step ${step}`;
 }

@@ -1,3 +1,4 @@
+import { blockingSession, explainBlockingSession, rewriteBlockingSession } from "./device-session-errors.ts";
 import { coreDeviceLaunchCode, rewriteCoreDeviceHint } from "./coredevice-errors.ts";
 import { countTestingLaunchRetry } from "./telemetry.ts";
 import { spawn } from "node:child_process";
@@ -479,8 +480,9 @@ function launchRacedShutdown(result: TestRunResult): boolean {
 /** The runner passes agent-device's generic "unlocked, trusted" hint through; see `coredevice-errors.ts`. */
 function explainLaunchFailure(result: TestRunResult, appId?: string): TestRunResult {
   if (result.status === "passed") return result;
-  const rewrite = (text: string | undefined) => text === undefined ? undefined : rewriteCoreDeviceHint(text, appId);
-  const error = rewrite(result.error);
+  const rewrite = (text: string | undefined) => text === undefined ? undefined : rewriteBlockingSession(rewriteCoreDeviceHint(text, appId));
+  // A run that never reached a step has only its output, so a blocked device is named in the error rather than left in the log.
+  const error = rewrite(result.error) ?? (result.steps.length === 0 && result.output ? (() => { const blocking = blockingSession(result.output); return blocking ? explainBlockingSession(blocking) : undefined; })() : undefined);
   return { ...result, ...(error === undefined ? {} : { error }), steps: result.steps.map(step => step.error === undefined ? step : { ...step, error: rewrite(step.error) }) };
 }
 
@@ -740,15 +742,42 @@ export function bundledTargetName(target: BundledTarget): string {
   return `${target.platform}-${target.device.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64)}`;
 }
 
-export function bundledConfigSource(target: BundledTarget, model?: TestRunRequest["model"]): string {
+/**
+ * The agent's Apple TV remote, as in a hand-written tvOS config: a press, then the focused items so the
+ * model can check where focus went. The engine is shared with the target, so the tool drives the same
+ * simulator and session the test does. e2e has no TV platform, so this is the unstable `tvRemote` call.
+ */
+const TV_REMOTE_TOOL = [
+  "const tvRemote = defineTool({",
+  "  description: 'Press an Apple TV remote button (up/down/left/right move focus, select activates the focused item, menu goes back, home).',",
+  "  inputSchema: z.object({ button: z.enum(['up', 'down', 'left', 'right', 'select', 'menu', 'home']) }),",
+  "  execute: async ({ button }: { button: string }) => {",
+  "    const session = unstable_deviceSession(tv);",
+  "    await (session.client.command as any).tvRemote({ ...session.selection, button });",
+  "    const snapshot: any = await (session.client as any).capture.snapshot({ ...session.selection });",
+  "    const focused = (snapshot.nodes ?? []).filter((node: any) => JSON.stringify(node).includes('focused')).map((node: any) => node.label ?? node.name).filter(Boolean);",
+  "    return `Pressed ${button}. Focused item(s) now: ${focused.join(', ') || 'unknown'}.`;",
+  "  },",
+  "} as any, { mutates: true, platforms: ['ios'] } as any);",
+];
+
+/** `agentSteps` is whether the test calls the agent; only then does an Apple TV run need the remote tool. */
+export function bundledConfigSource(target: BundledTarget, model?: TestRunRequest["model"], options: { agentSteps?: boolean } = {}): string {
   const selected = bundledModelSource(model);
+  const remote = target.appleOs === "tvos" && selected !== undefined && options.agentSteps === true;
+  const engine = `mobile({ platform: ${quoted(target.platform)}${target.device ? `, device: ${devicePinSource(target.device)}` : ""} })`;
   return [
     "import { mobile } from '@e2e-dev/mobile';",
+    ...(remote ? ["import { unstable_deviceSession } from '@e2e-dev/mobile/tools';", "import { defineTool } from 'e2e/agent';", "import { z } from 'zod';"] : []),
     ...(selected?.imports ?? []),
     "",
+    ...(remote ? [`const tv = ${engine};`, ...TV_REMOTE_TOOL, ""] : []),
     "export default {",
-    ...(selected ? ["  agents: { default: {", `    model: ${selected.field},`, "    system: 'You are a thorough QA agent. Verify every outcome.',", "  } },"] : []),
-    `  targets: [{ name: ${quoted(bundledTargetName(target))}, engine: mobile({ platform: ${quoted(target.platform)}${target.device ? `, device: ${devicePinSource(target.device)}` : ""} }), app: { bundleId: ${quoted(target.bundleId)} } }],`,
+    ...(selected ? ["  agents: { default: {", `    model: ${selected.field},`,
+      `    system: ${quoted(remote ? "You are a thorough QA agent testing a tvOS app. Verify every outcome." : "You are a thorough QA agent. Verify every outcome.")},`,
+      ...(remote ? ["    context: 'This is an Apple TV app. The UI is focus-based: tapping is not available. Navigate only with the tv_remote tool (up/down/left/right move focus, select activates, menu goes back). The focused item is exposed as [focused] in the screen tree.',", "    tools: { tv_remote: tvRemote },"] : []),
+      "  } },"] : []),
+    `  targets: [{ name: ${quoted(bundledTargetName(target))}, engine: ${remote ? "tv" : engine}, app: { bundleId: ${quoted(target.bundleId)} } }],`,
     "  workers: 1,",
     "};",
     "",
@@ -776,7 +805,7 @@ async function runBundledTest(request: TestRunRequest, deps: TestRunDeps): Promi
   try {
     await mkdir(dirname(join(workspace, runPath)), { recursive: true, mode: 0o700 });
     await writeFile(join(workspace, runPath), source, { mode: 0o600 });
-    await writeFile(config, bundledConfigSource(request.bundledTarget, request.model), { mode: 0o600 });
+    await writeFile(config, bundledConfigSource(request.bundledTarget, request.model, { agentSteps: requiresModel(source) }), { mode: 0o600 });
     if (deps.onProgress) await writeFile(progressConfig, progressConfigSource(config), { mode: 0o600 });
     await symlink(join(request.runtime.root, "node_modules"), join(workspace, "node_modules"), "dir");
     return await spawnRun({

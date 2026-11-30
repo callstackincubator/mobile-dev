@@ -1,3 +1,4 @@
+import { storedTestCallPlan, planProgress, planReport, type CallPlan } from "@mobile-dev/shared/stored-test-steps.ts";
 import { DEFAULT_MAX_FOCUS_PRESSES, agentStepLabel, allStepOffers, anchorSelector, emitE2eTest, emitE2eTestLines, hitLadder, isAgentStep, isPinnedStep, pressLabel, resolveSelector, selectorIsFocused, selectorSource, stepEffect, stepIsAssertion, stepLabel, stepNeedsValue, stepOffers, swipeDirection, swipePath, treeHealth, usesRemote } from "@mobile-dev/shared/test-recording.ts";
 import type { AgentParams, AgentStep, AgentStepKind, PinnedStep, PinnedStepKind, RecordedStep, RemoteButton, RemoteStep, StepOffer, StepTarget, SwipeDirection, VisionMode } from "@mobile-dev/shared/test-recording.ts";
 import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
@@ -40,7 +41,7 @@ export type RecorderReader = {
    * — a refusal they cannot connect to anything they did. The recorder calls this on every path
    * out of recording: stop, detach, and a device that changes under it.
    */
-  release?: () => void;
+  release?: () => void | Promise<void>;
 };
 
 /**
@@ -68,7 +69,7 @@ export type RecorderTreeSource = {
    * fight over the simulator.
    */
   press?: (deviceId: string, button: RemoteButton, durationMs?: number) => Promise<void>;
-  release: () => void;
+  release: () => void | Promise<void>;
 };
 
 /**
@@ -309,7 +310,7 @@ export class TestRecorder {
   /** The Testing Studio panel supplies the tree source; see `RecorderTreeSource`. */
   useTreeSource(source?: RecorderTreeSource) {
     if (this.treeSource === source) return;
-    this.treeSource?.release();
+    void this.releaseTree();
     this.treeSource = source;
     this.invalidate();
   }
@@ -328,7 +329,32 @@ export class TestRecorder {
     return this.treeSource?.press?.(deviceId, button, durationMs) ?? Promise.reject(new Error("Testing Studio cannot press the remote on this device."));
   }
 
-  releaseTree() { this.treeSource?.release(); }
+  /**
+   * Gives the device back, and remembers that it is in flight. The release is a tool call on the
+   * server, so a caller that opens its own session on the device right after (the mirror's remote, a
+   * run) waits on `released()` first: otherwise it can reach the daemon while the recorder still holds
+   * the one session the simulator allows, and fail with "device in use".
+   */
+  releaseTree(): Promise<void> {
+    // The source is read now: a source swap right after this must not turn the old one's release into the new one's.
+    const source = this.treeSource;
+    const done = Promise.resolve().then(() => source?.release?.()).then(() => undefined, () => undefined);
+    this.releasing = this.releasing.then(() => done);
+    return this.releasing;
+  }
+
+  /** Settles once every release this recorder started has finished. */
+  released(): Promise<void> { return this.releasing; }
+  private releasing: Promise<void> = Promise.resolve();
+
+  /** The mirror registers how to close its own Apple TV remote session, which a run must not find open. */
+  private mirrorRelease?: () => Promise<void>;
+  registerMirrorRelease(release: (() => Promise<void>) | undefined) { this.mirrorRelease = release; }
+
+  /** Everything this client holds on a device, given back and waited for, ahead of a run. */
+  async releaseForRun(): Promise<void> {
+    await Promise.all([this.mirrorRelease?.().catch(() => undefined), this.releasing]);
+  }
 
   private update(fields: Partial<TestRecorderSnapshot>) {
     // Anything that changes the emitted source is a new revision; the controls are not.
@@ -1034,23 +1060,19 @@ export class TestRecorder {
    * saved project tests supply the awaited lines parsed from their source. A step that has started
    * is running; one that has ended takes its own status. The report reconciles all of it at the end.
    */
-  applyRunProgress(entries: readonly { stepIndex: number; phase: "start" | "end"; status?: string; error?: string }[], calls: readonly number[] = this.emitted.calls) {
+  applyRunProgress(entries: readonly { stepIndex: number; phase: "start" | "end"; status?: string; error?: string }[], plan: CallPlan = this.callPlan()) {
     const run = this.snapshot.run;
     if (!run || run.state !== "running") return;
-    const lines: Record<number, RunLineMark> = {};
-    let error: string | undefined;
-    for (const entry of entries) {
-      const line = calls[entry.stepIndex];
-      if (line === undefined) continue;
-      if (entry.phase === "start") { lines[line] = "running"; continue; }
-      const mark: RunLineMark = entry.status === "failed" || entry.status === "timedOut" ? "failed" : "passed";
-      lines[line] = mark;
-      if (mark === "failed" && !error) error = entry.error ?? `${entry.status} at line ${line}`;
-    }
+    const { marks: lines, error } = planProgress(entries, plan);
     const same = Object.keys(lines).length === Object.keys(run.lines).length
       && Object.entries(lines).every(([line, mark]) => run.lines[Number(line)] === mark);
     if (same && error === run.error) return;
     this.update({ run: { ...run, lines, ...(error ? { error } : {}) } });
+  }
+
+  /** The lines the runner reports steps for: the emitted test's own, or a saved test's parsed from its source. */
+  private callPlan(): CallPlan {
+    return this.snapshot.sourceOverride !== undefined ? storedTestCallPlan(this.source) : { calls: this.emitted.calls, loops: new Set(this.emitted.loops) };
   }
 
   /**
@@ -1064,23 +1086,14 @@ export class TestRecorder {
    * that failed stays for good, since it is the only thing on screen that says where. See
    * `fadePassedMarks`.
    */
-  finishRun(result: { status: string; steps: { line: number; status: string; error?: string }[]; error?: string; output?: string; durationMs?: number }) {
+  finishRun(result: { status: string; steps: { line: number; status: string; error?: string }[]; error?: string; output?: string; durationMs?: number }, plan: CallPlan = this.callPlan()) {
     this.stopFade();
-    const lines: Record<number, RunLineMark> = {};
-    let error: string | undefined;
     // `pressUntilFocused` is a loop of assertions inside the emitted helper: each press that has not
-    // yet arrived is a failed step on a helper line, in a run that passes. Those lines are not
-    // steps of the flow, so they carry no mark and cannot fail the run; a loop that gives up
-    // still fails the test, and `result.error` says so below.
-    const stepLines = this.snapshot.sourceOverride === undefined && usesRemote(this.snapshot.steps) ? new Set(this.emitted.calls) : undefined;
-    for (const step of result.steps) {
-      if (stepLines && !stepLines.has(step.line)) continue;
-      const mark: RunLineMark = step.status === "passed" ? "passed" : step.status === "failed" || step.status === "timedOut" ? "failed" : "passed";
-      // A retried line reports more than once; a failure is the one worth keeping.
-      if (lines[step.line] === "failed") continue;
-      lines[step.line] = mark;
-      if (mark === "failed" && !error) error = step.error ?? `${step.status} at line ${step.line}`;
-    }
+    // yet arrived is a failed step on a helper line, in a run that passes. The loop's own line takes
+    // the outcome of its attempts, as it did live; a loop that gives up fails the test.
+    const { marks, error: reportedError } = planReport(result.steps, plan);
+    const lines: Record<number, RunLineMark> = marks;
+    let error: string | undefined = reportedError;
     const passed = result.status === "passed" && error === undefined;
     // A failure no line could carry, such as the app failing to open, still says why.
     if (!passed && !error && result.error) error = result.error;

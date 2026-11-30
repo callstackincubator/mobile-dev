@@ -3,7 +3,7 @@ import { errorMessage } from "@mobile-dev/shared/protocol.ts";
 import { expectedOutcome } from "@mobile-dev/shared/error-reporting.ts";
 import type { LaneFailure } from "./testing-failure.ts";
 import type { TestRunProgress, TestRunResult } from "./testing-run.ts";
-import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import type { AppKey, AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 /**
  * Runs one test on several devices: a registry of matrices and their lanes, and a scheduler that

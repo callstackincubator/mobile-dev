@@ -900,3 +900,30 @@ test("pressUntilFocused presses toward the element until it holds focus", async 
   assert.equal((step as { direction?: string }).direction, "down");
   assert.deepEqual(done, [{ kind: "press", button: "down" }]);
 });
+
+test("a run waits for the release the recorder started and for the mirror's remote session", async () => {
+  const recorder = new TestRecorder();
+  const order: string[] = [];
+  let finish: () => void = () => undefined;
+  recorder.useTreeSource({
+    read: async () => ({ tree: [] }),
+    release: () => new Promise<void>(resolve => { finish = () => { order.push("recorder released"); resolve(); }; }),
+  });
+  recorder.registerMirrorRelease(async () => { order.push("mirror released"); });
+  // Stopping a recording does not wait for the release, but whoever takes the device next does.
+  void recorder.releaseTree();
+  const ready = recorder.releaseForRun().then(() => order.push("run may start"));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(order, ["mirror released"], "the run is still held back by the recorder's release");
+  finish();
+  await ready;
+  assert.deepEqual(order, ["mirror released", "recorder released", "run may start"]);
+  await recorder.released();
+});
+
+test("a release that fails does not hold the device back", async () => {
+  const recorder = new TestRecorder();
+  recorder.useTreeSource({ read: async () => ({ tree: [] }), release: async () => { throw new Error("gone"); } });
+  await recorder.releaseForRun();
+  await recorder.releaseTree();
+});

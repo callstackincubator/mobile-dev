@@ -7,6 +7,7 @@ import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import { captureServerError, recordTestingSetupOperation } from "./telemetry.ts";
 import type { TestingProjectChoices } from "./testing-projects.ts";
 import { deleteTestFile, discardStagedTestFile, inspectProject, listTestFiles, previewTestFile, readTestFile, readTestTarget, resolveTestRunPaths, saveStagedTestFile, stageTestFile, studioWorkspacePath, writeTestFile, writeTestTarget } from "./testing-projects.ts";
+import { appKeyOf, platformOfAppKey, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import type { TestTarget } from "./testing-projects.ts";
 import { branchStoredStepLocator } from "@mobile-dev/shared/stored-test-steps.ts";
 import { compactElements, describeFailure } from "./testing-failure.ts";
@@ -100,15 +101,19 @@ function dataResult(data: Record<string, unknown>, message?: string): CallToolRe
  * The config target each platform of a project matrix runs: the named one, else the platform's first.
  * A platform with no target, or a named target of another platform, refuses before anything boots.
  */
-export function projectLaneTargets(targets: readonly { name: string; platform?: string; bundleId?: string }[], devices: readonly MatrixDevice[], named?: { ios?: string; android?: string }): Partial<Record<MatrixDevice["platform"], { name: string; bundleId: string }>> {
-  const chosen: Partial<Record<MatrixDevice["platform"], { name: string; bundleId: string }>> = {};
-  for (const platform of new Set(devices.map(device => device.platform))) {
-    const target = named?.[platform]
-      ? targets.find(entry => entry.name === named[platform])
-      : targets.find(entry => entry.platform === platform && entry.bundleId);
-    if (!target || target.platform !== platform || !target.bundleId)
-      throw new ExpectedOperationError("invalid_input", `The project's e2e config has no ${platform} target${named?.[platform] ? ` named "${named[platform]}"` : ""} with a bundleId, so devices of that platform cannot run it.`);
-    chosen[platform] = { name: target.name, bundleId: target.bundleId };
+export function projectLaneTargets(targets: readonly { name: string; platform?: string; appleOs?: AppleOs; bundleId?: string }[], devices: readonly MatrixDevice[], named?: Partial<Record<AppKey, string>>): Partial<Record<AppKey, { name: string; bundleId: string }>> {
+  const chosen: Partial<Record<AppKey, { name: string; bundleId: string }>> = {};
+  // An iPhone lane and an Apple TV lane are different keys: a target of the other OS never serves them.
+  const fits = (target: { platform?: string; appleOs?: AppleOs }, key: AppKey) => target.platform === platformOfAppKey(key)
+    && (key === "android" || (target.appleOs ?? "ios") === (key === "tvos" ? "tvos" : "ios"));
+  for (const key of new Set(devices.map(appKeyOf))) {
+    const target = named?.[key]
+      ? targets.find(entry => entry.name === named[key])
+      : targets.find(entry => fits(entry, key) && entry.bundleId);
+    const label = key === "tvos" ? "Apple TV (tvOS)" : key;
+    if (!target || !fits(target, key) || !target.bundleId)
+      throw new ExpectedOperationError("invalid_input", `The project's e2e config has no ${label} target${named?.[key] ? ` named "${named[key]}"` : ""} with a bundleId, so ${key === "tvos" ? "Apple TV simulators" : `${key === "ios" ? "iPhone and iPad" : "Android"} devices`} cannot run it.`);
+    chosen[key] = { name: target.name, bundleId: target.bundleId };
   }
   return chosen;
 }
@@ -175,15 +180,16 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
       contents: z.string().max(256 * 1024),
       overwrite: z.boolean().optional(),
       platform: z.enum(["ios", "android"]).optional().describe("With bundleId: the app a Testing Studio test is pinned to. Stored beside the test, never in its source."),
+      appleOs: z.literal("tvos").optional().describe("tvos when the app is an Apple TV app (platform stays ios)."),
       bundleId: z.string().min(1).max(512).optional(),
     },
     // Replacing someone's test file is destructive, so the host asks before this runs.
     annotations: destructive,
     _meta: appVisibility,
-  }, safe(async ({ projectPath: selected, relativePath, contents, overwrite, platform, bundleId }: { projectPath: string; relativePath: string; contents: string; overwrite?: boolean; platform?: "ios" | "android"; bundleId?: string }) => {
+  }, safe(async ({ projectPath: selected, relativePath, contents, overwrite, platform, appleOs, bundleId }: { projectPath: string; relativePath: string; contents: string; overwrite?: boolean; platform?: "ios" | "android"; appleOs?: "tvos"; bundleId?: string }) => {
     const project = await inspectProject(selected);
     const result = await writeTestFile(selected, relativePath, contents, overwrite ?? false);
-    if (result.written && platform && bundleId) await writeTestTarget(selected, relativePath, { platform, bundleId });
+    if (result.written && platform && bundleId) await writeTestTarget(selected, relativePath, { platform, ...(appleOs ? { appleOs } : {}), bundleId });
     const shownPath = project.runtimeMode === "bundled" ? `Testing Studio/${relativePath}` : result.path;
     return dataResult({ ...result, path: shownPath, storageMode: project.runtimeMode }, result.written ? `Saved ${shownPath}` : `${shownPath} already exists.`);
   }));
@@ -503,11 +509,11 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
   registerAppTool(server, "mobile_testing_set_target", {
     title: "Pin a Testing Studio test to an app",
     description: "Store the app (platform and bundle id) a saved Testing Studio test runs against. Only Testing Studio tests carry one; a project test keeps using its config's target. With mode add, the app is added for its platform and the app the test was recorded against stays: use it to give a test the app for its other platform, with the bundleId mobile_testing_wait_for_app returned. Returns the app id pinned. projectPath defaults to the Testing Studio tab's project.",
-    inputSchema: { projectPath: projectPath.optional(), relativePath: z.string().min(1).max(512), platform: z.enum(["ios", "android"]), bundleId: z.string().min(1).max(512), mode: z.enum(["replace", "add"]).optional() },
+    inputSchema: { projectPath: projectPath.optional(), relativePath: z.string().min(1).max(512), platform: z.enum(["ios", "android"]), appleOs: z.literal("tvos").optional(), bundleId: z.string().min(1).max(512), mode: z.enum(["replace", "add"]).optional() },
     annotations: write,
     _meta: sharedVisibility,
-  }, safe(async ({ projectPath: selected, relativePath, platform, bundleId, mode }: { projectPath?: string; relativePath: string; platform: "ios" | "android"; bundleId: string; mode?: "replace" | "add" }) => {
-    const pinned = await writeTestTarget(await resolveProject(selected), relativePath, { platform, bundleId }, mode);
+  }, safe(async ({ projectPath: selected, relativePath, platform, appleOs, bundleId, mode }: { projectPath?: string; relativePath: string; platform: "ios" | "android"; appleOs?: "tvos"; bundleId: string; mode?: "replace" | "add" }) => {
+    const pinned = await writeTestTarget(await resolveProject(selected), relativePath, { platform, ...(appleOs ? { appleOs } : {}), bundleId }, mode);
     return dataResult({ pinned, ...(pinned ? { added: { platform, bundleId, mode: mode ?? "replace" } } : {}) },
       pinned ? `Pinned ${platform} ${bundleId} to ${relativePath} (${mode ?? "replace"}).` : "Only Testing Studio tests carry a pinned app; nothing was changed.");
   }));
@@ -516,19 +522,19 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
     provider: z.enum(["vercel", "openrouter", "openai-compatible", "chatgpt", "copilot", "opencode-console", "grok"]),
     model: z.string().min(1).max(256), endpoint: z.string().url().max(2048).optional(),
   });
-  type RunInput = { projectPath: string; relativePath: string; configPath?: string; timeoutMs?: number; target?: string; platform?: "ios" | "android"; bundleId?: string; pin?: boolean; model?: { provider: BundledModelProvider; model: string; endpoint?: string }; untilSource?: string };
+  type RunInput = { projectPath: string; relativePath: string; configPath?: string; timeoutMs?: number; target?: string; platform?: "ios" | "android"; appleOs?: "tvos"; /** The Apple TV the run is pinned to; a run that names none takes whichever device the runner finds. */ deviceId?: string; bundleId?: string; pin?: boolean; model?: { provider: BundledModelProvider; model: string; endpoint?: string }; untilSource?: string };
 
   /** Everything a run needs before a device is chosen: the same for a single run and for every lane. */
   async function prepareRequest(input: RunInput) {
     const { projectPath: selected, relativePath, configPath, timeoutMs, target, pin, model, untilSource } = input;
     // A Testing Studio test remembers its app, so a caller that names none runs the one it was pinned to.
-    let { platform, bundleId } = input;
+    let { platform, bundleId, appleOs } = input;
     if (!(platform && bundleId)) {
       const stored = await readTestTarget(selected, relativePath).catch(() => undefined);
-      if (stored) ({ platform, bundleId } = storedApp(stored, platform, bundleId));
+      if (stored) ({ platform, bundleId, appleOs } = storedApp(stored, platform, bundleId, appleOs));
     }
     const project = await inspectProject(selected, platform && bundleId ? { platform, bundleId } : undefined);
-    if (pin && platform && bundleId) await writeTestTarget(selected, relativePath, { platform, bundleId }).catch(() => false);
+    if (pin && platform && bundleId) await writeTestTarget(selected, relativePath, { platform, ...(appleOs ? { appleOs } : {}), bundleId }).catch(() => false);
     const paths = await resolveTestRunPaths(selected, relativePath, project.runtimeMode === "project" ? configPath : undefined, untilSource !== undefined);
     const selectedTarget = project.targets.find(entry => entry.name === target)
       ?? project.targets.find(entry => entry.platform === platform && (!bundleId || entry.bundleId === bundleId))
@@ -537,16 +543,17 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
     const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
     const request: TestRunRequest = { ...paths, ...(timeoutMs === undefined ? {} : { timeoutMs }), ...(target ? { target } : {}),
       ...(bundledSource === undefined ? {} : { untilSource: bundledSource }), runtime: { mode: project.runtimeMode, root: runtimeRoot },
-      ...(project.runtimeMode === "bundled" && platform && bundleId ? { bundledTarget: { platform, bundleId } }
+      ...(project.runtimeMode === "bundled" && platform && bundleId ? { bundledTarget: { platform, bundleId, ...(appleOs ? { appleOs, ...(input.deviceId ? { device: input.deviceId } : {}) } : {}) } }
         : project.runtimeMode === "bundled" && selectedTarget?.platform && selectedTarget.bundleId ? { bundledTarget: { platform: selectedTarget.platform as "ios" | "android", bundleId: selectedTarget.bundleId } } : {}),
       ...(model ? { model } : {}) };
-    return { request, project, platform, bundleId };
+    return { request, project, platform, appleOs, bundleId };
   }
 
   /** The app a stored target gives a platform (the recorded platform's, or the one added). */
-  function storedApp(stored: TestTarget, platform?: "ios" | "android", bundleId?: string): { platform: "ios" | "android"; bundleId?: string } {
-    const chosen = platform ?? stored.platform;
-    return { platform: chosen, bundleId: bundleId ?? (chosen === stored.platform ? stored.bundleId : stored.apps?.[chosen]) };
+  function storedApp(stored: TestTarget, platform?: "ios" | "android", bundleId?: string, appleOs?: "tvos"): { platform: "ios" | "android"; appleOs?: "tvos"; bundleId?: string } {
+    const chosen = platform ? { platform, appleOs } : { platform: stored.platform, appleOs: stored.appleOs };
+    const key = appKeyOf(chosen);
+    return { platform: chosen.platform, ...(key === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: bundleId ?? (key === appKeyOf(stored) ? stored.bundleId : stored.apps?.[key]) };
   }
 
   /**
@@ -596,6 +603,8 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
       timeoutMs: z.number().int().min(10_000).max(30 * 60_000).optional(),
       target: z.string().min(1).max(256).optional().describe("The e2e target name to run against, so a flow recorded on Android does not run on the config's first (iOS) target."),
       platform: z.enum(["ios", "android"]).optional().describe("The mirrored platform for a bundled run."),
+      appleOs: z.literal("tvos").optional().describe("tvos when the mirrored device is an Apple TV (platform stays ios); with deviceId the run is pinned to it."),
+      deviceId: deviceIdSchema.optional().describe("The Apple TV simulator to run on, for a bundled tvOS run."),
       bundleId: z.string().min(1).max(512).optional().describe("The app identifier for a bundled run: the test's pinned app, or the foreground app when it has none."),
       pin: z.boolean().optional().describe("Pin platform and bundleId to the saved test before running, for a bundled test that has no app yet."),
       model: modelSchema.optional(),
@@ -640,12 +649,13 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
       devices: z.array(z.object({
         deviceId: deviceIdSchema.describe("An iOS simulator UDID, physical iOS hardware UDID, Android serial, or avd: id from device discovery."),
         platform: z.enum(["ios", "android"]),
+        appleOs: z.literal("tvos").optional().describe("tvos for an Apple TV simulator (platform stays ios). A test runs only on devices of its own OS."),
         kind: z.enum(["simulator", "emulator", "physical"]).optional(),
         name: z.string().min(1).max(128).optional().describe("A label for the lane."),
       })).min(1).max(16),
-      apps: z.object({ ios: z.string().min(1).max(512).optional(), android: z.string().min(1).max(512).optional() }).optional()
-        .describe("The app id per platform: the iOS bundle id and the Android package name. Defaults to the apps the test is pinned to. Ignored for a project with its own e2e config, which uses its targets' apps."),
-      targets: z.object({ ios: z.string().min(1).max(256).optional(), android: z.string().min(1).max(256).optional() }).optional()
+      apps: z.object({ ios: z.string().min(1).max(512).optional(), tvos: z.string().min(1).max(512).optional(), android: z.string().min(1).max(512).optional() }).optional()
+        .describe("The app id per OS: the iPhone/iPad bundle id, the Apple TV bundle id and the Android package name. Defaults to the apps the test is pinned to. Ignored for a project with its own e2e config, which uses its targets' apps."),
+      targets: z.object({ ios: z.string().min(1).max(256).optional(), tvos: z.string().min(1).max(256).optional(), android: z.string().min(1).max(256).optional() }).optional()
         .describe("Project mode only: the config's target name per platform. Defaults to the first target of each platform."),
       limit: z.number().int().min(1).max(MAX_MATRIX_LIMIT).optional().describe("How many devices run at once. Default 3."),
       timeoutMs: z.number().int().min(10_000).max(30 * 60_000).optional(),
@@ -654,10 +664,10 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
     },
     annotations: destructive,
     _meta: sharedVisibility,
-  }, safe(async (raw: Omit<RunInput, "projectPath" | "platform" | "bundleId" | "pin" | "target" | "configPath"> & { projectPath?: string; devices: MatrixDevice[]; apps?: { ios?: string; android?: string }; targets?: { ios?: string; android?: string }; limit?: number }) => {
+  }, safe(async (raw: Omit<RunInput, "projectPath" | "platform" | "bundleId" | "pin" | "target" | "configPath"> & { projectPath?: string; devices: MatrixDevice[]; apps?: Partial<Record<AppKey, string>>; targets?: Partial<Record<AppKey, string>>; limit?: number }) => {
     const projectPathValue = await resolveProject(raw.projectPath);
     const stored = await readTestTarget(projectPathValue, raw.relativePath).catch(() => undefined);
-    const apps: { ios?: string; android?: string } = { ...(stored ? { [stored.platform]: stored.bundleId, ...stored.apps } : {}), ...raw.apps };
+    const apps: Partial<Record<AppKey, string>> = { ...(stored ? { [appKeyOf(stored)]: stored.bundleId, ...stored.apps } : {}), ...raw.apps };
     const input = { ...raw, projectPath: projectPathValue, apps };
     const unique = new Set(input.devices.map(device => device.deviceId));
     if (unique.size !== input.devices.length) throw new ExpectedOperationError("invalid_input", "Each device can appear only once in a matrix.");
@@ -677,22 +687,26 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
     // The runner signs itself for hardware: resolve the team once, before any lane builds it.
     if (input.devices.some(device => device.kind === "physical" && device.platform === "ios")) await ensureIosSigning({ projectPath: projectPathValue });
     const first = input.devices[0]!;
-    const { request, project } = await prepareRequest({ ...input, platform: first.platform, ...(input.apps[first.platform] ? { bundleId: input.apps[first.platform]! } : {}) });
+    const { request, project } = await prepareRequest({ ...input, platform: first.platform, ...(first.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), ...(input.apps[appKeyOf(first)] ? { bundleId: input.apps[appKeyOf(first)]! } : {}) });
     if (project.runtimeMode === "project") {
       const lanes = projectLaneTargets(project.targets, input.devices, input.targets);
       await devices.releaseOn(input.devices.map(device => device.deviceId)).catch(() => undefined);
       const projectExecutor = createLaneExecutor({
-        ops: matrix.ops, projectMode: true, projectPath: input.projectPath, apps: Object.fromEntries(Object.entries(lanes).map(([platform, target]) => [platform, target.bundleId])),
+        ops: matrix.ops, projectMode: true, projectPath: input.projectPath, apps: Object.fromEntries(Object.entries(lanes).map(([key, target]) => [key, target.bundleId])),
         runTest: (lane, deviceId, signal, onProgress) => runTest(
-          { ...request, configPath: project.configPath, target: lanes[lane.platform]!.name, projectLane: { target: lanes[lane.platform]!.name, device: deviceId, ...(lane.kind === "physical" && lane.platform === "ios" ? { stateDir: projectStateDir(request.projectPath) } : {}) } },
+          { ...request, configPath: project.configPath, target: lanes[appKeyOf(lane)]!.name, projectLane: { target: lanes[appKeyOf(lane)]!.name, device: deviceId, ...(lane.kind === "physical" && lane.platform === "ios" ? { stateDir: projectStateDir(request.projectPath) } : {}) } },
           { release: () => devices.releaseOn([lane.deviceId, deviceId]), onProgress, signal }),
       });
       const { run } = launchMatrix(input.relativePath, input.devices, input.limit, projectExecutor);
       return dataResult({ matrixId: run.matrixId, limit: run.limit, lanes: snapshotMatrix(run).lanes }, `Started ${run.lanes.length} lanes, up to ${run.limit} at once.`);
     }
-    for (const platform of ["ios", "android"] as const) {
-      if (input.devices.some(device => device.platform === platform) && !apps[platform])
-        throw new ExpectedOperationError("app_unavailable", `This test has no ${platform} app yet. Ask the user to open the app on a ${platform} device, call mobile_testing_wait_for_app with platform "${platform}", pin the bundleId it returns with mobile_testing_set_target mode "add", then run again.`);
+    for (const key of ["ios", "tvos", "android"] as const) {
+      const missing = input.devices.find(device => appKeyOf(device) === key);
+      if (!missing || apps[key]) continue;
+      // An iPhone never runs an Apple TV test, nor the reverse: say so before any device boots.
+      if (key !== "android" && stored && appKeyOf(stored) !== key)
+        throw new ExpectedOperationError("invalid_input", `This test targets ${appKeyOf(stored) === "tvos" ? "Apple TV" : "iPhone and iPad"}, so ${missing.name ?? "this device"} (${key === "tvos" ? "Apple TV" : "iPhone or iPad"}) cannot run it. Pick devices of the test's own OS, or pin an app for ${key === "tvos" ? "Apple TV" : "iOS"} with mobile_testing_set_target mode "add".`);
+      throw new ExpectedOperationError("app_unavailable", `This test has no ${key === "tvos" ? "Apple TV" : key} app yet. Ask the user to open the app on a ${key === "tvos" ? "Apple TV" : key} device, call mobile_testing_wait_for_app with platform "${platformOfAppKey(key)}", pin the bundleId it returns with mobile_testing_set_target mode "add"${key === "tvos" ? ' and appleOs "tvos"' : ""}, then run again.`);
     }
     // Only the devices of this matrix lose the recorder; a recorder on another device keeps its session.
     await devices.releaseOn(input.devices.map(device => device.deviceId)).catch(() => undefined);
@@ -700,9 +714,9 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
       ops: matrix.ops, apps: input.apps, projectPath: input.projectPath,
       runTest: async (lane, deviceId, signal, onProgress) => {
         const result = await runTest(
-          { ...request, bundledTarget: { platform: lane.platform, bundleId: input.apps[lane.platform]!, device: deviceId } },
+          { ...request, bundledTarget: { platform: lane.platform, ...(lane.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: input.apps[appKeyOf(lane)]!, device: deviceId } },
           { release: () => devices.releaseOn([lane.deviceId, deviceId]), onProgress, signal });
-        await attachFailure(lane, result, request.untilSource ?? "", { deviceId, platform: lane.platform, projectPath: input.projectPath, runtimeRoot: project.runtime.root, bundleId: input.apps[lane.platform]!, physical: lane.kind === "physical" && lane.platform === "ios" });
+        await attachFailure(lane, result, request.untilSource ?? "", { deviceId, platform: lane.platform, projectPath: input.projectPath, runtimeRoot: project.runtime.root, bundleId: input.apps[appKeyOf(lane)]!, physical: lane.kind === "physical" && lane.platform === "ios" });
         return result;
       },
     });

@@ -196,3 +196,20 @@ test("an Apple TV simulator is a tvos matrix device on platform ios", () => {
   assert.equal(tv.appleOs, "tvos");
   assert.equal(phone.appleOs, undefined);
 });
+
+import { matrixDeviceUnavailable } from "../src/testing-matrix.ts";
+
+test("an iPhone never runs an Apple TV test and the reverse", () => {
+  assert.match(matrixDeviceUnavailable({ platform: "ios" }, { tvos: "org.tv" })!, /Apple TV/);
+  assert.match(matrixDeviceUnavailable({ platform: "ios", appleOs: "tvos" }, { ios: "org.phone" })!, /iPhone/);
+  assert.equal(matrixDeviceUnavailable({ platform: "ios", appleOs: "tvos" }, { ios: "org.phone", tvos: "org.tv" }), undefined);
+  assert.equal(matrixDeviceUnavailable({ platform: "android" }, { tvos: "org.tv" }), undefined);
+  assert.equal(matrixDeviceUnavailable({ platform: "ios" }, {}), undefined, "no app at all is the existing missing-app note, not an OS mismatch");
+});
+
+test("the lane label counts finished calls, not a focus loop's attempts", () => {
+  const plan = { calls: [3, 5, 6], loops: new Set([5]) };
+  const progress = [{ stepIndex: 0, phase: "end" as const, status: "passed" }, { stepIndex: 1, phase: "end" as const, status: "failed" }, { stepIndex: 2, phase: "end" as const, status: "failed" }, { stepIndex: 3, phase: "start" as const }];
+  const lane = { runId: "r", deviceId: "d", deviceName: "TV", platform: "ios" as const, state: "running" as const, progress };
+  assert.equal(laneLabel(lane, 3, plan), "Running step 2 of 3");
+});

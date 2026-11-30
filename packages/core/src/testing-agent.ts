@@ -754,7 +754,7 @@ export class TestingAgentRecordings {
         // Never replaces: a name that is taken is a test the user or an earlier run already made.
         const written = await writeTestFile(session.target.projectPath, relativePath, source, false);
         if (!written.written) continue;
-        await writeTestTarget(session.target.projectPath, relativePath, { platform: session.target.platform, bundleId: session.target.bundleId });
+        await writeTestTarget(session.target.projectPath, relativePath, { platform: session.target.platform, ...(session.target.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: session.target.bundleId });
         session.savedPath = relativePath;
         return { relativePath };
       }

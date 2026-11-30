@@ -21,9 +21,9 @@ async function appsIn(directory: string): Promise<string[]> {
 }
 
 /** The device product directories under the build roots: `*-iphoneos`, or `*-appletvos` for an Apple TV. */
-export async function deviceProductDirectories(projectPath?: string, home = homedir(), os: AppleOs = "ios"): Promise<string[]> {
+export async function deviceProductDirectories(projectPath?: string, home = homedir(), os: AppleOs = "ios", simulator = false): Promise<string[]> {
   const products: string[] = [];
-  const suffixes = xcodeSdkSuffixes(os);
+  const suffixes = simulator ? [os === "tvos" ? "-appletvsimulator" : "-iphonesimulator"] : xcodeSdkSuffixes(os);
   const productsOf = async (root: string) => {
     for (const configuration of await readdir(root).catch(() => [] as string[])) {
       if (suffixes.some(suffix => configuration.endsWith(suffix))) products.push(join(root, configuration));
@@ -39,9 +39,14 @@ export function findDeviceBuild(appId: string, commands: Pick<Commands, "run">, 
   return findBuild(os, appId, commands, projectPath, home);
 }
 
-async function findBuild(os: AppleOs, appId: string, commands: Pick<Commands, "run">, projectPath?: string, home?: string): Promise<string | undefined> {
+/** A simulator build (`Debug-appletvsimulator`, `Debug-iphonesimulator`) of the app, for installing on a simulator that lacks it. */
+export function findSimulatorBuild(appId: string, commands: Pick<Commands, "run">, projectPath?: string, home?: string, os: AppleOs = "ios"): Promise<string | undefined> {
+  return findBuild(os, appId, commands, projectPath, home, true);
+}
+
+async function findBuild(os: AppleOs, appId: string, commands: Pick<Commands, "run">, projectPath?: string, home?: string, simulator = false): Promise<string | undefined> {
   const candidates: { path: string; time: number }[] = [];
-  for (const directory of await deviceProductDirectories(projectPath, home, os)) {
+  for (const directory of await deviceProductDirectories(projectPath, home, os, simulator)) {
     for (const app of await appsIn(directory)) candidates.push({ path: app, time: await modified(app) });
   }
   candidates.sort((a, b) => b.time - a.time);

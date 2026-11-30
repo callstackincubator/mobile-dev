@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { nativeSourceTargetsTvOS, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { appKeyOf, nativeSourceTargetsTvOS, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import { chooseProjectFolder } from "./project-folder-dialog.ts";
 import { recordProjectDialog } from "./telemetry.ts";
@@ -455,7 +455,9 @@ export interface StoredTest {
  * `platform` and `bundleId` are the app it was recorded or first pinned against; `apps` holds the
  * app id the user added for the other platform, so the same test can run there too.
  */
-export interface TestTarget { platform: "ios" | "android"; bundleId: string; apps?: { ios?: string; android?: string } }
+export interface TestTarget { platform: "ios" | "android"; /** `tvos` when the test was recorded on an Apple TV; the engine platform stays `ios`. */ appleOs?: "tvos"; bundleId: string; apps?: { ios?: string; android?: string; tvos?: string } }
+
+const APP_KEYS = ["ios", "tvos", "android"] as const;
 
 const TARGETS_FILE = "targets.json";
 
@@ -464,12 +466,14 @@ const validAppId = (value: unknown): value is string => typeof value === "string
 function validTarget(value: unknown): TestTarget | undefined {
   const entry = value as Partial<TestTarget> | null;
   if (!(entry?.platform === "ios" || entry?.platform === "android") || !validAppId(entry.bundleId)) return undefined;
-  const apps: { ios?: string; android?: string } = {};
-  for (const platform of ["ios", "android"] as const) {
-    const id = entry.apps?.[platform];
-    if (platform !== entry.platform && validAppId(id)) apps[platform] = id;
+  const appleOs = entry.platform === "ios" && entry.appleOs === "tvos" ? "tvos" as const : undefined;
+  const own = appKeyOf({ platform: entry.platform, appleOs });
+  const apps: NonNullable<TestTarget["apps"]> = {};
+  for (const key of APP_KEYS) {
+    const id = entry.apps?.[key];
+    if (key !== own && validAppId(id)) apps[key] = id;
   }
-  return { platform: entry.platform, bundleId: entry.bundleId, ...(Object.keys(apps).length > 0 ? { apps } : {}) };
+  return { platform: entry.platform, ...(appleOs ? { appleOs } : {}), bundleId: entry.bundleId, ...(Object.keys(apps).length > 0 ? { apps } : {}) };
 }
 
 async function readTargets(root: string): Promise<Record<string, TestTarget>> {
@@ -502,18 +506,18 @@ export async function writeTestTarget(projectPath: string, relativePath: string,
   if (project.runtimeMode !== "bundled") return false;
   const file = await resolveTestPath(root, relativePath);
   if (!(await isFile(file))) throw new ExpectedOperationError("invalid_input", "Save the test before pinning an app to it.");
-  const checked = validTarget({ platform: target.platform, bundleId: target.bundleId });
+  const checked = validTarget({ platform: target.platform, appleOs: target.appleOs, bundleId: target.bundleId });
   if (!checked) throw new ExpectedOperationError("invalid_input", "Choose an iOS or Android app identifier.");
   await changeTargets(root, targets => {
     const current = targets[relativePath];
     // "add" gives the test an app on a second platform and leaves the recorded one in place.
-    if (mode === "add" && current && current.platform !== checked.platform) {
-      targets[relativePath] = { ...current, apps: { ...current.apps, [checked.platform]: checked.bundleId } };
+    if (mode === "add" && current && appKeyOf(current) !== appKeyOf(checked)) {
+      targets[relativePath] = { ...current, apps: { ...current.apps, [appKeyOf(checked)]: checked.bundleId } };
       return;
     }
     // Replacing the recorded app on its own platform keeps the one added for the other; a
     // recorded app on another platform is a different test, so nothing of the old pin stays.
-    const kept = current?.platform === checked.platform ? current.apps : undefined;
+    const kept = current && appKeyOf(current) === appKeyOf(checked) ? current.apps : undefined;
     targets[relativePath] = { ...checked, ...(kept ? { apps: kept } : {}) };
   });
   storedTestsRevision += 1;

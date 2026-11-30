@@ -40,3 +40,13 @@ export function targetForDevice<T extends { platform?: string; appleOs?: AppleOs
   if (platform === "android") return onPlatform[0];
   return onPlatform.find(target => (target.appleOs ?? "ios") === os);
 }
+
+/** Which app a device runs: an iPhone/iPad app, an Apple TV app or an Android app. A test pins one app id per key. */
+export type AppKey = "ios" | "tvos" | "android";
+
+export function appKeyOf(target: { platform: "ios" | "android"; appleOs?: AppleOs | undefined }): AppKey {
+  return target.platform === "ios" && target.appleOs === "tvos" ? "tvos" : target.platform;
+}
+
+/** The engine platform an app key runs on: tvOS is driven through the iOS engine. */
+export function platformOfAppKey(key: AppKey): "ios" | "android" { return key === "android" ? "android" : "ios"; }

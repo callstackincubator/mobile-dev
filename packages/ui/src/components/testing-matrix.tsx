@@ -4,7 +4,8 @@ import { TestingNote } from "./testing-note";
 import { platformLabel } from "../testing-panel.ts";
 import type { TestingPanel } from "../testing-panel.ts";
 import type { DeviceAppsStore } from "../device-apps.ts";
-import { MAX_MATRIX_LIMIT, isTerminalLane, laneDuration, laneLabel, matrixFinished, matrixSummary } from "../testing-matrix.ts";
+import { appKeyOf } from "@mobile-dev/shared/apple-os.ts";
+import { MAX_MATRIX_LIMIT, isTerminalLane, matrixDeviceUnavailable, laneDuration, laneLabel, matrixFinished, matrixSummary } from "../testing-matrix.ts";
 import type { MatrixDeviceOption, MatrixLane } from "../testing-matrix.ts";
 import { formatRunDuration } from "../test-recorder.ts";
 import { Badge } from "./ui/badge.tsx";
@@ -14,16 +15,18 @@ import { Label } from "./ui/label.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/base-select.tsx";
 
 /** One row of the checklist: a checkbox, the device, and what is true of it right now. */
-function DeviceRow({ device, checked, busy, appMissing, onToggle }: { device: MatrixDeviceOption; checked: boolean; busy: boolean; appMissing: boolean; onToggle: (value: boolean) => void }) {
+function DeviceRow({ device, checked, busy, appMissing, unavailable, onToggle }: { device: MatrixDeviceOption; checked: boolean; busy: boolean; appMissing: boolean; /** Why this device cannot run the test, when its OS does not match. */ unavailable?: string | undefined; onToggle: (value: boolean) => void }) {
   const id = `matrix-${device.deviceId}`;
   return <li className="flex items-center gap-2 py-1.5" data-matrix-device={device.deviceId}>
-    <input id={id} type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked} disabled={busy || (device.kind === "physical" && !device.booted && !checked) || (appMissing && !checked)} onChange={event => onToggle(event.target.checked)} />
+    <input id={id} type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked} disabled={busy || (device.kind === "physical" && !device.booted && !checked) || (appMissing && !checked) || (unavailable !== undefined && !checked)} onChange={event => onToggle(event.target.checked)} />
     <Label htmlFor={id} className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm font-normal">
       <span className="truncate">{device.name}</span>
       {device.kind === "physical" && <Badge variant="outline">Device</Badge>}
       {device.runtime && <span className="shrink-0 text-xs text-muted-foreground">{device.runtime}</span>}
     </Label>
+    {unavailable && <span className="sr-only">{unavailable}</span>}
     <span className="flex shrink-0 items-center gap-1">
+      {unavailable && <Badge variant="outline" title={unavailable} data-matrix-unavailable>Unavailable</Badge>}
       {busy && <Badge variant="outline">Busy</Badge>}
       <Badge variant="ghost" className={device.booted ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground"}>{device.kind === "physical" ? device.connectionState : device.booted ? "Booted" : "Off"}</Badge>
       {device.booted && device.installed !== undefined && <Badge variant="ghost" title={device.installed ? "The app is on this device." : device.kind === "physical" ? "Not installed. A device build already on this Mac is installed when the run starts; otherwise build it with `npx expo run:ios --device`." : "Not installed. It will be copied from another booted device that has it."}
@@ -72,16 +75,17 @@ export function MatrixDevices({ panel }: { panel: TestingPanel }) {
   const toggle = (id: string, value: boolean) => panel.setMatrixSelection(value ? [...state.matrixSelected, id] : state.matrixSelected.filter(entry => entry !== id));
   if (!enabled) return <TestingNote data-matrix-disabled>Running on several devices is not available yet.</TestingNote>;
   const only = panel.matrixPlatform;
-  const groups = ([["iOS", "ios"], ["Android", "android"]] as const)
-    .filter(([, platform]) => !only || platform === only)
-    .map(([label, platform]) => [label, state.matrixDevices.filter(device => device.platform === platform)] as const);
+  // Apple TV simulators are their own group: they run the iOS engine but a different build of the app.
+  const groups = ([["iOS", "ios"], ["Apple TV", "tvos"], ["Android", "android"]] as const)
+    .filter(([, key]) => !only || key === only || (only === "ios" && key === "tvos"))
+    .map(([label, key]) => [label, state.matrixDevices.filter(device => appKeyOf(device) === key), key] as const);
   const count = panel.matrixRunCount;
   return <div className="flex flex-col gap-3" data-testing-matrix>
-    {groups.map(([label, devices]) => devices.length > 0 && <div key={label} className="flex flex-col">
+    {groups.map(([label, devices, key]) => devices.length > 0 && <div key={label} className="flex flex-col">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <ul className="flex flex-col divide-y">{devices.map(device => <DeviceRow key={device.deviceId} device={device} checked={selected.has(device.deviceId)}
-        busy={panel.matrixBusy(device.deviceId)} appMissing={!apps[device.platform]} onToggle={value => toggle(device.deviceId, value)} />)}</ul>
-      {!apps[devices[0]!.platform] && <div className="pt-1"><TestingNote tone="warning">No {label} app id for this test, so these devices cannot run it.</TestingNote></div>}
+        busy={panel.matrixBusy(device.deviceId)} appMissing={!apps[appKeyOf(device)]} unavailable={matrixDeviceUnavailable(device, apps)} onToggle={value => toggle(device.deviceId, value)} />)}</ul>
+      {!apps[key] && <div className="pt-1"><TestingNote tone="warning">{matrixDeviceUnavailable(devices[0]!, apps) ?? `No ${label} app id for this test, so these devices cannot run it.`}</TestingNote></div>}
     </div>)}
     {only && <TestingNote tone="warning" data-matrix-platform-only>This test was recorded on {platformLabel(only)} and doesn't have an {platformLabel(only === "ios" ? "android" : "ios")} target. To add one, open the app on an {platformLabel(only === "ios" ? "android" : "ios")} device in the mirror and choose Add {platformLabel(only === "ios" ? "android" : "ios")} app.</TestingNote>}
     {state.matrixDevices.length === 0 && <p className="text-xs text-muted-foreground">{state.matrixLoading ? "Looking for devices…" : "No devices found."}</p>}
@@ -112,7 +116,7 @@ function LaneRow({ panel, lane, selected, mirrored, totalSteps }: { panel: Testi
       <SmartphoneIcon className={`size-3.5 shrink-0 ${mirrored ? "text-primary" : "text-muted-foreground"}`} />
       <span className="min-w-0 flex-1 truncate text-sm">{lane.deviceName}</span>
       {lane.kind === "physical" && <Badge variant="outline">Device</Badge>}
-      <Badge variant="ghost" className={LANE_TONE[lane.state]}>{active && lane.state !== "queued" && <LoaderCircleIcon className="animate-spin" />}{laneLabel(lane, totalSteps)}</Badge>
+      <Badge variant="ghost" className={LANE_TONE[lane.state]}>{active && lane.state !== "queued" && <LoaderCircleIcon className="animate-spin" />}{laneLabel(lane, totalSteps, panel.matrixPlan)}</Badge>
       <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{duration === undefined ? "" : formatRunDuration(duration)}</span>
     </button>
     <Button type="button" size="icon-xs" variant="ghost" aria-label={`Cancel ${lane.deviceName}`} disabled={!active} onClick={() => void panel.cancelMatrix(lane.deviceId)}><XIcon /></Button>

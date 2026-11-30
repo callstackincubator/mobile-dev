@@ -1,9 +1,106 @@
 /** A saved test has source but no recorder step data; edit its awaited call lines in a working copy. */
 export type StoredTestStep = { line: number; label: string };
 
+/**
+ * The lines the runner reports a step for, in order, and which of them are focus loops.
+ *
+ * A remote `press` goes straight to the device session, so the runner reports no step for it, and
+ * the helpers a remote recording defines are not calls of the test at all. `pressUntilFocused` is the
+ * opposite: one line, but a loop of `toBeFocused` assertions, so it is one or more runner steps.
+ */
+export type CallPlan = { calls: readonly number[]; loops: ReadonlySet<number> };
+
+export function storedTestCallPlan(source: string): CallPlan {
+  const calls: number[] = [];
+  const loops = new Set<number>();
+  let inHelper = false;
+  source.split("\n").forEach((line, index) => {
+    if (/^const\s+pressUntilFocused\b/.test(line)) inHelper = true;
+    else if (inHelper) { if (/^\};?\s*$/.test(line)) inHelper = false; return; }
+    if (!/^\s*await\b/.test(line)) return;
+    if (/^\s*await\s+press\s*\(/.test(line)) return;
+    calls.push(index + 1);
+    if (/^\s*await\s+pressUntilFocused\s*\(/.test(line)) loops.add(index + 1);
+  });
+  return { calls, loops };
+}
+
 /** Every awaited call line, including app.open, in the order the runner indexes them. */
-export function storedTestCallLines(source: string): number[] {
-  return source.split("\n").flatMap((line, index) => /^\s*await\b/.test(line) ? [index + 1] : []);
+export function storedTestCallLines(source: string): number[] { return [...storedTestCallPlan(source).calls]; }
+
+export type RunLineMark = "running" | "passed" | "failed";
+type ProgressEntry = { stepIndex: number; phase: "start" | "end"; status?: string; error?: string };
+const failedStatus = (status: string | undefined) => status === "failed" || status === "timedOut";
+
+/**
+ * Live progress as marks on lines, and how many calls have finished.
+ *
+ * Without a focus loop the runner's step index is the call's position. A loop reports a step per
+ * attempt, so the index drifts: entries are followed in order instead, a failed attempt of a loop
+ * stays running (the next press may land), and the first pass ends the call. A loop that gives up
+ * is only known from the report, which reconciles it.
+ */
+export function planProgress(entries: readonly ProgressEntry[], plan: CallPlan): { marks: Record<number, RunLineMark>; done: number; error?: string } {
+  const marks: Record<number, RunLineMark> = {};
+  let error: string | undefined;
+  if (plan.loops.size === 0) {
+    const ended = new Set<number>();
+    for (const entry of entries) {
+      const line = plan.calls[entry.stepIndex];
+      if (line === undefined) continue;
+      if (entry.phase === "start") { marks[line] = "running"; continue; }
+      ended.add(entry.stepIndex);
+      marks[line] = failedStatus(entry.status) ? "failed" : "passed";
+      if (marks[line] === "failed" && !error) error = entry.error ?? `${entry.status} at line ${line}`;
+    }
+    return { marks, done: ended.size, ...(error ? { error } : {}) };
+  }
+  let position = 0;
+  for (const entry of entries) {
+    const line = plan.calls[position];
+    if (line === undefined) break;
+    if (entry.phase === "start") { marks[line] = "running"; continue; }
+    if (plan.loops.has(line) && failedStatus(entry.status)) { marks[line] = "running"; continue; }
+    marks[line] = failedStatus(entry.status) ? "failed" : "passed";
+    if (marks[line] === "failed" && !error) error = entry.error ?? `${entry.status} at line ${line}`;
+    position += 1;
+  }
+  return { marks, done: position, ...(error ? { error } : {}) };
+}
+
+/**
+ * The finished report as marks on lines. Steps the report places on a helper's own line (the
+ * `toBeFocused` attempts inside `pressUntilFocused`) belong to the loop call before the next
+ * step: the call passed if an attempt did, and failed if none did.
+ */
+export function planReport(steps: readonly { line: number; status: string; error?: string }[], plan: CallPlan): { marks: Record<number, RunLineMark>; error?: string } {
+  const marks: Record<number, RunLineMark> = {};
+  const calls = new Set(plan.calls);
+  const groups = new Map<number, { passed: boolean; error?: string }>();
+  let error: string | undefined;
+  let last = 0;
+  for (const step of steps) {
+    if (plan.loops.size > 0 && !calls.has(step.line)) {
+      const loop = [...plan.loops].filter(line => line > last).sort((a, b) => a - b)[0];
+      if (loop === undefined) continue;
+      const group = groups.get(loop) ?? { passed: false };
+      if (step.status === "passed") group.passed = true; else group.error = step.error ?? `${step.status} at line ${loop}`;
+      groups.set(loop, group);
+      continue;
+    }
+    last = step.line;
+    const mark: RunLineMark = failedStatus(step.status) ? "failed" : "passed";
+    // A retried line reports more than once; a failure is the one worth keeping.
+    if (marks[step.line] === "failed") continue;
+    marks[step.line] = mark;
+    if (mark === "failed" && !error) error = step.error ?? `${step.status} at line ${step.line}`;
+  }
+  for (const [line, group] of groups) {
+    if (marks[line] === "failed") continue;
+    marks[line] = group.passed ? "passed" : "failed";
+    if (!group.passed && !error) error = group.error;
+  }
+  return { marks, ...(error ? { error } : {}) };
 }
 
 export function storedTestSteps(source: string): StoredTestStep[] {

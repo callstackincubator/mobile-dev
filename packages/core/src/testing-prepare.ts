@@ -11,14 +11,15 @@ import type { TestRunProgress, TestRunResult } from "./testing-run.ts";
 import { listIosDevices } from "./ios-devices.ts";
 import { ensureIosSigning } from "./ios-signing.ts";
 import { coreDeviceLaunchCode, coreDeviceLaunchHint } from "./coredevice-errors.ts";
-import { appleOsOfPlatformName, appleOsOfRuntime, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
-import { findDeviceBuild } from "./ios-device-build.ts";
+import { appKeyOf, appleOsOfPlatformName, appleOsOfRuntime, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { findDeviceBuild, findSimulatorBuild } from "./ios-device-build.ts";
+import { tvosSceneLaunchIssue } from "./tvos-scene.ts";
 
 /** Home screens and system UI, which are never the app to record. */
 export const LAUNCHER_APP = /^com\.apple\.springboard$|^com\.apple\.PineBoard$|^com\.android\.systemui$|launcher/i;
 
 /** The per-platform app ids of a matrix request: a project may use different ones on each platform. */
-export interface MatrixAppIds { ios?: string; android?: string }
+export type MatrixAppIds = Partial<Record<AppKey, string>>;
 
 /** What preparing a device needs from the machine; faked in tests. */
 export interface PhysicalDeviceOps {
@@ -51,7 +52,14 @@ export interface DeviceOps {
   copyApp(platform: MatrixPlatform, from: string, to: string, appId: string, signal: AbortSignal): Promise<void>;
   launch(platform: MatrixPlatform, deviceId: string, appId: string): Promise<void>;
   /** The booted devices of a platform, for finding the one the user opened an app on. */
-  bootedDevices?(platform: MatrixPlatform): Promise<{ deviceId: string; name: string }[]>;
+  bootedDevices?(platform: MatrixPlatform): Promise<{ deviceId: string; name: string; appleOs?: AppleOs }[]>;
+  /**
+   * An Apple TV simulator only: installs a simulator build of the app that is already on this Mac
+   * (`Debug-appletvsimulator`). Resolves "no_build" when none matches. An iPhone build cannot be copied across.
+   */
+  installBuild?(deviceId: string, appId: string, os: AppleOs, options?: { projectPath?: string }): Promise<"installed" | "no_build">;
+  /** Apple TV only: why the installed app would exit at launch on this runtime (tvOS 27 without UIScene), or undefined. */
+  launchIssue?(deviceId: string, appId: string): Promise<string | undefined>;
   /** The bundle id or package of the app in the foreground, or null when none is. */
   foregroundApp?(platform: MatrixPlatform, deviceId: string): Promise<string | null>;
 }
@@ -79,8 +87,8 @@ export interface LaneExecutorDeps {
 export function createLaneExecutor(deps: LaneExecutorDeps): LaneExecutor {
   return {
     async prepare(lane, lanes, signal, setState) {
-      const appId = deps.apps[lane.platform];
-      if (!appId) throw new ExpectedOperationError("invalid_input", `No ${lane.platform === "ios" ? "iOS bundle id" : "Android package"} was given for this run, so ${lane.deviceName} cannot run it.`);
+      const appId = deps.apps[appKeyOf(lane)];
+      if (!appId) throw new ExpectedOperationError("invalid_input", `No ${lane.appleOs === "tvos" ? "Apple TV bundle id" : lane.platform === "ios" ? "iOS bundle id" : "Android package"} was given for this run, so ${lane.deviceName} cannot run it.`);
       let deviceId = lane.deviceId;
       if (lane.kind === "physical" && lane.platform === "android") {
         const physical = deps.ops.physicalAndroid;
@@ -124,8 +132,16 @@ export function createLaneExecutor(deps: LaneExecutorDeps): LaneExecutor {
       if (!await deps.ops.hasApp(lane.platform, deviceId, appId)) {
         setState("installing");
         const source = await findSource(deps.ops, lane, lanes, deviceId, appId);
-        if (!source) throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no other booted device has it to copy. Build and install it once, then run again.`);
-        await deps.ops.copyApp(lane.platform, source, deviceId, appId, signal);
+        if (source) await deps.ops.copyApp(lane.platform, source, deviceId, appId, signal);
+        else if (lane.appleOs === "tvos") {
+          // An iPhone's copy is the wrong build for an Apple TV, so the only other source is a simulator build on this Mac.
+          const result = deps.ops.installBuild ? await deps.ops.installBuild(deviceId, appId, "tvos", { projectPath: deps.projectPath }) : "no_build";
+          if (result === "no_build") throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no Apple TV simulator build of it was found on this Mac (Debug-appletvsimulator). Build it for an Apple TV simulator and install it once, then run again.`);
+        } else throw new ExpectedOperationError("app_unavailable", `App not installed: ${appId} is not on ${lane.deviceName}, and no other booted device has it to copy. Build and install it once, then run again.`);
+      }
+      if (lane.appleOs === "tvos") {
+        const issue = await deps.ops.launchIssue?.(deviceId, appId);
+        if (issue) throw new ExpectedOperationError("app_unavailable", issue);
       }
       signal.throwIfAborted();
       if (!deps.projectMode) await deps.ops.launch(lane.platform, deviceId, appId);
@@ -151,14 +167,17 @@ async function findSource(ops: DeviceOps, lane: Lane, lanes: readonly Lane[], ow
   };
   for (const other of lanes) {
     // A phone is never a source: a copy would need its container, which a phone does not give out.
-    if (other.runId === lane.runId || other.platform !== lane.platform || other.kind === "physical") continue;
+    if (other.runId === lane.runId || other.platform !== lane.platform || other.kind === "physical" || sameAppleOs(other, lane) === false) continue;
     const candidate = other.resolvedDeviceId ?? other.deviceId;
     if (await usable(candidate)) return candidate;
   }
   const booted = await ops.bootedDevices?.(lane.platform).catch(() => []) ?? [];
-  for (const device of booted) if (await usable(device.deviceId)) return device.deviceId;
+  // An iPhone's build does not run on an Apple TV and the reverse, so only a device of the lane's own OS is a source.
+  for (const device of booted) if ((device.appleOs ?? "ios") === (lane.appleOs ?? "ios") && await usable(device.deviceId)) return device.deviceId;
   return undefined;
 }
+
+function sameAppleOs(a: { appleOs?: AppleOs }, b: { appleOs?: AppleOs }): boolean { return (a.appleOs ?? "ios") === (b.appleOs ?? "ios"); }
 
 /** Devices an Android phone may take the app from: phones of this run, other devices of it, then any booted emulator. */
 async function androidSources(ops: DeviceOps, lane: Lane, lanes: readonly Lane[], own: string, appId: string): Promise<string[]> {
@@ -433,7 +452,26 @@ export function systemDeviceOps(deps: { simulators: Simctl; android: ServeEmu; d
     async launch(platform, deviceId, appId) { await deps.drivers({ platform, deviceId }).launch(appId); },
     async bootedDevices(platform) {
       const status = await (platform === "ios" ? deps.simulators.list() : deps.android.list());
-      return status.devices.flatMap(device => "state" in device && device.state === "Booted" && (device.platform ?? platform) === platform ? [{ deviceId: device.udid, name: device.name }] : []);
+      return status.devices.flatMap(device => "state" in device && device.state === "Booted" && (device.platform ?? platform) === platform
+        ? [{ deviceId: device.udid, name: device.name, ...(platform === "ios" && "runtime" in device && appleOsOfRuntime(device.runtime as string | undefined) === "tvos" ? { appleOs: "tvos" as const } : {}) }] : []);
+    },
+    async installBuild(deviceId, appId, os, options) {
+      const build = await findSimulatorBuild(appId, commands, options?.projectPath, undefined, os);
+      if (!build) return "no_build";
+      await simctl(["install", ios(deviceId), build], 300_000);
+      return "installed";
+    },
+    async launchIssue(deviceId, appId) {
+      const device = await deps.simulators.device(ios(deviceId)).catch(() => undefined);
+      let container: string;
+      try { container = (await simctl(["get_app_container", ios(deviceId), appId, "app"])).trim(); } catch { return undefined; }
+      let hasSceneManifest = true;
+      try { await commands.run("/usr/bin/plutil", ["-extract", "UIApplicationSceneManifest", "raw", "-o", "-", `${container}/Info.plist`], { timeout: 5_000 }); }
+      catch (error) {
+        // plutil exits non-zero for a missing key; an unreadable plist says nothing about the manifest.
+        hasSceneManifest = !/No value at that key path|Could not extract value/i.test(commandOutput(error));
+      }
+      return tvosSceneLaunchIssue({ runtime: device?.runtime, hasSceneManifest, appId });
     },
     foregroundApp: async (platform, deviceId) => deps.foreground ? deps.foreground(platform, deviceId) : null,
   };

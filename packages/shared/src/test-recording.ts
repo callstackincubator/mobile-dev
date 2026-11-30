@@ -1007,7 +1007,7 @@ const REMOTE_HELPER_LINES: EmittedLine[] = [
 ].map(text => ({ text }));
 
 /** One emitted line, and whether the runner will report a step for it. */
-type EmittedLine = { text: string; call?: true };
+type EmittedLine = { text: string; call?: true; loop?: true };
 
 function stepSource(step: RecordedStep): EmittedLine[] {
   // An agent step names no element: there is no selector to be ambiguous, no `nth` to explain and
@@ -1044,7 +1044,7 @@ function stepSource(step: RecordedStep): EmittedLine[] {
     lines.push({ text: `  // Skipped a step on a point with no element.` });
     return lines;
   }
-  lines.push({ text: `  await ${stepExpression(step)};`, call: true });
+  lines.push({ text: `  await ${stepExpression(step)};`, call: true, ...(step.kind === "pressUntilFocused" ? { loop: true as const } : {}) });
   return lines;
 }
 
@@ -1067,6 +1067,8 @@ export type EmittedTest = {
    * The report reconciles it at the end, so a mismatch corrects itself rather than persisting.
    */
   calls: number[];
+  /** The calls that are focus loops: one line, but a runner step per attempt. */
+  loops: number[];
 };
 
 /**
@@ -1118,6 +1120,7 @@ export function emitE2eTestLines(steps: readonly RecordedStep[], options: { titl
     source: lines.map(line => line.text).join("\n"),
     spans,
     calls: lines.flatMap((line, index) => line.call ? [index + 1] : []),
+    loops: lines.flatMap((line, index) => line.loop ? [index + 1] : []),
   };
 }
 

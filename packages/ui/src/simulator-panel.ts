@@ -171,6 +171,10 @@ export function createSimulatorPanel(
   // Opens the agent-device session the TV remote drives. Runs on tvRemoteQueue. Returns false when the
   // device changed or the panel closed while opening, after releasing the session.
   async function ensureTvRemoteSession(deviceId: string): Promise<boolean> {
+    // A release the recorder started may still be closing its session; opening ours now would collide with it.
+    await testRecorder.released();
+    // A run owns the simulator from its first release to its end.
+    if (testRecorder.getSnapshot().run?.state === "running") return false;
     if (tvRemoteDeviceId !== deviceId) {
       const setupStarted = performance.now();
       if (tvRemoteDeviceId) await call("device_close", { session: tvRemoteSession }, { timeout: 30000 });
@@ -228,6 +232,8 @@ export function createSimulatorPanel(
     });
     return tvRemoteQueue;
   }
+
+  testRecorder.registerMirrorRelease(releaseTvRemote);
 
   function sendTvRemote(code: string) {
     const button = remoteButtonForKey(code);
@@ -1131,6 +1137,7 @@ export function createSimulatorPanel(
     dispose() {
       if (disposing) return disposing;
       disposed = true;
+      testRecorder.registerMirrorRelease(undefined);
       cancelTvWarmup();
       detachRecorder();
       window.removeEventListener("keydown", dismissRecorderMenu, true);

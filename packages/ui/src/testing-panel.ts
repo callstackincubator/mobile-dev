@@ -6,15 +6,15 @@ import { captureUiError, countUiEvent, getUiTelemetryAttributes, recordUiTiming 
 import { testRecorder } from "./test-recorder.ts";
 import type { DevicePlatform } from "./test-recorder.ts";
 import type { RecorderTreeSource } from "./test-recorder.ts";
-import { targetForDevice, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { appKeyOf, platformOfAppKey, targetForDevice, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import { PANEL_HEARTBEAT_MS, deviceAppleOs, isRecordableDevice, recordablePlatform } from "@mobile-dev/shared/panel-target.ts";
 import type { ScreenComponent } from "@mobile-dev/shared/screen-annotations.ts";
 import { screenSize } from "@mobile-dev/shared/screen-annotations.ts";
 import { testFileSlug } from "@mobile-dev/shared/test-recording.ts";
-import { branchStoredStepLocator, storedTestCallLines, storedTestUntilSource } from "@mobile-dev/shared/stored-test-steps.ts";
+import { branchStoredStepLocator, storedTestCallPlan, storedTestUntilSource, type CallPlan } from "@mobile-dev/shared/stored-test-steps.ts";
 import type { RecordedStep } from "@mobile-dev/shared/test-recording.ts";
 import type { TestDraftSummary } from "@mobile-dev/shared/test-drafts.ts";
-import { DEFAULT_MATRIX_LIMIT, clampLimit, isTerminalLane, matrixFinished, parseMatrix, parseMatrixDevices, parsePhysicalIosMatrixDevices, readMatrixPreferences, writeMatrixPreferences } from "./testing-matrix.ts";
+import { DEFAULT_MATRIX_LIMIT, clampLimit, isTerminalLane, matrixDeviceUnavailable, matrixFinished, parseMatrix, parseMatrixDevices, parsePhysicalIosMatrixDevices, readMatrixPreferences, writeMatrixPreferences } from "./testing-matrix.ts";
 import type { MatrixDeviceOption, MatrixLane, MatrixView } from "./testing-matrix.ts";
 
 /**
@@ -24,7 +24,7 @@ import type { MatrixDeviceOption, MatrixLane, MatrixView } from "./testing-matri
  * project already holds. A saved recording moves from one to the other, which is the whole reason
  * this exists — the draft is deleted on save, so before this the test left the list entirely.
  */
-export type StoredTestSummary = { relativePath: string; name: string; updatedAt: string; sizeBytes: number; /** The app a Testing Studio test is pinned to, and any app added for the other platform. */ target?: { platform: "ios" | "android"; bundleId: string; apps?: { ios?: string; android?: string } } };
+export type StoredTestSummary = { relativePath: string; name: string; updatedAt: string; sizeBytes: number; /** The app a Testing Studio test is pinned to, and any app added for the other platform. */ target?: { platform: "ios" | "android"; appleOs?: "tvos"; bundleId: string; apps?: Partial<Record<AppKey, string>> } };
 
 /**
  * An agent recording, as the server reports it.
@@ -409,9 +409,10 @@ export class TestingPanel {
       press: async (deviceId, button, durationMs) => {
         await this.call("mobile_testing_press", { deviceId, projectPath, bundleId, button, ...(durationMs === undefined ? {} : { durationMs }) }, 90_000);
       },
-      // Fire and forget: giving the device back must never hold up stopping a recording, and a
-      // release that fails leaves the session for the next `read` to take over.
-      release: () => { void this.call("mobile_testing_release_device", {}, 10000).catch(() => undefined); },
+      // Stopping a recording does not wait for this; whoever takes the device next does. A release
+      // that fails leaves the session for the next `read` to take over.
+      // Returned, so `testRecorder.released()` can wait for it before anything else takes the device.
+      release: () => this.call("mobile_testing_release_device", {}, 10000).then(() => undefined, () => undefined),
     };
   }
 
@@ -1310,7 +1311,7 @@ export class TestingPanel {
    * One poll of the run's live progress. Failures are silent: the run is still going, the report
    * will say what happened, and a progress read that missed is not worth an error banner.
    */
-  private async pollRunProgress(callLines?: readonly number[]) {
+  private async pollRunProgress(plan?: CallPlan) {
     try {
       const response = await this.call("mobile_testing_run_progress", {}, 5_000);
       const data = object(response.structuredContent) ?? {};
@@ -1323,7 +1324,7 @@ export class TestingPanel {
           ...(text(item.status) ? { status: text(item.status) } : {}),
           ...(text(item.error) ? { error: text(item.error) } : {}),
         }));
-      testRecorder.applyRunProgress(entries, callLines);
+      testRecorder.applyRunProgress(entries, plan);
     } catch {
       // See above.
     }
@@ -1409,7 +1410,7 @@ export class TestingPanel {
         if (this.snapshot.tests.some(test => test.relativePath === matrix!.testPath)) await this.openTest(matrix.testPath);
       }
       if (this.disposed || this.snapshot.running) return;
-      this.matrixCallLines = storedTestCallLines(this.snapshot.selectedTestSource);
+      this.matrixCallPlan = storedTestCallPlan(this.snapshot.selectedTestSource);
       this.matrixUntilLine = undefined;
       this.laneSignature = "";
       testRecorder.beginRun();
@@ -1564,15 +1565,22 @@ export class TestingPanel {
   }
 
   /** Every app id the selected Testing Studio test has, per platform: the recorded one and any added one. */
-  get storedApps(): { ios?: string; android?: string } {
+  get storedApps(): Partial<Record<AppKey, string>> {
     const stored = this.storedTarget;
-    return stored ? { ...stored.apps, [stored.platform]: stored.bundleId } : {};
+    return stored ? { ...stored.apps, [appKeyOf(stored)]: stored.bundleId } : {};
   }
 
-  /** The selected Testing Studio test's app on one platform, if it has one there. */
-  storedAppOn(platform: "ios" | "android"): { platform: "ios" | "android"; bundleId: string } | undefined {
-    const bundleId = this.storedApps[platform];
-    return bundleId ? { platform, bundleId } : undefined;
+  /** The selected Testing Studio test's app for one kind of device (iPhone, Apple TV, Android), if it has one. */
+  storedAppOn(key: AppKey): { platform: "ios" | "android"; appleOs?: "tvos"; bundleId: string } | undefined {
+    const bundleId = this.storedApps[key];
+    return bundleId ? { platform: platformOfAppKey(key), ...(key === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId } : undefined;
+  }
+
+  /** The kind of the mirrored device: an Apple TV is its own key, because an iPhone app cannot run on it. */
+  get mirroredAppKey(): AppKey | undefined {
+    const platform = this.mirroredPlatform;
+    const { device } = this.deviceApps.getSnapshot();
+    return platform && device ? appKeyOf({ platform, ...(deviceAppleOs(device) === "tvos" ? { appleOs: "tvos" as const } : {}) }) : undefined;
   }
 
   /** The platform of the mirrored device, when it is one Testing Studio can record and run on. */
@@ -1586,10 +1594,11 @@ export class TestingPanel {
     const { device, foregroundApp } = this.deviceApps.getSnapshot();
     if (!device || !isRecordableDevice(device)) return undefined;
     const platform = recordablePlatform(device);
-    if (foregroundApp?.bundleId) return { platform, bundleId: foregroundApp.bundleId };
+    const appleOs = deviceAppleOs(device) === "tvos" && platform === "ios" ? { appleOs: "tvos" as const } : {};
+    if (foregroundApp?.bundleId) return { platform, ...appleOs, bundleId: foregroundApp.bundleId };
     // An Apple app in front reaches the panel as a pid alone; the server named it when it read the targets.
     const read = this.noProject && foregroundApp?.pid && this.studioForegroundKey === `pid:${foregroundApp.pid}` && this.snapshot.targetSource === "foreground" ? this.target : undefined;
-    return read?.bundleId && read.platform === platform ? { platform, bundleId: read.bundleId } : undefined;
+    return read?.bundleId && read.platform === platform ? { platform, ...appleOs, bundleId: read.bundleId } : undefined;
   }
 
   /** Why Run is unavailable for a selected Testing Studio test, or "": it needs a pinned app or one in front. */
@@ -1597,10 +1606,11 @@ export class TestingPanel {
     if (this.snapshot.runtimeMode !== "bundled" || !this.snapshot.selectedTestPath) return "";
     const pinned = this.storedTarget;
     if (!pinned) return this.foregroundTarget ? "" : "This test has no app yet. Open the app in the mirror to run it; Testing Studio will pin it.";
-    const mirrored = this.mirroredPlatform;
-    if (mirrored && !this.storedAppOn(mirrored)) {
-      const recorded = platformLabel(pinned.platform), other = platformLabel(mirrored);
-      const back = pinned.platform === "ios" ? "an iOS simulator" : "an Android emulator";
+    const mirroredKey = this.mirroredAppKey;
+    if (mirroredKey && !this.storedAppOn(mirroredKey)) {
+      const label = (key: AppKey) => key === "tvos" ? "Apple TV" : platformLabel(platformOfAppKey(key));
+      const recorded = label(appKeyOf(pinned)), other = label(mirroredKey);
+      const back = appKeyOf(pinned) === "tvos" ? "an Apple TV simulator" : pinned.platform === "ios" ? "an iOS simulator" : "an Android emulator";
       // With this platform's app in front, the note carries the Add button; without it, the app has to be opened first.
       return this.foregroundTarget
         ? `This test was recorded on ${recorded} and has no ${other} app yet. Add ${this.foregroundTarget.bundleId}, the app in front, to run it here too.`
@@ -1614,7 +1624,7 @@ export class TestingPanel {
   /** Whether the run hint can offer to add the app in front as this test's app on the mirrored platform. */
   get canAddForegroundApp(): boolean {
     const pinned = this.storedTarget, front = this.foregroundTarget;
-    return this.snapshot.runtimeMode === "bundled" && Boolean(pinned && front) && front!.platform !== pinned!.platform && !this.storedAppOn(front!.platform) && !this.snapshot.running;
+    return this.snapshot.runtimeMode === "bundled" && Boolean(pinned && front) && appKeyOf(front!) !== appKeyOf(pinned!) && !this.storedAppOn(appKeyOf(front!)) && !this.snapshot.running;
   }
 
   /** The platform and bundle id sent with a save, so a Testing Studio test is pinned to the app it was recorded against. */
@@ -1622,7 +1632,7 @@ export class TestingPanel {
     // Testing Studio's `targets` can lag the mirror, so the app actually in front wins.
     const target = this.snapshot.runtimeMode === "bundled" ? this.foregroundTarget ?? this.target : this.target;
     return this.snapshot.runtimeMode === "bundled" && (target?.platform === "ios" || target?.platform === "android") && target.bundleId
-      ? { platform: target.platform, bundleId: target.bundleId } : {};
+      ? { platform: target.platform, ...("appleOs" in target && target.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: target.bundleId } : {};
   }
 
   /**
@@ -1634,7 +1644,7 @@ export class TestingPanel {
     const target = this.foregroundTarget;
     if (!projectPath || !relativePath || !target || this.snapshot.running) return;
     const stored = this.storedTarget;
-    const mode = stored && stored.platform !== target.platform ? "add" : "replace";
+    const mode = stored && appKeyOf(stored) !== appKeyOf(target) ? "add" : "replace";
     try {
       await this.call("mobile_testing_set_target", { projectPath, relativePath, ...target, mode }, 10_000);
       await this.refreshTests();
@@ -1643,11 +1653,15 @@ export class TestingPanel {
     }
   }
 
-  private bundledRunArguments(pinned?: { platform: "ios" | "android"; bundleId: string }) {
+  private bundledRunArguments(pinned?: { platform: "ios" | "android"; appleOs?: "tvos"; bundleId: string }) {
     if (this.snapshot.runtimeMode !== "bundled") return {};
     const target = pinned ?? this.target;
+    // An Apple TV run is pinned to the mirrored simulator: the runner would otherwise take any booted iOS device.
+    const tvos = (pinned?.appleOs ?? (this.target && "appleOs" in this.target ? this.target.appleOs : undefined)) === "tvos";
+    const tvDevice = tvos ? this.deviceApps.getSnapshot().device : undefined;
     return {
       ...(target?.platform === "ios" || target?.platform === "android" ? { platform: target.platform } : {}),
+      ...(tvos ? { appleOs: "tvos" as const, ...(tvDevice ? { deviceId: tvDevice.udid } : {}) } : {}),
       ...(target?.bundleId ? { bundleId: target.bundleId } : {}),
       ...(this.snapshot.modelPreference ? { model: this.snapshot.modelPreference } : {}),
     };
@@ -1662,11 +1676,11 @@ export class TestingPanel {
     return false;
   }
 
-  private finishRun(data: Record<string, unknown>, calls: readonly number[]) {
+  private finishRun(data: Record<string, unknown>, plan: CallPlan | undefined) {
     const steps = (Array.isArray(data.steps) ? data.steps : []).flatMap(item => {
       const step = object(item);
       if (!step) return [];
-      const line = typeof step.line === "number" ? step.line : typeof step.stepIndex === "number" ? calls[step.stepIndex] : undefined;
+      const line = typeof step.line === "number" ? step.line : typeof step.stepIndex === "number" ? plan?.calls[step.stepIndex] : undefined;
       if (line === undefined || line <= 0) return [];
       return [{ line, status: text(step.status), ...(text(step.error) ? { error: text(step.error) } : {}) }];
     });
@@ -1674,7 +1688,7 @@ export class TestingPanel {
     testRecorder.finishRun({ status, steps,
       ...(text(data.error) ? { error: text(data.error) } : {}),
       ...(text(data.output) ? { output: text(data.output) } : {}),
-      ...(typeof data.durationMs === "number" && Number.isFinite(data.durationMs) ? { durationMs: data.durationMs } : {}) });
+      ...(typeof data.durationMs === "number" && Number.isFinite(data.durationMs) ? { durationMs: data.durationMs } : {}) }, plan);
     countUiEvent(status === "passed" ? "ui.testing.run_passed" : "ui.testing.run_failed");
   }
 
@@ -1690,7 +1704,7 @@ export class TestingPanel {
     // with no app yet takes the one in front and keeps it, so later runs are pinned.
     // A test with an app on both platforms runs the one for the mirrored device's platform.
     const stored = this.storedTarget;
-    const mirrored = this.mirroredPlatform;
+    const mirrored = this.mirroredAppKey;
     const pinned = stored && mirrored ? this.storedAppOn(mirrored) : stored;
     const runTarget = pinned ?? (stored ? undefined : this.foregroundTarget);
     // A pinned test with no app for the mirrored phone's platform must not fall through to an unpinned
@@ -1701,7 +1715,7 @@ export class TestingPanel {
       return;
     }
     if (this.snapshot.runtimeMode === "bundled" && !runTarget) return;
-    if (this.runsOnMatrix) { await this.runMatrix({ relativePath, source: untilSource, ...(untilLine === undefined ? {} : { untilLine }), callLines: storedTestCallLines(source) }); return; }
+    if (this.runsOnMatrix) { await this.runMatrix({ relativePath, source: untilSource, ...(untilLine === undefined ? {} : { untilLine }), callPlan: storedTestCallPlan(source) }); return; }
     this.update({ running: true, error: null });
     if (pinned && this.deviceApps.getSnapshot().foregroundApp?.bundleId !== pinned.bundleId) {
       try {
@@ -1713,16 +1727,17 @@ export class TestingPanel {
       }
     }
     testRecorder.clearRun();
-    this.runPlatform = runTarget?.platform ?? mirrored;
+    this.runPlatform = runTarget?.platform ?? this.mirroredPlatform;
     testRecorder.beginRun(untilLine);
     if (untilLine !== undefined) countUiEvent("ui.testing.run_until");
     const startedAt = performance.now(), telemetryContext = getUiTelemetryAttributes();
     // A saved project test has no recorder steps to supply `emitted.calls`, so map the runner's
     // step indexes against the awaited calls in the source currently shown in the preview.
-    const callLines = storedTestCallLines(source);
+    const callLines = storedTestCallPlan(source);
     const poll = setInterval(() => { void this.pollRunProgress(callLines); }, 400);
     try {
       await this.stageWrite;
+      await testRecorder.releaseForRun();
       await this.call("mobile_testing_release_device", {}, 30_000).catch(() => undefined);
       // The server pins before the run starts, so the badge shows it now rather than when the run ends.
       if (!stored && runTarget && this.snapshot.runtimeMode === "bundled") this.notePinned(relativePath, runTarget);
@@ -1784,6 +1799,7 @@ export class TestingPanel {
     // A recording left armed would read the tree mid-run and take the session straight back.
     testRecorder.stop();
     try {
+      await testRecorder.releaseForRun();
       await this.call("mobile_testing_release_device", {}, 30_000);
     } catch {
       // A release that fails is still worth running through: the tool releases again before it
@@ -1795,7 +1811,7 @@ export class TestingPanel {
     // The run's own tool call is one request and one response, so progress comes from polling a
     // second tool while it is in flight. See `mobile_testing_run_progress`.
     const callLines = testRecorder.getSnapshot().sourceOverride !== undefined
-      ? storedTestCallLines(testRecorder.source) : testRecorder.emitted.calls;
+      ? storedTestCallPlan(testRecorder.source) : { calls: testRecorder.emitted.calls, loops: new Set(testRecorder.emitted.loops) };
     const poll = setInterval(() => { void this.pollRunProgress(callLines); }, 400);
     try {
       const response = await this.call("mobile_testing_run_test", {
@@ -1871,30 +1887,36 @@ export class TestingPanel {
   }
 
   /** Project mode: the config target each platform's lanes run, so the server uses the selected one. */
-  private matrixProjectTargets(): { ios?: string; android?: string } {
-    const targets: { ios?: string; android?: string } = {};
+  private matrixProjectTargets(): Partial<Record<AppKey, string>> {
+    const targets: Partial<Record<AppKey, string>> = {};
     for (const entry of this.matrixTargetOrder()) {
       const platform = entry.platform;
-      if ((platform === "ios" || platform === "android") && entry.bundleId && !targets[platform]) targets[platform] = entry.name;
+      if ((platform === "ios" || platform === "android") && entry.bundleId) {
+        const key = appKeyOf({ platform, ...(entry.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}) });
+        if (!targets[key]) targets[key] = entry.name;
+      }
     }
     return targets;
   }
 
   /** The app a run would drive, per platform: the open test's own app first, then the project's targets. */
-  matrixApps(): { ios?: string; android?: string } {
+  matrixApps(): Partial<Record<AppKey, string>> {
     // A pinned Testing Studio test runs only the apps it has; the project's targets are not its apps.
     if (this.snapshot.runtimeMode === "bundled" && this.storedTarget) return this.storedApps;
-    const apps: { ios?: string; android?: string } = {};
+    const apps: Partial<Record<AppKey, string>> = {};
     // The selected target first, so its app wins its platform; the server picks the same target.
     for (const entry of this.matrixTargetOrder()) {
       const platform = entry.platform;
-      if ((platform === "ios" || platform === "android") && entry.bundleId && !apps[platform]) apps[platform] = entry.bundleId;
+      if ((platform === "ios" || platform === "android") && entry.bundleId) {
+        const key = appKeyOf({ platform, ...(entry.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}) });
+        if (!apps[key]) apps[key] = entry.bundleId;
+      }
     }
     // A project's lanes run its config's targets, never the app in front on the mirror.
     if (this.snapshot.runtimeMode !== "bundled") return apps;
     const own: StoredTestSummary["target"] = this.snapshot.selectedTestPath ? (this.storedTarget ?? this.foregroundTarget)
-      : this.target?.platform && this.target.bundleId && (this.target.platform === "ios" || this.target.platform === "android") ? { platform: this.target.platform, bundleId: this.target.bundleId } : this.foregroundTarget;
-    if (own) apps[own.platform] = own.bundleId;
+      : this.target?.platform && this.target.bundleId && (this.target.platform === "ios" || this.target.platform === "android") ? { platform: this.target.platform, ...(this.target.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: this.target.bundleId } : this.foregroundTarget;
+    if (own) apps[appKeyOf(own)] = own.bundleId;
     return apps;
   }
 
@@ -1927,8 +1949,8 @@ export class TestingPanel {
       const devices = [...parseMatrixDevices("ios", simulators), ...parsePhysicalIosMatrixDevices(physicalIos), ...parseMatrixDevices("android", emulators)];
       const apps = this.matrixApps();
       const checked = await Promise.all(devices.map(async device => {
-        const appId = apps[device.platform];
-        if (!device.booted || !appId) return device;
+        const appId = apps[appKeyOf(device)];
+        if (!device.booted || !appId || matrixDeviceUnavailable(device, apps)) return device;
         try {
           const result = await this.call(device.kind === "physical" ? "mobile_testing_physical_app" : "mobile_list_apps", { platform: device.platform, deviceId: device.deviceId, bundleId: appId }, 20_000);
           if (device.kind === "physical") return { ...device, installed: object(result.structuredContent)?.installed === true };
@@ -2020,7 +2042,9 @@ export class TestingPanel {
     }
   }
 
-  private matrixCallLines?: readonly number[];
+  private matrixCallPlan?: CallPlan;
+  /** The calls the matrix's test makes, for counting finished steps. */
+  get matrixPlan(): CallPlan | undefined { return this.matrixCallPlan; }
   private matrixUntilLine?: number;
   private laneSignature = "";
   /** The platform the run on the preview ran on: a matrix lane's, not the mirror's. */
@@ -2056,9 +2080,9 @@ export class TestingPanel {
     this.laneSignature = signature;
     this.runPlatform = lane.platform;
     testRecorder.beginRun(this.matrixUntilLine);
-    testRecorder.applyRunProgress(lane.progress, this.matrixCallLines);
+    testRecorder.applyRunProgress(lane.progress, this.matrixCallPlan);
     if (lane.result) testRecorder.finishRun({ status: lane.result.status, steps: lane.result.steps, ...(lane.result.error ? { error: lane.result.error } : {}),
-      ...(lane.result.output ? { output: lane.result.output } : {}), ...(lane.result.durationMs === undefined ? {} : { durationMs: lane.result.durationMs }) });
+      ...(lane.result.output ? { output: lane.result.output } : {}), ...(lane.result.durationMs === undefined ? {} : { durationMs: lane.result.durationMs }) }, this.matrixCallPlan);
     else if (lane.state === "error" || lane.state === "cancelled") testRecorder.failRun(lane.error ?? (lane.state === "cancelled" ? "This device's run was cancelled." : "The run failed to start."));
   }
 
@@ -2076,12 +2100,12 @@ export class TestingPanel {
    * which boots a device that is off and installs the app where it is missing. The panel polls the
    * lanes and shows the selected one's steps on the preview.
    */
-  private async runMatrix(input: { relativePath: string; source: string; untilLine?: number; callLines?: readonly number[] }) {
+  private async runMatrix(input: { relativePath: string; source: string; untilLine?: number; callPlan?: CallPlan }) {
     const selection = this.matrixSelection;
     const apps = this.matrixApps();
-    const missing = selection.find(device => !apps[device.platform]);
-    if (missing) { this.update({ error: `There is no ${missing.platform === "ios" ? "iOS bundle id" : "Android package"} for this test, so ${missing.name} cannot run it.` }); return; }
-    this.matrixCallLines = input.callLines;
+    const missing = selection.find(device => !apps[appKeyOf(device)]);
+    if (missing) { this.update({ error: matrixDeviceUnavailable(missing, apps) ?? `There is no ${missing.platform === "ios" ? "iOS bundle id" : "Android package"} for this test, so ${missing.name} cannot run it.` }); return; }
+    this.matrixCallPlan = input.callPlan;
     this.matrixUntilLine = input.untilLine;
     this.laneSignature = "";
     this.update({ running: true, error: null, matrix: null, selectedLane: "", pendingRun: false });
@@ -2093,9 +2117,11 @@ export class TestingPanel {
     countUiEvent("ui.testing.matrix_run");
     try {
       await this.stageWrite;
+      // The mirror's Apple TV remote session and a recorder release in flight both hold a simulator the lanes are about to take.
+      await testRecorder.releaseForRun();
       const response = await this.call("mobile_testing_run_matrix", {
         projectPath: this.snapshot.projectPath, relativePath: input.relativePath, untilSource: input.source,
-        devices: selection.map(device => ({ deviceId: device.deviceId, platform: device.platform, kind: device.kind ?? (device.platform === "ios" ? "simulator" : "emulator"), name: device.name })),
+        devices: selection.map(device => ({ deviceId: device.deviceId, platform: device.platform, ...(device.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), kind: device.kind ?? (device.platform === "ios" ? "simulator" : "emulator"), name: device.name })),
         apps, limit: this.snapshot.matrixLimit,
         ...(this.snapshot.runtimeMode === "project" ? { targets: this.matrixProjectTargets() } : {}),
         ...(this.snapshot.modelPreference ? { model: this.snapshot.modelPreference } : {}),
