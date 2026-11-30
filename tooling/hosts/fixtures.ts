@@ -37,7 +37,7 @@ export async function startServer(target: Target) {
   });
   const stderr: string[] = [];
   transport.stderr?.on("data", chunk => { stderr.push(String(chunk)); });
-  return { transport, stderr, async close() { await transport.close(); await rm(home, { recursive: true, force: true }); } };
+  return { transport, stderr, home, async close() { await transport.close(); await rm(home, { recursive: true, force: true }); } };
 }
 
 export const hasPanel = (server: { tools: { name: string; _meta?: Record<string, unknown> }[] }) =>

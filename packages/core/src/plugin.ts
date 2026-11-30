@@ -37,7 +37,7 @@ import { deviceAppSources, readDeviceApps } from "./device-apps/sources.ts";
 import { unknownSimulatorForeground } from "./device-apps/foreground.ts";
 import { simulatorBundleForPid } from "./device-apps/apps.ts";
 import { PerformanceRecordings } from "./performance-recordings.ts";
-import { registerRecordingTools } from "./recording-tools.ts";
+import { registerOpenRecordingTool, registerRecordingTools } from "./recording-tools.ts";
 import { RECORDING_URI } from "@mobile-dev/shared/recordings.ts";
 import { COMPARISON_URI } from "@mobile-dev/shared/performance-comparison.ts";
 import { TRACESIFT_URI } from "@mobile-dev/shared/tracesift.ts";
@@ -48,7 +48,8 @@ import { DisplayFpsSessions } from "./fps/sessions.ts";
 import { registerDisplayFpsTools } from "./fps/tools.ts";
 import { registerEarlierReleases } from "./earlier-releases.ts";
 import { Simctl } from "./simctl.ts";
-import type { Panel } from "./panel-tools.ts";
+import { WORKSPACE_URI, type Panel } from "./panel-tools.ts";
+import { BROWSER_CARDS_CAPABILITY } from "@mobile-dev/shared/browser-cards.ts";
 import { AppIntelligenceService } from "./app-intelligence/service.ts";
 import { registerAppIntelligenceTools } from "./app-intelligence/tools.ts";
 
@@ -93,10 +94,14 @@ export async function createPlugin(html: string | (() => Promise<UIResource>), o
   const analytics = instrumentProductAnalytics(server);
   addToolIcons(server, { mobile_open_workspace: PHONE_ICONS, mobile_open_simulator: PHONE_ICONS, mobile_open_app_intel: PHONE_ICONS, mobile_choose_devices: PHONE_ICONS });
   const extensions = new OpenAIExtensions(server);
+  const supportsBrowserCards = () => Boolean(server.server.getClientCapabilities()?.experimental?.[BROWSER_CARDS_CAPABILITY]);
   server.server.oninitialized = () => {
     const clientName = server.server.getClientVersion()?.name;
     setServerTelemetryHost(clientName);
     analytics.sessionStarted(clientName);
+    if (panel?.placement === "browser" && supportsBrowserCards()) {
+      registerOpenRecordingTool(server, showRecording, WORKSPACE_URI);
+    }
     // The device form goes with Mobile Dev's own device views, for hosts that render one.
     const form = panel && deviceChoiceFormSupport(server.server.getClientCapabilities());
     if (form) registerDeviceChoiceTools(server, extensions, {
@@ -170,7 +175,7 @@ export async function createPlugin(html: string | (() => Promise<UIResource>), o
     // Cards from a server whose panel opens recordings in the workspace can open them there.
     const current = await resource();
     const html = configureUI(current.html);
-    const workspace = panel && panel.placement !== "browser" ? " data-workspace" : "";
+    const workspace = panel && (panel.placement !== "browser" || supportsBrowserCards()) ? " data-workspace" : "";
     const content = html.replace('data-view="panel"', `data-view="${view}"${workspace}`);
     return { contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: content, _meta: {
       ui: { prefersBorder: true, permissions: { clipboardWrite: {} }, csp: { connectDomains: [SENTRY_ORIGIN], resourceDomains: [] } },

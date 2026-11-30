@@ -168,6 +168,12 @@ return text, and the agent asks you to choose devices in chat. Copy a newer fold
 and reload to update. Use either the plugin or the [local development connection](CONTRIBUTING.md#cursor-local-development)
 to avoid duplicate Mobile Dev servers. See [Cursor's plugin guide](https://cursor.com/docs/plugins).
 
+### OpenCode Desktop: local build
+
+Mobile Dev opens in the Browser pane beside an OpenCode Desktop chat. Open it
+with `/mobile-dev`, or ask the agent to show a device, chart, or TraceSift
+analysis. See [OpenCode Desktop setup](apps/opencode/README.md).
+
 ### Mac app
 
 The Mac app shows the devices and tools in their own window, without a chat. Pick
