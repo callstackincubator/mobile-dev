@@ -459,6 +459,19 @@ test("tvOS mirror uses the TV remote and never forwards Baguette input", async t
   ]);
 });
 
+test("tvOS remote opens a fresh session after the same simulator restarts", async t => {
+  const f = fixture(t);
+  const tv = { udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" };
+  f.setIosDevices([tv]);
+  await f.ios.load();
+  await waitFor(() => f.calls.filter(call => call.name === "device_open").length === 1);
+  f.ios.inventory.apply({ connected: true, devices: [{ ...tv, state: "Shutdown" }] });
+  await waitFor(() => f.calls.filter(call => call.name === "device_close").length === 1);
+  f.ios.inventory.apply({ connected: true, devices: [tv] });
+  await waitFor(() => f.calls.filter(call => call.name === "device_open").length === 2);
+  assert.deepEqual(f.calls.filter(call => ["device_open", "device_close"].includes(call.name)).map(call => call.name), ["device_open", "device_close", "device_open"]);
+});
+
 test("tvOS warm-up is deferred after the first frame and the remote stays locked until it opens", async t => {
   const f = fixture(t);
   const release = Promise.withResolvers<void>();

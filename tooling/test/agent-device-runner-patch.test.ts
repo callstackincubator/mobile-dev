@@ -10,7 +10,7 @@ const patch = join(process.cwd(), "tooling/patch-agent-device.mjs");
 
 test("the pinned runner lets tvOS remote presses skip host-app activation", async () => {
   const source = await readFile(dispatch, "utf8");
-  assert.match(source, /requestedBundleId == nil, command\.command == \.remotePress \|\| \(command\.command == \.alert/);
+  assert.match(source, /requestedBundleId == nil, \(command\.command == \.remotePress \|\| \(command\.command == \.alert/);
   assert.ok(source.indexOf("command.command == .remotePress") < source.indexOf("var activeApp = mainOwned.app ?? app"));
 });
 
@@ -22,6 +22,12 @@ test("the runner patch applies once and refuses an unknown runner", async () => 
   const run = () => spawnSync(process.execPath, [patch], { cwd: root, encoding: "utf8" });
   assert.equal(run().status, 0);
   const patched = await readFile(file, "utf8");
+  assert.equal(run().status, 0);
+  assert.equal(await readFile(file, "utf8"), patched);
+  // The unscoped alert guard is corrected without duplicating the patch.
+  const unscoped = patched.replace("requestedBundleId == nil, (command.command == .remotePress || (command.command == .alert && (command.action ?? \"get\").lowercased() == \"get\"))", "requestedBundleId == nil, command.command == .remotePress || (command.command == .alert && (command.action ?? \"get\").lowercased() == \"get\")");
+  assert.notEqual(unscoped, patched);
+  await writeFile(file, unscoped);
   assert.equal(run().status, 0);
   assert.equal(await readFile(file, "utf8"), patched);
   // A runner patched by the earlier revision is upgraded in place.

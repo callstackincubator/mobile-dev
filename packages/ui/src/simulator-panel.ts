@@ -589,9 +589,10 @@ export function createSimulatorPanel(
     if (disposed) return;
     const wasActive = isDeviceActive(selected);
     const changed = selected?.udid !== device?.udid;
-    if (changed) {
+    if (changed || (wasActive && !isDeviceActive(device) && isTvOS())) {
       cancelTvWarmup();
-      // Checked inside the queue so a warm-up still opening for the old device is closed too.
+      // Also close on shutdown: the same UDID gets a new runner process after reboot.
+      // Checked inside the queue so a warm-up still opening for the old boot is closed too.
       tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
         if (!tvRemoteDeviceId) return;
         await call("device_close", { session: tvRemoteSession }, { timeout: 30000 }).catch(() => {});
