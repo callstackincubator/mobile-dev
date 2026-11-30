@@ -66,7 +66,7 @@ import {
   touchInputSchema,
   udidSchema,
   withDeviceAppsDiagnostic
-} from "./chunk-VEXWS76J.mjs";
+} from "./chunk-R4YZGFDQ.mjs";
 import {
   ANALYTICS_ENGAGE_URL,
   ANALYTICS_TOKEN,
@@ -94,7 +94,7 @@ import {
   resolveTelemetryEnvironment,
   setDiscoveryCommandDiagnostic,
   telemetryHost
-} from "./chunk-PNK4XWAW.mjs";
+} from "./chunk-ZW5FOXHB.mjs";
 import "./chunk-AV7EIOVC.mjs";
 import {
   $ZodObject,
@@ -39849,8 +39849,8 @@ async function loadVendoredAgentDevice() {
 }
 async function createAppFlowHost(options = {}) {
   const [{ createAppFlowService }, { createManualRecordingService }] = await Promise.all([
-    import("./app-flow-WZPFG2LZ.mjs"),
-    import("./manual-L6YQ3RC5.mjs")
+    import("./app-flow-XQNCUAZH.mjs"),
+    import("./manual-FYPBQGII.mjs")
   ]);
   const listeners = /* @__PURE__ */ new Set();
   const runs = /* @__PURE__ */ new Map();

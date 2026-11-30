@@ -1,6 +1,6 @@
 # Mobile Dev Privacy Policy
 
-Last updated: 25 November 2026
+Last updated: 30 November 2026
 
 ## 1. Who we are and what this policy covers
 
@@ -128,7 +128,9 @@ analytics with other data about you or use them for advertising.
 Release builds check GitHub for plugin updates. GitHub receives the network
 request, including the connecting IP address and ordinary request metadata.
 The check does not upload your project or device content. Installation uses the
-host's marketplace update mechanism when you request an update.
+host's marketplace update mechanism when you request an update. The standalone
+Mac app checks the public GitHub release for a newer desktop ZIP. Choosing
+**Download Mac app** opens the ZIP in your default browser.
 
 If you contact support, we receive your email address, your message, and any
 attachments you send. GitHub issues also expose your GitHub identity and issue
