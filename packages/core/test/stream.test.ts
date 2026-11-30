@@ -28,6 +28,23 @@ test("panel sessions carry frames and validated input without a browser socket",
   await assert.rejects(frame(streams, id, 0), /expired or closed/);
 });
 
+test("tvOS stream rejects all Baguette input before it reaches the simulator", async t => {
+  const fake = await fakeBaguette();
+  class TvBaguette extends Baguette {
+    async device(udid: string, mustBeBooted = false) {
+      return { ...await super.device(udid, mustBeBooted), runtime: "tvOS 27.0" };
+    }
+  }
+  const streams = new StreamSessions(new TvBaguette(fake.url));
+  t.after(async () => { streams.close(); await fake.close(); });
+  const id = await streams.open(UDID, 30);
+  await frame(streams, id, 0);
+  assert.throws(() => streams.input(id, [{ type: "touch1-down", x: 120, y: 300, ...SCREEN }]), /Use the TV remote/);
+  assert.throws(() => streams.input(id, [{ type: "key", code: "ArrowDown" }]), /Use the TV remote/);
+  assert.throws(() => streams.input(id, [{ type: "button", button: "home" }]), /Use the TV remote/);
+  assert.equal(fake.inputs.some(message => ["touch1-down", "key", "button"].includes((message as { type?: string }).type ?? "")), false);
+});
+
 test("unknown panel sessions cannot read frames or send input", async t => {
   const fake = await fakeBaguette();
   const streams = new StreamSessions(new Baguette(fake.url));

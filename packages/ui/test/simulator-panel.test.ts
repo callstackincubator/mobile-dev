@@ -34,6 +34,7 @@ class Element extends EventTarget {
   children: Element[] = [];
   elements = new Map<string, Element>();
   buttons: Element[] = [];
+  tvButtons: Element[] = [];
   captures = new Set<number>();
   draws = 0;
   append(child: Element) { this.children.push(child); if (this.children.length === 1) this.value = child.value; }
@@ -52,14 +53,15 @@ class Element extends EventTarget {
     if (element) return this.elements.get(element);
     return this.buttons.find(button => button.dataset.button === selector.match(/data-button="([^"]+)"/)?.[1]);
   }
-  querySelectorAll() { return this.buttons; }
+  querySelectorAll(selector: string) { return selector.includes("data-tv-key") ? this.tvButtons : this.buttons; }
 }
 
 function createPanelRoot() {
   const root = new Element();
-  for (const name of ["settings", "screen", "device-frame", "stage", "device-bezel", "screenshot", "notice", "notice-message", "empty", "empty-description", "stopped", "start-device", "screenshot-status"]) root.elements.set(name, new Element());
+  for (const name of ["settings", "screen", "device-frame", "stage", "device-bezel", "screenshot", "notice", "notice-message", "empty", "empty-description", "stopped", "start-device", "screenshot-status", "platform-label"]) root.elements.set(name, new Element());
   root.elements.get("device-frame")!.hidden = true;
   for (const button of ["home", "app-switcher"]) { const element = new Element(); element.dataset.button = button; root.buttons.push(element); }
+  for (const code of ["ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight", "Enter", "Escape"]) { const element = new Element(); element.dataset.tvKey = code; root.tvButtons.push(element); }
   return root;
 }
 
@@ -428,6 +430,26 @@ test("two same-platform screens and an Android screen route input independently 
   assert.equal(f.calls.some(call => call.name.startsWith("mobile_shutdown")), false);
   screens[0].unmount();
   screens[2].unmount();
+});
+
+test("tvOS mirror uses the TV remote and never forwards Baguette input", async t => {
+  const f = fixture(t);
+  f.setIosDevices([{ udid: "apple-tv", name: "Apple TV", runtime: "tvOS 27.0", state: "Booted" }]);
+  await f.ios.load();
+  await waitFor(() => f.ios.element("screen").draws > 0);
+  const screen = f.ios.element("screen");
+  assert.equal(f.ios.element("platform-label").textContent, "tvOS");
+  assert.equal(f.ios.root.tvButtons.every(button => !button.hidden && !button.disabled), true);
+  assert.equal(f.ios.root.buttons[1]!.hidden, true);
+  dispatch(screen, "pointerdown", { pointerId: 1, button: 0, clientX: 75, clientY: 150 });
+  dispatch(screen, "pointerup", { pointerId: 1 });
+  dispatch(f.ios.root.tvButtons[2]!, "click");
+  dispatch(screen, "keydown", { key: "Enter", code: "Enter" });
+  await waitFor(() => f.calls.filter(call => call.name === "device_tv-remote").length === 2);
+  assert.equal(f.calls.some(call => call.name === "mobile_stream_input"), false);
+  assert.deepEqual(f.calls.filter(call => call.name === "device_open" || call.name === "device_tv-remote").map(call => [call.name, call.arguments.udid ?? call.arguments.button]), [
+    ["device_open", "apple-tv"], ["device_tv-remote", "down"], ["device_tv-remote", "select"],
+  ]);
 });
 
 test("background tabs suspend their streams and visible splits survive tab switches", async t => {

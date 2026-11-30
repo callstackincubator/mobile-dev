@@ -3288,6 +3288,84 @@
   }
  },
  {
+  "name": "tv-remote",
+  "description": "Press or long-press a TV remote button on Android TV, tvOS, or Vega OS. Android TV also supports volume, power, media, channel, guide, captions, input, color keys, and android-keycode:N. tvOS and Vega OS support up, down, left, right, select, menu, home, and back. Phones and WebDriver sessions are unsupported. The aliases ok, center, and enter map to select. Times out after 90s.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "session": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S",
+     "description": "Named session opened with open."
+    },
+    "button": {
+     "description": "TV remote button. Android TV also accepts android-keycode:<n> with n from 1 to 2147483647.",
+     "oneOf": [
+      {
+       "type": "string",
+       "enum": [
+        "up",
+        "down",
+        "left",
+        "right",
+        "select",
+        "menu",
+        "home",
+        "back",
+        "volume-up",
+        "volume-down",
+        "mute",
+        "power",
+        "sleep",
+        "wake",
+        "media-play-pause",
+        "media-next",
+        "media-previous",
+        "media-rewind",
+        "media-fast-forward",
+        "channel-up",
+        "channel-down",
+        "last-channel",
+        "guide",
+        "info",
+        "captions",
+        "tv-input",
+        "color-red",
+        "color-green",
+        "color-yellow",
+        "color-blue"
+       ]
+      },
+      {
+       "type": "string",
+       "pattern": "^android-keycode:(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7])(?![\\s\\S])"
+      }
+     ]
+    },
+    "durationMs": {
+     "type": "integer",
+     "description": "Press duration in milliseconds. tvOS and Vega OS use the exact hold duration; Android TV maps any positive value to an ADB longpress (longpress).",
+     "minimum": 0
+    },
+    "noRecord": {
+     "type": "boolean",
+     "description": "Do not record this action."
+    }
+   },
+   "required": [
+    "button",
+    "session"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
   "name": "type",
   "description": "Append text to the currently focused input. Use fill when the existing field value should be replaced, and focus first when no input is active. Times out after 90s.",
   "inputSchema": {
