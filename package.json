@@ -11,6 +11,7 @@
     "apps/codex-plugin",
     "apps/claude",
     "apps/cursor",
+    "apps/opencode",
     "apps/mac"
   ],
   "type": "module",
@@ -55,6 +56,8 @@
     "cursor:config": "node tooling/plugin-config.mjs cursor",
     "package:cursor": "node tooling/package-plugin.mjs cursor",
     "test:cursor": "node tooling/smoke-plugin.mjs cursor",
+    "package:opencode": "node apps/opencode/tooling/package.mjs",
+    "test:opencode": "node apps/opencode/tooling/smoke.mjs",
     "vendor:serve-emu": "npm ci --prefix packages/runtimes/serve-emu --ignore-scripts --no-audit --no-fund && node tooling/vendor-serve-emu.mjs",
     "dev": "node apps/codex-plugin/tooling/dev-ui.mjs",
     "dev:off": "node apps/codex-plugin/tooling/dev-ui.mjs --off",
