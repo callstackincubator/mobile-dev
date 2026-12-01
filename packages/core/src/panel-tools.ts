@@ -37,6 +37,7 @@ import { registerOpenRecordingTool } from "./recording-tools.ts";
 import type { ShowRecording } from "./recording-tools.ts";
 import { foregroundSimulatorPid } from "./device-apps/foreground.ts";
 import type { SimulatorForeground } from "./device-apps/foreground.ts";
+import { isTvOSRuntime } from "@mobile-dev/shared/apple-os.ts";
 
 export const APP_URI = `ui://mobile-dev/${PLUGIN_VERSION}/simulator.html`;
 export const WORKSPACE_URI = `ui://mobile-dev/${PLUGIN_VERSION}/workspace.html`;
@@ -165,7 +166,7 @@ function registerPanel(server: McpServer, { android, cpu, fps, drivers, page, sh
   async function panelInputStatus(udid: string, runtime: string): Promise<PanelInputStatus> {
     // Apple TV input uses the remote, not Device Hub's simulated HID surface. On tvOS the
     // Device Hub flag can be set even when the remote works, and repair delays first video.
-    if (runtime.startsWith("tvOS ")) return { inputStatus: { state: "ready" } };
+    if (isTvOSRuntime(runtime)) return { inputStatus: { state: "ready" } };
     const inputStatus = await simulatorInput.status(udid, { fresh: true });
     if (inputStatus.state !== "blocked") return { inputStatus };
     const previous = automaticRepairs.get(udid);

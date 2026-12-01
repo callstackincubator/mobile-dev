@@ -71,6 +71,10 @@ function ElementMenu({ label, offers, commands, matches, element, width, anchor 
       : <>
         {/* A coordinate gets the tap and nothing else, and silence about the other three rows reads
             as a broken menu. The step list flags the same thing once the step is recorded. */}
+        {offers.length === 0
+          && <p className="px-2.5 pt-1 text-[11px] text-amber-600 dark:text-amber-500">
+            Nothing here can be named. Describe the step under Agentic, or move focus to an element that can.
+          </p>}
         {offers.length === 1 && offers[0]?.kind === "tap" && offers[0].source.startsWith("screen.tapAt")
           && <p className="px-2.5 pt-1 text-[11px] text-amber-600 dark:text-amber-500">
             Nothing here can be named. The coordinate can still be tapped or swiped, or describe the step under Agentic.

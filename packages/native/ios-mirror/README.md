@@ -19,3 +19,16 @@ The live development check used an iPhone 17 Pro on iOS 27 over Wi-Fi. The displ
 Pointer input opens CoreDevice UniversalHID on the same developer tunnel after media negotiation. It discovers the touchscreen surface and serializes normalized down/move/release reports. The panel sends bounded batches through `mobile_ios_mirror_input`, carrying the video generation; stale generations and overlapping writes are rejected. Held contacts are released on stream reset, video discontinuity, overflow, and teardown. Keyboard and hardware-button input are not implemented.
 
 Display-service rejections retain CoreDevice's localized error description through native startup and MCP. An active phone or VoIP call prevents mirroring; the panel shows the device's reason in its Screen unavailable state and retries automatically.
+
+## Apple TV (tvOS)
+
+**Opt-in and unverified.** Physical Apple TV support is hidden unless `MOBILE_DEV_PHYSICAL_APPLE_TV=1` is set; it has not run on real hardware and nothing creates the pairing record yet. tvOS simulators are unaffected.
+
+`openDevice(udid, { appleOs: "tvos" })` mirrors a physical Apple TV through the same displayservice HEVC path. **None of this has run against an Apple TV**; the code was built from idevice's source and its `pair_apple_tv` and `rppairing` tools. Each hardware assumption below is a place a first real device may differ.
+
+- **Tunnel.** An Apple TV is never on usbmuxd. The addon reads a RemotePairing record (`<udid>.plist` in `~/Library/Application Support/mobile-dev/tvos-pairing`, or `MOBILE_DEV_TVOS_PAIRING_DIR`), browses Bonjour `_remotepairing._tcp`, pair-verifies, asks for a TLS-PSK tunnel listener and runs the same software TCP stack as the iPhone path. It verifies an existing pairing and never pairs: with no record it fails with a "needs pairing" message. Nothing yet creates that record (idevice's PIN flow needs a prompt this panel does not have).
+- **Discovery.** The Apple TV advertises `_remotepairing._tcp` with an `identifier` TXT equal to its UDID, or is the only one advertising. IPv4 is preferred; link-local IPv6 is skipped. No advertisement is reported as asleep.
+- **No touch.** The Apple TV registers no touchscreen, so UniversalHID is never opened and `touch` is rejected. Input goes through agent-device remote presses.
+- **Display service.** The same `com.apple.coredevice.displayservice` accepts the same offer and `displayId` 1. `clientSupportedFeatures` stays 140.
+- **4K and HDR.** The stream can be 3840x2160 Main10 (`hvc1.2.4…`); `hvcC` declares the SPS's bit depth, the frame queue allows 16 MiB for an Apple TV (4 MiB for a phone), and the panel's decoder takes no hardware preference for 10-bit. HDR is drawn to the canvas as SDR; no colour-space or transfer metadata is read. A rejected offer is retried once with a quarter-sized bandwidth ladder, assuming that is what makes the encoder answer with a smaller or SDR stream.
+- **Fallback.** A display-service or negotiation rejection is tagged `display-rejected:`. The panel then polls agent-device screenshots every two seconds or more, for at most ten minutes, with a notice. A tunnel, pairing or asleep failure never falls back.

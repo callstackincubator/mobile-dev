@@ -9,11 +9,12 @@ crate-type = ["cdylib"]
 
 [dependencies]
 mobile-dev-telemetry = { path = "../telemetry" }
-idevice = { git = "https://github.com/jkcoxson/idevice", rev = "a64b8867815b3da17b5c927531bdba877e8456ef", default-features = false, features = ["ring", "usbmuxd", "core_device_proxy", "tunnel_tcp_stack", "display_stream"] }
+idevice = { git = "https://github.com/jkcoxson/idevice", rev = "a64b8867815b3da17b5c927531bdba877e8456ef", default-features = false, features = ["ring", "usbmuxd", "core_device_proxy", "tunnel_tcp_stack", "display_stream", "remote_pairing"] }
 napi = { version = "3", default-features = false, features = ["napi8", "tokio_rt"] }
 napi-derive = "3"
 plist = "1.8"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time", "net"] }
+mdns-sd = { version = "0.19", default-features = false, features = ["async"] }
 uuid = { version = "1", features = ["v4"] }
 flate2 = "1"
 thiserror = "2"

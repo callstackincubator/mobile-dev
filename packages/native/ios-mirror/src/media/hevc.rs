@@ -536,6 +536,36 @@ fn skip_profile_tier_level(
 /// is range-checked, and malformed EBSP, Exp-Golomb overflow, invalid chroma
 /// formats, impossible sub-layer counts, or over-cropping are rejected.
 fn parse_sps_dimensions(sps: &[u8]) -> Result<(u32, u32), HevcDiscontinuity> {
+    let info = parse_sps(sps)?;
+    Ok((info.pixel_width, info.pixel_height))
+}
+
+/// Sample format of a committed SPS: the chroma format and luma/chroma bit depths a decoder
+/// must be configured for. A 10-bit (Main10) stream, which an HDR Apple TV output produces,
+/// needs a different decoder configuration from an 8-bit one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpsFormat {
+    pub chroma_format_idc: u8,
+    pub bit_depth_luma: u8,
+    pub bit_depth_chroma: u8,
+}
+
+/// Reads the sample format from an SPS. A fixture that ends before the bit-depth fields
+/// reports the 8-bit default rather than failing, because the fields are optional context.
+pub fn sps_format(sps: &[u8]) -> Result<SpsFormat, HevcDiscontinuity> {
+    let info = parse_sps(sps)?;
+    Ok(SpsFormat { chroma_format_idc: info.chroma_format_idc, bit_depth_luma: info.bit_depth_luma, bit_depth_chroma: info.bit_depth_chroma })
+}
+
+struct SpsInfo {
+    pixel_width: u32,
+    pixel_height: u32,
+    chroma_format_idc: u8,
+    bit_depth_luma: u8,
+    bit_depth_chroma: u8,
+}
+
+fn parse_sps(sps: &[u8]) -> Result<SpsInfo, HevcDiscontinuity> {
     if sps.len() > MAX_PARAMETER_SET_SIZE {
         return Err(HevcDiscontinuity::ParameterSetTooLarge);
     }
@@ -621,7 +651,11 @@ fn parse_sps_dimensions(sps: &[u8]) -> Result<(u32, u32), HevcDiscontinuity> {
         .checked_sub(vertical_crop)
         .filter(|height| *height > 0)
         .ok_or(HevcDiscontinuity::MalformedPayload)?;
-    Ok((pixel_width, pixel_height))
+    // Bit depths follow the conformance window. They are 0..=8 extra bits in a valid stream.
+    let depth = |bits: &mut BitReader| bits.read_ue().ok().filter(|value| *value <= 8).map(|value| 8 + value as u8);
+    let bit_depth_luma = depth(&mut bits).unwrap_or(8);
+    let bit_depth_chroma = depth(&mut bits).unwrap_or(bit_depth_luma);
+    Ok(SpsInfo { pixel_width, pixel_height, chroma_format_idc: chroma_format_idc as u8, bit_depth_luma, bit_depth_chroma })
 }
 
 #[derive(Debug, Default)]

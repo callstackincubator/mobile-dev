@@ -3,6 +3,8 @@
  * the user chose, and the small pure helpers the rows are drawn from. The server owns the run
  * (`packages/core/src/testing-matrix.ts`); this only reads it.
  */
+import { appKeyOf, isTvOSRuntime, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { planProgress, type CallPlan } from "@mobile-dev/shared/stored-test-steps.ts";
 
 export type MatrixPlatform = "ios" | "android";
 export type LaneState = "queued" | "booting" | "installing" | "running" | "passed" | "failed" | "cancelled" | "error";
@@ -13,15 +15,28 @@ export const MAX_MATRIX_LIMIT = 8;
 export type LaneProgress = { stepIndex: number; phase: "start" | "end"; status?: string; error?: string };
 export type LaneResult = { status: string; steps: { line: number; status: string; error?: string }[]; error?: string; output?: string; durationMs?: number };
 export type MatrixLane = {
-  runId: string; deviceId: string; deviceName: string; platform: MatrixPlatform; kind?: "simulator" | "emulator" | "physical"; state: LaneState;
+  runId: string; deviceId: string; deviceName: string; platform: MatrixPlatform; appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; state: LaneState;
   resolvedDeviceId?: string; progress: LaneProgress[]; result?: LaneResult; error?: string; startedAt?: number; finishedAt?: number;
 };
 export type MatrixView = { matrixId: string; /** The test the lanes run, relative to the project. */ testPath?: string; lanes: MatrixLane[]; limit: number; startedAt: number; finishedAt?: number };
 
 /** One device in the checklist. `installed` is unknown (undefined) for a device that is off. */
 export type MatrixDeviceOption = {
-  deviceId: string; name: string; platform: MatrixPlatform; kind?: "simulator" | "emulator" | "physical"; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
+  deviceId: string; name: string; platform: MatrixPlatform; /** `tvos` for an Apple TV simulator. */ appleOs?: AppleOs; kind?: "simulator" | "emulator" | "physical"; /** A physical Apple TV, whose support is not yet tested on hardware. */ unverified?: boolean; runtime: string; booted: boolean; installed?: boolean; connectionState?: string;
 };
+
+/**
+ * Why a device cannot run the open test, or undefined when it can. An iPhone never runs an Apple TV
+ * test and an Apple TV never runs an iPhone one: the apps are different builds, and the checklist
+ * says so instead of letting the lane fail after it has booted the device.
+ */
+export function matrixDeviceUnavailable(device: { platform: MatrixPlatform; appleOs?: AppleOs | undefined }, apps: Partial<Record<AppKey, string>>): string | undefined {
+  const key = appKeyOf(device);
+  if (apps[key] || key === "android") return undefined;
+  if (key === "tvos" && apps.ios) return "This test is for iPhone and iPad; an Apple TV runs a different build.";
+  if (key === "ios" && apps.tvos) return "This test is for Apple TV; an iPhone or iPad cannot run it.";
+  return undefined;
+}
 
 const TERMINAL: ReadonlySet<LaneState> = new Set(["passed", "failed", "cancelled", "error"]);
 export const isTerminalLane = (state: LaneState) => TERMINAL.has(state);
@@ -37,9 +52,10 @@ const STATE_LABEL: Record<LaneState, string> = {
 };
 
 /** "Running step 3 of 7" once the lane has started steps, else the plain state. */
-export function laneLabel(lane: MatrixLane, totalSteps?: number): string {
+export function laneLabel(lane: MatrixLane, totalSteps?: number, plan?: CallPlan): string {
   if (lane.state !== "running") return STATE_LABEL[lane.state];
-  const done = new Set(lane.progress.filter(entry => entry.phase === "end").map(entry => entry.stepIndex)).size;
+  // A focus loop reports a step per attempt, so the plan, not the runner's own count, says how many calls finished.
+  const done = plan ? planProgress(lane.progress, plan).done : new Set(lane.progress.filter(entry => entry.phase === "end").map(entry => entry.stepIndex)).size;
   const step = Math.min(done + 1, totalSteps ?? done + 1);
   return lane.progress.length === 0 ? "Running" : totalSteps ? `Running step ${step} of ${totalSteps}` : `Running step ${step}`;
 }
@@ -75,6 +91,7 @@ export function parseMatrix(value: unknown): MatrixView | null {
     const result = record(lane.result);
     lanes.push({
       runId: str(lane.runId), deviceId: str(lane.deviceId), deviceName: str(lane.deviceName) || str(lane.deviceId), platform: lane.platform,
+      ...(lane.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}),
       ...(lane.kind === "physical" || lane.kind === "simulator" || lane.kind === "emulator" ? { kind: lane.kind } : {}),
       state: str(lane.state) as LaneState,
       ...(str(lane.resolvedDeviceId) ? { resolvedDeviceId: str(lane.resolvedDeviceId) } : {}),
@@ -111,7 +128,7 @@ export function parseMatrixDevices(platform: MatrixPlatform, value: unknown): Ma
     .map(device => {
       const physical = str(device.kind) === "physical";
       return {
-        deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform, kind: physical ? "physical" as const : platform === "ios" ? "simulator" as const : "emulator" as const, runtime: str(device.runtime),
+        deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform, kind: physical ? "physical" as const : platform === "ios" ? "simulator" as const : "emulator" as const, runtime: str(device.runtime), ...(platform === "ios" && !physical && isTvOSRuntime(str(device.runtime)) ? { appleOs: "tvos" as const } : {}),
         booted: str(device.state) === "Booted" || str(device.state) === "connected" || str(device.state) === "device",
         // An unauthorized or offline phone can be listed but not run on.
         ...(physical && str(device.state) !== "Booted" ? { connectionState: str(device.state) === "unauthorized" ? "Authorize USB debugging" : "Offline" } : {}),
@@ -123,9 +140,15 @@ export function parsePhysicalIosMatrixDevices(value: unknown): MatrixDeviceOptio
   const devices = record(value)?.physicalDevices;
   if (!Array.isArray(devices)) return [];
   return devices.map(record).filter((device): device is Record<string, unknown> => device !== null && Boolean(str(device.udid)))
-    .map(device => ({ deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform: "ios", kind: "physical", runtime: str(device.runtime),
-      booted: str(device.state) === "connected" && str(device.pairingState) === "paired",
-      connectionState: str(device.state) !== "connected" ? "Disconnected" : str(device.pairingState) !== "paired" ? "Pair this device" : "Connected" }));
+    .map(device => {
+      const tvos = str(device.appleOs) === "tvos";
+      const connected = str(device.state) === "connected";
+      const paired = str(device.pairingState) === "paired";
+      return { deviceId: str(device.udid), name: str(device.name) || str(device.udid), platform: "ios" as const, kind: "physical" as const, runtime: str(device.runtime),
+        ...(tvos ? { appleOs: "tvos" as const, unverified: true } : {}),
+        booted: connected && paired,
+        connectionState: !paired ? (tvos || connected ? "Pair this device" : "Disconnected") : !connected ? (tvos ? "Asleep" : "Disconnected") : "Connected" };
+    });
 }
 
 export type MatrixPreferences = { limit: number };

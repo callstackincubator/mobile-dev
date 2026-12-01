@@ -6,18 +6,18 @@ import { errorMessage } from "@mobile-dev/shared/protocol.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import { PANEL_HEARTBEAT_MS, deviceIdSchema } from "@mobile-dev/shared/panel-target.ts";
 import {
-  agentStepLabel, anchorSelector, emitE2eTest, resolveComponentSelector, selectorSource, stepEffect, stepExpression,
+  DEFAULT_MAX_FOCUS_PRESSES, REMOTE_BUTTONS, agentStepLabel, anchorSelector, emitE2eTest, pressLabel, resolveComponentSelector, selectorIsFocused, selectorSource, stepEffect, stepExpression,
   stepLabel, stepNeedsValue, swipeDirection, swipePath,
 } from "@mobile-dev/shared/test-recording.ts";
 
 import type {
-  AgentStep, AgentStepKind, PinnedStep, PinnedStepKind, RecordedStep, StepTarget, SwipeDirection,
+  AgentStep, AgentStepKind, PinnedStep, PinnedStepKind, RecordedStep, RemoteButton, RemoteStep, StepTarget, SwipeDirection,
 } from "@mobile-dev/shared/test-recording.ts";
 import type { ScreenComponent, ScreenSize } from "@mobile-dev/shared/screen-annotations.ts";
 import { TestingDevices } from "./testing-device.ts";
 import { TestDraftStore } from "./testing-drafts.ts";
 import type { TestingDeviceTarget } from "./testing-device.ts";
-import { captureServerError, recordTestingAgentRead } from "./telemetry.ts";
+import { captureServerError, recordTestingAgentRead, recordTestingPressUntilFocused } from "./telemetry.ts";
 import { LAUNCHER_APP } from "./testing-prepare.ts";
 import type { DeviceOps } from "./testing-prepare.ts";
 import { inspectProject, sameProjectPath, storedTestsChangeRevision, studioWorkspacePath, writeTestFile, writeTestTarget } from "./testing-projects.ts";
@@ -66,7 +66,7 @@ export const PANEL_OPEN_GRACE_MS = 15_000;
 export const PROJECT_REQUEST_TTL_MS = 60_000;
 
 /** What the panel's selection is, as the panel reports it. Nothing here is inferred. */
-export type TestingAgentContext = { projectPath: string; deviceId: string; platform: "ios" | "android"; kind?: "physical"; bundleId: string };
+export type TestingAgentContext = { projectPath: string; deviceId: string; platform: "ios" | "android"; kind?: "physical"; /** `tvos` for an Apple TV, which is driven with a remote instead of taps. */ appleOs?: "tvos"; bundleId: string };
 
 export type TestingAgentStatus = "idle" | "recording" | "finished" | "aborted";
 
@@ -134,6 +134,8 @@ type ScreenRow = {
   ref: string;
   role?: string; name?: string; text?: string; placeholder?: string; value?: string; testId?: string;
   enabled?: boolean; selected?: boolean; offScreen?: boolean;
+  /** Apple TV only: the element holds focus, which is where the next remote press acts. */
+  focused?: boolean;
   bounds: number[];
   selector?: string; rank?: string; unique?: boolean;
 };
@@ -141,8 +143,14 @@ type ScreenRow = {
 const PINNED_KINDS = [
   "tap", "doubleTap", "longPress", "fill", "scrollUntilVisible", "assertVisible", "assertNotVisible",
   "assertText", "assertContainsText", "assertValue", "assertEnabled", "assertDisabled",
-  "assertSelected", "swipe",
+  "assertSelected", "swipe", "assertFocused", "pressUntilFocused",
 ] as const satisfies readonly PinnedStepKind[];
+/** What an Apple TV cannot do: it has no touch surface, so nothing there is tapped, swiped or scrolled to. */
+const TVOS_REFUSED_KINDS: readonly string[] = ["tap", "doubleTap", "longPress", "swipe", "scrollUntilVisible"];
+/** The steps only an Apple TV has. */
+const TVOS_ONLY_KINDS: readonly string[] = ["press", "pressUntilFocused", "assertFocused"];
+/** Said with every Apple TV read, so an agent that has never driven one still moves focus rather than looking for a tap. */
+const TVOS_CONTEXT = "This is an Apple TV. The UI is focus-based: there is no tap or swipe. Move focus with step kind press (up/down/left/right), activate the focused element with press select, go back with press menu. Elements marked focused hold focus now; check it with assertFocused. To reach an element, use pressUntilFocused with its ref and a direction rather than counting presses.";
 const AGENT_KINDS = ["agentAct", "agentAssert", "agentWaitFor"] as const satisfies readonly AgentStepKind[];
 
 /**
@@ -187,6 +195,12 @@ function hasNavigated(before: Set<string>, after: Set<string>): boolean {
   let kept = 0;
   for (const value of before) if (after.has(value)) kept += 1;
   return kept / before.size < 1 / 3;
+}
+
+/** The names of the elements that hold focus, which is what an Apple TV agent has to see after a press. */
+function focusedNames(components: readonly ScreenComponent[]): string[] {
+  const names = components.filter(component => component.focused).map(component => component.label || component.text || component.identifier || component.role || "");
+  return [...new Set(names.filter(Boolean))];
 }
 
 function refused(message: string): never {
@@ -357,7 +371,7 @@ export class TestingAgentRecordings {
     if (unmet) refused(`The Testing Studio tab has not switched to ${sameProjectPath(unmet, studioWorkspacePath()) ? "No project" : unmet} yet. Try again in a moment; do not open the panel again, it is already open.`);
     const context = await this.resolveTarget(projectPath);
     this.session = {
-      target: { deviceId: context.deviceId, platform: context.platform, projectPath: context.projectPath, bundleId: context.bundleId },
+      target: { deviceId: context.deviceId, platform: context.platform, ...(context.appleOs ? { appleOs: context.appleOs } : {}), projectPath: context.projectPath, bundleId: context.bundleId },
       title: input.title.trim() || "a recorded flow",
       goal: input.goal.trim(),
       steps: [], status: "recording", note: "", error: "", draftId: "", savedPath: "",
@@ -372,7 +386,9 @@ export class TestingAgentRecordings {
       platform: context.platform,
       bundleId: context.bundleId,
       ...(context.picked.length ? { picked: context.picked, report: `Recording on ${context.picked.join(" with ")} (chosen automatically); tell the user.` } : {}),
-      next: "Call mobile_testing_agent_screen to read the screen, then mobile_testing_agent_step with one of its refs. Re-read after every step that acts.",
+      next: context.appleOs === "tvos"
+        ? `${TVOS_CONTEXT} Call mobile_testing_agent_screen to read the screen. Every press returns the focused element.`
+        : "Call mobile_testing_agent_screen to read the screen, then mobile_testing_agent_step with one of its refs. Re-read after every step that acts.",
     };
   }
 
@@ -426,7 +442,7 @@ export class TestingAgentRecordings {
     if (problems.length > 0 || !device) {
       refused(`Cannot start recording yet. ${problems.join(" ")} Then begin again.`);
     }
-    return { projectPath, deviceId: device.deviceId, platform: device.platform, ...(reported?.kind === "physical" ? { kind: "physical" as const } : {}), bundleId, picked };
+    return { projectPath, deviceId: device.deviceId, platform: device.platform, ...(reported?.kind === "physical" ? { kind: "physical" as const } : {}), ...(reported?.deviceId === device.deviceId && reported.appleOs ? { appleOs: reported.appleOs } : {}), bundleId, picked };
   }
 
   /**
@@ -445,6 +461,7 @@ export class TestingAgentRecordings {
     if (session.rows.length === 0 || performance.now() - session.readAt > TREE_TTL_MS) await this.refresh(session);
     return {
       readId: session.readId,
+      ...(session.target.appleOs === "tvos" ? { context: TVOS_CONTEXT, focused: focusedNames(session.components) } : {}),
       ...(session.screen ? { screen: session.screen } : {}),
       elements: session.rows,
       ...(session.truncated > 0
@@ -490,6 +507,7 @@ export class TestingAgentRecordings {
         ...(component.identifier ? { testId: component.identifier } : {}),
         ...(component.disabled ? { enabled: false } : {}),
         ...(component.selected ? { selected: true } : {}),
+        ...(component.focused ? { focused: true } : {}),
         // A role query skips it and a tap cannot land on it; text and label queries still resolve
         // it, so it is an element to assert about or to scroll to, not one to act on.
         ...(component.hidden ? { offScreen: true } : {}),
@@ -516,19 +534,71 @@ export class TestingAgentRecordings {
    * already follows. An assertion reads and changes nothing, so it records without touching the
    * device.
    */
-  async step(input: { ref?: string; kind?: string; value?: string; direction?: string; instruction?: string }) {
+  async step(input: { ref?: string; kind?: string; value?: string; direction?: string; instruction?: string; button?: string; durationMs?: number }) {
     const session = this.recording();
-    const kind = (input.kind ?? (input.instruction ? "agentAct" : "tap")) as PinnedStepKind | AgentStepKind;
+    const tvos = session.target.appleOs === "tvos";
+    const kind = (input.kind ?? (input.instruction ? "agentAct" : tvos ? "press" : "tap")) as PinnedStepKind | AgentStepKind | "press";
+    // Offers follow the device, as the mirror's menu does: an Apple TV has no touch, and a phone has no remote.
+    if (tvos && TVOS_REFUSED_KINDS.includes(kind)) {
+      refused(`${kind} needs a touch screen and this is an Apple TV. Move focus with kind press (button up/down/left/right) or pressUntilFocused (a ref and a direction), activate with press select, and check focus with assertFocused.`);
+    }
+    if (!tvos && TVOS_ONLY_KINDS.includes(kind)) refused(`${kind} drives an Apple TV remote and this device is not an Apple TV.`);
+    if (kind === "press") return this.recordPress(session, input);
     const instruction = input.instruction?.trim();
     if ((AGENT_KINDS as readonly string[]).includes(kind)) {
       if (!instruction) refused(`${kind} is a sentence the runner resolves at run time, so it needs an instruction.`);
       return this.recordAgentStep(session, kind as AgentStepKind, instruction);
     }
     if (!(PINNED_KINDS as readonly string[]).includes(kind)) {
-      refused(`"${kind}" is not a step the runner has. Use one of: ${PINNED_KINDS.join(", ")}, or an instruction with agentAct/agentAssert/agentWaitFor.`);
+      refused(`"${kind}" is not a step the runner has. Use one of: ${PINNED_KINDS.filter(entry => tvos ? !TVOS_REFUSED_KINDS.includes(entry) : !TVOS_ONLY_KINDS.includes(entry)).join(", ")}${tvos ? ", press" : ""}, or an instruction with agentAct/agentAssert/agentWaitFor.`);
     }
     if (instruction && !input.ref) return this.recordAgentStep(session, "agentAct", instruction);
     return this.recordPinnedStep(session, kind as PinnedStepKind, input);
+  }
+
+  /**
+   * Records one remote press and takes it, then reports where focus went.
+   *
+   * The focused element is returned because a press is otherwise blind: nothing says whether focus
+   * moved, and an agent that cannot see the result of a press repeats it or gives up.
+   */
+  private async recordPress(session: Session, input: { button?: string; durationMs?: number }) {
+    const button = input.button as RemoteButton | undefined;
+    if (!button || !REMOTE_BUTTONS.includes(button)) refused(`press needs a button: ${REMOTE_BUTTONS.join(", ")}.`);
+    const durationMs = input.durationMs === undefined ? undefined : Math.round(input.durationMs);
+    if (durationMs !== undefined && !(durationMs > 0 && durationMs <= 10_000)) refused("durationMs is a long press in milliseconds, up to 10000.");
+    const step: RemoteStep = { id: crypto.randomUUID(), kind: "press", button, label: pressLabel(button, durationMs), ...(durationMs === undefined ? {} : { durationMs }) };
+    return this.takePress(session, step, { kind: "press", button, ...(durationMs === undefined ? {} : { durationMs }) });
+  }
+
+  private async takePress(session: Session, step: RemoteStep, action: Parameters<TestingDevices["perform"]>[1]) {
+    const taken = await this.addStep(session, step, action);
+    return { ...taken, focused: focusedNames(session.components), next: "Focus is reported in `focused`. Call mobile_testing_agent_screen for the full screen before a step that names an element." };
+  }
+
+  /** Presses a direction until the element holds focus, giving up after the step's bound. */
+  private async pressUntilFocused(session: Session, step: PinnedStep, direction: SwipeDirection) {
+    session.steps.push(step);
+    this.changed();
+    let presses = 0;
+    try {
+      while (!selectorIsFocused(session.components, step.selector) && presses < DEFAULT_MAX_FOCUS_PRESSES) {
+        await this.devices.perform(session.target, { kind: "press", button: direction });
+        presses += 1;
+        await this.refresh(session);
+      }
+    } catch (error) {
+      session.error = errorMessage(error); this.changed(); session.refs = new Map(); session.rows = [];
+      throw error;
+    }
+    const arrived = selectorIsFocused(session.components, step.selector);
+    recordTestingPressUntilFocused(arrived ? "found" : "exhausted", presses);
+    return {
+      ok: true, index: session.steps.length, label: step.label, source: stepExpression(step), acted: true, presses, arrived,
+      focused: focusedNames(session.components),
+      next: arrived ? "Focus is on the element. Call mobile_testing_agent_screen before the next step."
+        : `Focus did not reach the element in ${presses} presses ${direction}. It is on ${focusedNames(session.components).join(", ") || "nothing"}. Try another direction, or drop the step with mobile_testing_agent_abort.`,
+    };
   }
 
   private recordAgentStep(session: Session, kind: AgentStepKind, instruction: string) {
@@ -575,13 +645,17 @@ export class TestingAgentRecordings {
       id: crypto.randomUUID(),
       kind,
       selector: resolved.selector,
-      label: stepLabel(kind, resolved.selector, kind === "swipe" ? direction : value),
-      ...(kind === "swipe" ? { direction } : value === undefined ? {} : { value }),
+      label: stepLabel(kind, resolved.selector, kind === "swipe" || kind === "pressUntilFocused" ? direction : value),
+      ...(kind === "swipe" || kind === "pressUntilFocused" ? { direction } : value === undefined ? {} : { value }),
       ...(resolved.ambiguous ? { ambiguous: true as const } : {}),
       // Kept so the panel's step list can offer the same commands long after this screen has gone.
       target: stepTarget(resolved.component ?? entry.component),
     };
     const effect = stepEffect(kind);
+    if (effect === "focus") {
+      if (!input.direction) refused("pressUntilFocused needs a direction: the way focus has to move to reach the element.");
+      return this.pressUntilFocused(session, step, direction);
+    }
     // A swipe is scoped by the element's own box rather than placed on it, so it is the one acting
     // step that does not need a handle. The rest are placed on the element, which is what makes
     // the tap land where the runner's locator action will land.
@@ -596,7 +670,7 @@ export class TestingAgentRecordings {
       : { kind: effect === "doubleTap" ? "doubleTap" : "tap", ref: deviceRef });
   }
 
-  private async addStep(session: Session, step: PinnedStep, action?: Parameters<TestingDevices["perform"]>[1]) {
+  private async addStep(session: Session, step: PinnedStep | RemoteStep, action?: Parameters<TestingDevices["perform"]>[1]) {
     session.steps.push(step);
     this.changed();
     const result = { ok: true, index: session.steps.length, label: step.label, source: stepExpression(step) };
@@ -681,7 +755,7 @@ export class TestingAgentRecordings {
         // Never replaces: a name that is taken is a test the user or an earlier run already made.
         const written = await writeTestFile(session.target.projectPath, relativePath, source, false);
         if (!written.written) continue;
-        await writeTestTarget(session.target.projectPath, relativePath, { platform: session.target.platform, bundleId: session.target.bundleId });
+        await writeTestTarget(session.target.projectPath, relativePath, { platform: session.target.platform, ...(session.target.appleOs === "tvos" ? { appleOs: "tvos" as const } : {}), bundleId: session.target.bundleId });
         session.savedPath = relativePath;
         return { relativePath };
       }
@@ -781,14 +855,16 @@ export function registerTestingAgentTools(server: McpServer, devices: TestingDev
       "Record one step of the flow and, when it acts, take it on the device so the next step is read from the screen the test will be on. Pass a ref from the last screen read; assertions record without touching the device. Pass an instruction and no ref only for an element the screen read reported no selector for. The result says navigated: true when the step replaced the screen, with the recording's goal as a reminder of its scope.",
     inputSchema: {
       ref: z.string().min(1).max(64).optional().describe("An element ref from the latest mobile_testing_agent_screen."),
-      kind: z.enum([...PINNED_KINDS, ...AGENT_KINDS]).optional().describe("The step; defaults to tap, or agentAct with an instruction."),
+      kind: z.enum([...PINNED_KINDS, ...AGENT_KINDS, "press"]).optional().describe("The step; defaults to tap, or agentAct with an instruction. On an Apple TV it defaults to press, and tap, swipe and scrollUntilVisible are refused: use press, pressUntilFocused and assertFocused."),
+      button: z.enum(REMOTE_BUTTONS as unknown as [RemoteButton, ...RemoteButton[]]).optional().describe("Apple TV only: the remote button a press step presses."),
+      durationMs: z.number().int().min(1).max(10_000).optional().describe("Apple TV only: hold the button this long, in milliseconds, for a long press."),
       value: z.string().max(2048).optional().describe("The text fill types, or the text an assertion compares with."),
-      direction: z.enum(["up", "down", "left", "right"]).optional().describe("Which way a swipe goes. A swipe with no ref swipes the viewport."),
+      direction: z.enum(["up", "down", "left", "right"]).optional().describe("Which way a swipe goes (a swipe with no ref swipes the viewport), or which way pressUntilFocused moves focus."),
       instruction: z.string().max(1000).optional().describe("A sentence for agent.act/agent.assert, for an element nothing can name."),
     },
     annotations: write,
     _meta: sharedVisibility,
-  }, safe(async (input: { ref?: string; kind?: string; value?: string; direction?: string; instruction?: string }) =>
+  }, safe(async (input: { ref?: string; kind?: string; value?: string; direction?: string; instruction?: string; button?: string; durationMs?: number }) =>
     dataResult(await recordings.step(input))));
 
   registerAppTool(server, "mobile_testing_agent_finish", {
@@ -825,6 +901,7 @@ export function registerTestingAgentTools(server: McpServer, devices: TestingDev
       deviceId: deviceIdSchema.or(z.literal("")),
       platform: z.enum(["ios", "android"]).optional(),
       kind: z.literal("physical").optional(),
+      appleOs: z.literal("tvos").optional(),
       bundleId: z.string().max(512),
     },
     annotations: write,

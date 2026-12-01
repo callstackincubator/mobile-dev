@@ -13,7 +13,7 @@ export type ReactElementContext = { component: string; owners: string[]; key?: s
  * is the node a role query skips, and `disabled`/`selected` are the states `toBeDisabled` and
  * `toBeSelected` read. An inspection that does not report one simply leaves it unset.
  */
-export type ScreenComponent = { name: string; bounds: ScreenBounds; role?: string; identifier?: string; label?: string; text?: string; value?: string; placeholder?: string; hidden?: boolean; disabled?: boolean; selected?: boolean; depth: number; source?: "accessibility" | "screen" | "react-native"; nodeId?: string; parentId?: string; react?: ReactElementContext };
+export type ScreenComponent = { name: string; bounds: ScreenBounds; role?: string; identifier?: string; label?: string; text?: string; value?: string; placeholder?: string; hidden?: boolean; disabled?: boolean; selected?: boolean; /** The node holds focus, which is what an Apple TV remote moves and `toBeFocused` reads. */ focused?: boolean; depth: number; source?: "accessibility" | "screen" | "react-native"; nodeId?: string; parentId?: string; react?: ReactElementContext };
 export type ScreenSelectionContext = { ancestors: ScreenComponent[]; siblings: ScreenComponent[]; siblingCount: number; children: ScreenComponent[]; childCount: number; instance?: { index: number; total: number } };
 export type ScreenAnnotation = {
   id: string;

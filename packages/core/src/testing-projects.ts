@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { appKeyOf, nativeSourceTargetsTvOS, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import { chooseProjectFolder } from "./project-folder-dialog.ts";
 import { recordProjectDialog } from "./telemetry.ts";
@@ -35,6 +36,8 @@ export interface TestingProjectChoice {
 export interface TestingTarget {
   name: string;
   platform?: string;
+  /** `tvos` for an Apple TV target. The engine platform stays `ios`: the runner has no TV platform. */
+  appleOs?: AppleOs;
   bundleId?: string;
 }
 
@@ -44,6 +47,8 @@ export interface TestingProjectConfig {
   /** Absolute path of the config file that was read. */
   configPath: string;
   targets: TestingTarget[];
+  /** The Apple OS families the project's native sources build for; empty when there is no native Apple project. */
+  appleOs: AppleOs[];
   runtimeMode: "project" | "bundled";
   runtime: TestingRuntimeDescriptor;
   setupState: "configured" | "available";
@@ -125,6 +130,37 @@ export async function findConfig(projectPath: string): Promise<string | undefine
   return undefined;
 }
 
+/** `appleOs: 'tvos'` in the entry, or a target named tv/tvos/appletv; the engine platform alone cannot tell. */
+function targetAppleOs(name: string, entry: string): AppleOs | undefined {
+  const declared = entry.match(/appleOs\s*:\s*["'`](ios|tvos)["'`]/)?.[1] as AppleOs | undefined;
+  if (declared) return declared;
+  return /(^|[^a-z])(apple-?)?tv(os)?($|[^a-z])/i.test(name) ? "tvos" : undefined;
+}
+
+/** The Apple OS families a project's native sources target: a Podfile `platform :tvos` or an Xcode `SDKROOT = appletvos`. */
+export async function detectAppleOs(projectPath: string): Promise<AppleOs[]> {
+  const found = new Set<AppleOs>();
+  const roots = [projectPath, join(projectPath, "ios"), join(projectPath, "tvos")];
+  for (const root of roots) {
+    const podfile = await readFile(join(root, "Podfile"), "utf-8").catch(() => undefined);
+    if (podfile !== undefined) found.add(nativeSourceTargetsTvOS(podfile, "podfile") ? "tvos" : "ios");
+    for (const entry of await readdir(root).catch(() => [] as string[])) {
+      if (!entry.endsWith(".xcodeproj")) continue;
+      const project = await readFile(join(root, entry, "project.pbxproj"), "utf-8").catch(() => undefined);
+      if (project === undefined) continue;
+      if (nativeSourceTargetsTvOS(project, "pbxproj")) found.add("tvos");
+      if (/\bSDKROOT\s*=\s*"?iphoneos"?\s*;/.test(project)) found.add("ios");
+    }
+  }
+  return [...found];
+}
+
+/** A tvOS-only native project makes its otherwise unmarked iOS-engine targets Apple TV targets. */
+export function withProjectAppleOs(targets: TestingTarget[], projectOs: readonly AppleOs[]): TestingTarget[] {
+  if (projectOs.length !== 1 || projectOs[0] !== "tvos") return targets;
+  return targets.map(target => target.platform === "ios" && !target.appleOs ? { ...target, appleOs: "tvos" as const } : target);
+}
+
 /**
  * Reads the targets out of an e2e config without executing it.
  *
@@ -135,6 +171,13 @@ export async function findConfig(projectPath: string): Promise<string | undefine
  */
 export function parseTargets(source: string): TestingTarget[] {
   const targets: TestingTarget[] = [];
+  // A target may name its engine through a variable (`const tv = mobile({ platform: 'ios', device })`),
+  // which is how a tvOS target is written: look the platform up where the variable is declared.
+  const engines = new Map<string, string>();
+  for (const declaration of source.matchAll(/\bconst\s+(\w+)\s*=\s*mobile\(\s*\{([^}]*)\}/g)) {
+    const declared = declaration[2].match(/platform\s*:\s*["'`]([^"'`]+)["'`]/)?.[1];
+    if (declared) engines.set(declaration[1], declared);
+  }
   const block = source.match(/targets\s*:\s*\[([\s\S]*?)\n\s*\]/);
   const body = block?.[1];
   if (!body) return targets;
@@ -145,9 +188,11 @@ export function parseTargets(source: string): TestingTarget[] {
     const start = match.index ?? 0;
     const end = index + 1 < names.length ? names[index + 1].index ?? body.length : body.length;
     const entry = body.slice(start, end);
-    const platform = entry.match(/platform\s*:\s*["'`]([^"'`]+)["'`]/)?.[1];
+    const engine = entry.match(/engine\s*:\s*(\w+)\s*[,}\n]/)?.[1];
+    const platform = entry.match(/platform\s*:\s*["'`]([^"'`]+)["'`]/)?.[1] ?? (engine ? engines.get(engine) : undefined);
     const bundleId = entry.match(/bundleId\s*:\s*["'`]([^"'`]+)["'`]/)?.[1];
-    targets.push({ name: match[1], ...(platform ? { platform } : {}), ...(bundleId ? { bundleId } : {}) });
+    const appleOs = platform === "ios" ? targetAppleOs(match[1], entry) : undefined;
+    targets.push({ name: match[1], ...(platform ? { platform } : {}), ...(appleOs ? { appleOs } : {}), ...(bundleId ? { bundleId } : {}) });
   }
   return targets;
 }
@@ -161,10 +206,11 @@ export async function inspectProject(projectPath: string, foreground?: Foregroun
   const configPath = await findConfig(path);
   const source = configPath ? await readFile(configPath, "utf-8").catch(() => "") : "";
   const configuredTargets = parseTargets(source);
-  const compatibleTargets = configuredTargets.filter(target => (target.platform === "ios" || target.platform === "android") && target.bundleId);
+  const appleOs = await detectAppleOs(path);
+  const compatibleTargets = withProjectAppleOs(configuredTargets, appleOs).filter(target => (target.platform === "ios" || target.platform === "android") && target.bundleId);
   const projectRuntime = configPath && compatibleTargets.length ? await projectRuntimeDescriptor(path) : undefined;
   if (projectRuntime) return {
-    path, name: basename(path) || path, configPath: configPath!, targets: compatibleTargets,
+    path, name: basename(path) || path, configPath: configPath!, targets: compatibleTargets, appleOs,
     runtimeMode: "project", runtime: projectRuntime, setupState: "configured", targetSource: "project",
   };
   const discovered = await discoverTestingTargets(path, foreground);
@@ -172,7 +218,7 @@ export async function inspectProject(projectPath: string, foreground?: Foregroun
     : compatibleTargets.length === 0 ? "The project config has no compatible mobile target."
       : "The project-local e2e runtime is missing or incompatible with this Mobile Dev version.";
   return {
-    path, name: basename(path) || path, configPath: configPath ?? "", targets: discovered.targets,
+    path, name: basename(path) || path, configPath: configPath ?? "", targets: withProjectAppleOs(discovered.targets, appleOs), appleOs,
     runtimeMode: "bundled", runtime: await bundledRuntimeDescriptor(reason), setupState: "available",
     targetSource: discovered.source, warning: [reason, discovered.warning].filter(Boolean).join(" "),
   };
@@ -409,7 +455,9 @@ export interface StoredTest {
  * `platform` and `bundleId` are the app it was recorded or first pinned against; `apps` holds the
  * app id the user added for the other platform, so the same test can run there too.
  */
-export interface TestTarget { platform: "ios" | "android"; bundleId: string; apps?: { ios?: string; android?: string } }
+export interface TestTarget { platform: "ios" | "android"; /** `tvos` when the test was recorded on an Apple TV; the engine platform stays `ios`. */ appleOs?: "tvos"; bundleId: string; apps?: { ios?: string; android?: string; tvos?: string } }
+
+const APP_KEYS = ["ios", "tvos", "android"] as const;
 
 const TARGETS_FILE = "targets.json";
 
@@ -418,12 +466,14 @@ const validAppId = (value: unknown): value is string => typeof value === "string
 function validTarget(value: unknown): TestTarget | undefined {
   const entry = value as Partial<TestTarget> | null;
   if (!(entry?.platform === "ios" || entry?.platform === "android") || !validAppId(entry.bundleId)) return undefined;
-  const apps: { ios?: string; android?: string } = {};
-  for (const platform of ["ios", "android"] as const) {
-    const id = entry.apps?.[platform];
-    if (platform !== entry.platform && validAppId(id)) apps[platform] = id;
+  const appleOs = entry.platform === "ios" && entry.appleOs === "tvos" ? "tvos" as const : undefined;
+  const own = appKeyOf({ platform: entry.platform, appleOs });
+  const apps: NonNullable<TestTarget["apps"]> = {};
+  for (const key of APP_KEYS) {
+    const id = entry.apps?.[key];
+    if (key !== own && validAppId(id)) apps[key] = id;
   }
-  return { platform: entry.platform, bundleId: entry.bundleId, ...(Object.keys(apps).length > 0 ? { apps } : {}) };
+  return { platform: entry.platform, ...(appleOs ? { appleOs } : {}), bundleId: entry.bundleId, ...(Object.keys(apps).length > 0 ? { apps } : {}) };
 }
 
 async function readTargets(root: string): Promise<Record<string, TestTarget>> {
@@ -456,18 +506,18 @@ export async function writeTestTarget(projectPath: string, relativePath: string,
   if (project.runtimeMode !== "bundled") return false;
   const file = await resolveTestPath(root, relativePath);
   if (!(await isFile(file))) throw new ExpectedOperationError("invalid_input", "Save the test before pinning an app to it.");
-  const checked = validTarget({ platform: target.platform, bundleId: target.bundleId });
+  const checked = validTarget({ platform: target.platform, appleOs: target.appleOs, bundleId: target.bundleId });
   if (!checked) throw new ExpectedOperationError("invalid_input", "Choose an iOS or Android app identifier.");
   await changeTargets(root, targets => {
     const current = targets[relativePath];
     // "add" gives the test an app on a second platform and leaves the recorded one in place.
-    if (mode === "add" && current && current.platform !== checked.platform) {
-      targets[relativePath] = { ...current, apps: { ...current.apps, [checked.platform]: checked.bundleId } };
+    if (mode === "add" && current && appKeyOf(current) !== appKeyOf(checked)) {
+      targets[relativePath] = { ...current, apps: { ...current.apps, [appKeyOf(checked)]: checked.bundleId } };
       return;
     }
     // Replacing the recorded app on its own platform keeps the one added for the other; a
     // recorded app on another platform is a different test, so nothing of the old pin stays.
-    const kept = current?.platform === checked.platform ? current.apps : undefined;
+    const kept = current && appKeyOf(current) === appKeyOf(checked) ? current.apps : undefined;
     targets[relativePath] = { ...checked, ...(kept ? { apps: kept } : {}) };
   });
   storedTestsRevision += 1;

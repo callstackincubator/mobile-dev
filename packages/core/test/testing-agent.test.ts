@@ -15,7 +15,7 @@ const CONTEXT = { projectPath: "/project", deviceId: "11111111-2222-3333-4444-55
 
 type Node = {
   nodeId: string; parentId?: string; role?: string; label?: string; text?: string; value?: string;
-  placeholder?: string; identifier?: string; hidden?: boolean; disabled?: boolean; selected?: boolean;
+  placeholder?: string; identifier?: string; hidden?: boolean; disabled?: boolean; selected?: boolean; focused?: boolean;
   bounds?: { x: number; y: number; width: number; height: number };
 };
 
@@ -406,4 +406,63 @@ test("booted virtual devices and connected paired iOS hardware are recordable", 
   assert.equal(isRecordableDevice({ ...base, state: "connected", platform: "ios", kind: "physical", pairingState: "paired" } as never), true);
   assert.equal(isRecordableDevice({ ...base, state: "connected", platform: "ios", kind: "physical", pairingState: "unpaired" } as never), false);
   assert.equal(isRecordableDevice(undefined), false);
+});
+
+/** An Apple TV home screen with focus on the first item, then on the second after a press down. */
+const tvHome = (focus: "Movies" | "Settings") => tree([
+  { nodeId: "title", role: "text", label: "TV Home" },
+  { nodeId: "movies", role: "button", label: "Movies", text: "Movies", ...(focus === "Movies" ? { focused: true } : {}) },
+  { nodeId: "settings", role: "button", label: "Settings", text: "Settings", ...(focus === "Settings" ? { focused: true } : {}) },
+]);
+
+async function startedOnTv(screens: TestingDeviceTree[]) {
+  const device = fakeDevices(screens);
+  const drafts = new TestDraftStore(await mkdtemp(join(tmpdir(), "mobile-dev-agent-drafts-")));
+  const recordings = new TestingAgentRecordings(device.devices, drafts);
+  recordings.setContext({ ...CONTEXT, appleOs: "tvos" });
+  await recordings.begin({ title: "tv navigation", goal: "reach Settings" });
+  return { ...device, recordings };
+}
+
+test("on an Apple TV the agent reads focus and is told there is no touch", async () => {
+  const { recordings, actions } = await startedOnTv([tvHome("Movies")]);
+  const screen = await recordings.screen();
+  assert.match(String((screen as { context?: string }).context), /focus-based.*no tap or swipe/);
+  assert.deepEqual((screen as { focused?: string[] }).focused, ["Movies"]);
+  assert.equal(screen.elements.find(row => row.name === "Movies")?.focused, true);
+  for (const kind of ["tap", "doubleTap", "longPress", "swipe", "scrollUntilVisible"]) {
+    await assert.rejects(() => recordings.step({ ref: screen.elements[1]!.ref, kind }), /needs a touch screen and this is an Apple TV/, kind);
+  }
+  assert.equal(actions.length, 0);
+});
+
+test("a remote press is recorded, taken on the device, and answers with the focused item", async () => {
+  const { recordings, actions } = await startedOnTv([tvHome("Movies"), tvHome("Settings")]);
+  await recordings.screen();
+  const result = await recordings.step({ kind: "press", button: "down" }) as { focused: string[]; acted: boolean };
+  assert.deepEqual(actions.map(entry => entry.action), [{ kind: "press", button: "down" }]);
+  assert.equal(result.acted, true);
+  assert.deepEqual(result.focused, ["Settings"]);
+  await assert.rejects(() => recordings.step({ kind: "press" }), /needs a button/);
+  const screen = await recordings.screen();
+  await recordings.step({ ref: screen.elements.find(row => row.name === "Settings")!.ref, kind: "assertFocused" });
+  const steps = recordings.state().steps;
+  assert.deepEqual(steps.map(step => step.kind), ["press", "assertFocused"]);
+});
+
+test("pressUntilFocused presses until the element holds focus and reports the arrival", async () => {
+  const { recordings, actions } = await startedOnTv([tvHome("Movies"), tvHome("Settings")]);
+  const screen = await recordings.screen();
+  const ref = screen.elements.find(row => row.name === "Settings")!.ref;
+  await assert.rejects(() => recordings.step({ ref, kind: "pressUntilFocused" }), /needs a direction/);
+  const result = await recordings.step({ ref, kind: "pressUntilFocused", direction: "down" }) as { presses: number; arrived: boolean };
+  assert.equal(result.arrived, true);
+  assert.equal(result.presses, 1);
+  assert.deepEqual(actions.map(entry => entry.action), [{ kind: "press", button: "down" }]);
+});
+
+test("a phone or emulator refuses the Apple TV steps", async () => {
+  const { recordings } = await started();
+  await assert.rejects(() => recordings.step({ kind: "press", button: "down" }), /not an Apple TV/);
+  await assert.rejects(() => recordings.step({ ref: "x", kind: "assertFocused" }), /not an Apple TV/);
 });

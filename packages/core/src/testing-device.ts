@@ -8,6 +8,7 @@ import { APP_FLOW_DIRECTORY, loadVendoredAgentDevice } from "./app-flow-host.ts"
 import { bundledE2eRoot } from "./e2e-runtime.ts";
 import { captureServerError } from "./telemetry.ts";
 import { isHardwareUdid, settlePhysicalIos } from "./physical-ios-settle.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 
 /**
  * The element tree the Testing Studio panel's recorder names selectors from: the one the `e2e` runner
@@ -55,6 +56,8 @@ export interface TestingDeviceTarget {
   /** An iOS simulator or hardware UDID, or an Android emulator's adb serial. */
   deviceId: string;
   platform: "ios" | "android";
+  /** `tvos` for an Apple TV simulator. agent-device still selects it as `ios`. */
+  appleOs?: AppleOs;
   /** The e2e project whose `@e2e-dev/mobile` projects the snapshot; its build, not ours. */
   projectPath: string;
   /** The project root in project mode, or Mobile Dev's pinned artifact in bundled mode. */
@@ -96,7 +99,10 @@ export type TestingDeviceAction =
    * with "Gesture trajectory does not fit inside the viewport" whenever something shrinks the
    * window the gesture runtime measures, the on-screen keyboard above all.
    */
-  | { kind: "scroll"; direction: "up" | "down" | "left" | "right" };
+  | { kind: "scroll"; direction: "up" | "down" | "left" | "right" }
+  // An Apple TV remote press. It names no element — the remote acts on whatever holds focus — so it
+  // carries no ref, and `durationMs` makes it a long press.
+  | { kind: "press"; button: "up" | "down" | "left" | "right" | "select" | "menu" | "home"; durationMs?: number };
 
 /**
  * agent-device allows exactly one session per device, so a leaked session makes the user's next
@@ -189,6 +195,8 @@ function toComponent(entry: ProjectedNode, depth: number): ScreenComponent | und
     // selected tab from the rest without a second call.
     ...(entry.node.states?.["disabled"] === true ? { disabled: true } : {}),
     ...(entry.node.states?.["selected"] === true ? { selected: true } : {}),
+    // What `toBeFocused` reads. Only an Apple TV moves focus with a remote, but the state is the runner's own.
+    ...(entry.node.states?.["focused"] === true ? { focused: true } : {}),
   };
 }
 
@@ -246,6 +254,8 @@ type AgentDeviceClient = {
   apps: { open(options: Record<string, unknown>): Promise<unknown> };
   capture: { snapshot(options: Record<string, unknown>): Promise<{ nodes?: unknown }> };
   sessions: { close(options?: Record<string, unknown>): Promise<unknown> };
+  /** The unstable remote call, the same one the emitted test wraps in its `press` helper. */
+  command: { tvRemote(options: Record<string, unknown>): Promise<unknown> };
   interactions: {
     click(options: Record<string, unknown>): Promise<unknown>;
     fill(options: Record<string, unknown>): Promise<unknown>;
@@ -276,11 +286,11 @@ export class TestingDevices {
   private readonly load: typeof loadVendoredAgentDevice;
 
   /** Lets a physical iPhone finish tearing the recorder's runner down once its session is closed. */
-  private readonly settle: (deviceId: string) => Promise<void>;
+  private readonly settle: (deviceId: string, appleOs?: AppleOs) => Promise<void>;
   /** The device the attached session holds, kept so its release knows whether to settle. */
-  private attachedDevice?: { deviceId: string; platform: "ios" | "android" };
+  private attachedDevice?: { deviceId: string; platform: "ios" | "android"; appleOs?: AppleOs };
 
-  constructor(load = loadVendoredAgentDevice, settle: (deviceId: string) => Promise<void> = settlePhysicalIos) { this.load = load; this.settle = settle; }
+  constructor(load = loadVendoredAgentDevice, settle: (deviceId: string, appleOs?: AppleOs) => Promise<void> = (deviceId, appleOs) => settlePhysicalIos(deviceId, undefined, undefined, undefined, appleOs)) { this.load = load; this.settle = settle; }
 
   private async connect(): Promise<AgentDeviceClient> {
     pinStateDir();
@@ -314,7 +324,7 @@ export class TestingDevices {
       app: target.bundleId, relaunch: false, noRecord: true, timeoutMs: 120_000,
     });
     this.attached = this.key(target);
-    this.attachedDevice = { deviceId: target.deviceId, platform: target.platform };
+    this.attachedDevice = { deviceId: target.deviceId, platform: target.platform, ...(target.appleOs ? { appleOs: target.appleOs } : {}) };
   }
 
   /** The runner's own snapshot call, with the runner's own options: a different tree is a different test. */
@@ -418,6 +428,8 @@ export class TestingDevices {
       // action on an element, so there is no element whose resting position the next step needs.
       case "swipe": await client.interactions.swipe({ ...this.selector(target), session: SESSION, from: action.from, to: action.to }); return;
       case "scroll": await client.interactions.scroll({ ...base, direction: action.direction }); return;
+      // On the recorder's own session, which is why the mirror's remote session is closed while recording.
+      case "press": await client.command.tvRemote({ ...this.selector(target), session: SESSION, button: action.button, ...(action.durationMs === undefined ? {} : { durationMs: action.durationMs }) }); return;
     }
   }
 
@@ -463,6 +475,6 @@ export class TestingDevices {
       captureServerError(error, "testing.release");
     }
     // Closing returns before the phone has torn the runner (and the app it drove) down; see `settlePhysicalIos`.
-    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId).catch(() => undefined);
+    if (held?.platform === "ios" && isHardwareUdid(held.deviceId)) await this.settle(held.deviceId, held.appleOs).catch(() => undefined);
   }
 }

@@ -23,7 +23,7 @@ export function createIosMirrorServer(hub: IosMirrorHub, idle: () => void, activ
       if (closing) throw new Error("The shared physical iOS connection closed.");
       if (request.method === "open") {
         if (capture || opening) throw new Error("This connection already has a physical iOS subscription.");
-        opening = hub.open(request.udid);
+        opening = hub.open(request.udid, request.appleOs);
         try { capture = await opening; }
         finally { opening = undefined; }
         return null;

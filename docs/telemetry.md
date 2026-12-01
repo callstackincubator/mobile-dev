@@ -218,6 +218,8 @@ Since 0.1.134, physical iOS capture runs in the shared `ios-mirror-service` Node
 
 `ios.mirror.shared.captures` and `ios.mirror.shared.subscribers` report active counts. `ios.mirror.shared.queue_dropped` counts frames discarded by subscriber queue overflow. Counts aggregate in 30-second windows and flush on service shutdown, using the simulator surface and physical iOS context. No per-frame events, device identifiers, subscription IDs, payloads, or paths are sent. The service clears its collection timer on shutdown and honors telemetry opt-out.
 
+Apple TV mirroring adds `ios.mirror.shared.apple_tv_captures` (a gauge on the same 30-second window) and `ios.mirror.stream_configured`, one count per decoder configuration, with the closed attributes `device_os` (`ios`/`tvos`) and `stream_class` (`uhd`/`hd`/`sd` × `8bit`/`10bit`), so 4K HDR streams are separable from SD ones. The panel counts `ui.video.ios.degraded` once per degraded (screenshot) mirror session. The native helper's own timings (`Connect`, `FrameProcess`, `Input`) are unchanged and carry no attributes, so they need no rebuild of the shared telemetry. Device identifiers, pairing records and addresses are never sent.
+
 Since 0.1.170, a physical iOS bezel that can't be rendered no longer fails `mobile_ios_mirror_session`. Mirroring opens without the frame, and an unexpected render failure reports a handled `ios-mirror.bezel` error. The server keeps a missing frame for five minutes, so each hardware model reports at most once in that window instead of on every panel reconnect. A device type that Xcode doesn't have is expected: it counts as an `unsupported_platform` outcome and sends no event. Earlier releases reported these failures as `mobile_ios_mirror_session` errors, so compare `ios-mirror.bezel` with those events when reading trends. No metrics are added. The existing `server.error.outcome` count carries the new operation value.
 
 Since 0.1.132, `plugin.update.operations` counts release checks and installations
@@ -945,3 +947,22 @@ this feature. Benchmark process measurements are local report artifacts and are
 not submitted to Sentry. Existing startup, stream and input coverage is retained.
 
 Physical iPhone recording and replay add no metrics. Testing Studio timings (`ui.testing.*`) already carry `device_platform` and `device_kind` (`physical` for hardware) from the device workspace whenever one device is shown, so hardware series are separable from simulator ones. agent-device failures now include its `details.hint` in the user-facing message and, for signing, Developer Mode and locked-device classes, are reported as expected outcomes. Hints have local paths replaced with `<path>`; log paths, team IDs, identities and device identifiers are never sent.
+
+## Testing Studio on Apple TV
+
+Testing Studio's measurements carry an `os` attribute, `ios` or `tvos`, for the work that differs between
+an iPhone/iPad and an Apple TV. Android work has none, and `device_os` on the mirror's stream metric is the
+same value under its older name. The panel splits these by `os`: `ui.testing.record_prepare` and
+`ui.testing.tree_read` (the recording's device), `ui.testing.run` (the run's device) and
+`ui.testing.matrix_run`. A matrix timing carries `os` only when every lane shares an OS family; a mixed
+run omits it. `ui.testing.matrix_lane`, `ui.testing.matrix_lane_passed` and `ui.testing.matrix_lane_failed`
+count lanes by `os`, and `ui.testing.record_start_os` counts recordings by `os`.
+
+Remote presses are bounded aggregates, never a span each. The panel adds `ui.testing.remote_press` for each
+press it takes and `ui.testing.press_until_focused.found` / `.exhausted` for how a `pressUntilFocused`
+ended, all with `os=tvos`, in the existing 30-second window. The server adds
+`testing.remote.press.samples` and `testing.remote.press.duration` (`outcome=success|failed`) for
+`mobile_testing_press`, and `testing.press_until_focused.samples` / `.presses` (`outcome=found|exhausted`)
+for an agent recording's `pressUntilFocused`. `mobile_testing_press` is a frequent tool, so it gets no
+`tools/call` span. Buttons, selectors, labels, device identifiers and app ids are never sent, and
+telemetry opt-out stops them all.

@@ -6,7 +6,7 @@ import { IosMirrorHub } from "./ios-mirror-hub.ts";
 import { openNativeIosCapture } from "./ios-native-capture.ts";
 import { createIosMirrorServer } from "./ios-mirror-server.ts";
 import { mirrorSocketPath } from "./ios-mirror-rpc.ts";
-import { captureServerError, closeServerTelemetry, recordIosMirrorSharing } from "./telemetry.ts";
+import { captureServerError, closeServerTelemetry, recordIosMirrorSharing, recordIosMirrorStream } from "./telemetry.ts";
 import { TELEMETRY_INTERVAL_MS } from "@mobile-dev/shared/telemetry.ts";
 
 const lockPath = mirrorSocketPath + ".lock";
@@ -16,12 +16,12 @@ let stopping: Promise<void> | undefined;
 let idleTimer: NodeJS.Timeout | undefined;
 let metricsTimer: NodeJS.Timeout | undefined;
 let previousDropped = 0;
-const hub = new IosMirrorHub(openNativeIosCapture, () => {}, error => captureServerError(error, "ios-mirror.shared-capture"));
+const hub = new IosMirrorHub(openNativeIosCapture, () => {}, error => captureServerError(error, "ios-mirror.shared-capture"), recordIosMirrorStream);
 function metrics() {
   const state = hub.snapshot();
   const dropped = state.dropped - previousDropped;
   previousDropped = state.dropped;
-  recordIosMirrorSharing(state.captures, state.subscribers, dropped);
+  recordIosMirrorSharing(state.captures, state.subscribers, dropped, state.appleTvCaptures);
 }
 function idle() { clearTimeout(idleTimer); idleTimer = setTimeout(() => void stop(), 30000); }
 function active() { clearTimeout(idleTimer); }

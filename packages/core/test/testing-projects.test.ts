@@ -402,3 +402,27 @@ test("one of the project's tests can be deleted, and only from inside tests/", a
     assert.ok(await readFile(join(root, "outside.e2e.ts"), "utf-8"));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("tvOS targets resolve their engine variable and carry appleOs", () => {
+  const source = `const tv = mobile({ platform: 'ios', device: process.env.TV });
+export default { targets: [
+  { name: 'ios', engine: mobile({ platform: 'ios' }), app: { bundleId: 'com.app' } },
+  { name: 'tv', engine: tv, app: { bundleId: 'com.app.tv' } },
+] };`;
+  const targets = parseTargets(source);
+  assert.deepEqual(targets.map(entry => [entry.name, entry.platform, entry.appleOs]), [["ios", "ios", undefined], ["tv", "ios", "tvos"]]);
+});
+
+test("detectAppleOs reads Podfile and SDKROOT, including mixed projects", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tvos-detect-"));
+  try {
+    const { detectAppleOs, withProjectAppleOs } = await import("../src/testing-projects.ts");
+    await mkdir(join(root, "ios", "App.xcodeproj"), { recursive: true });
+    await writeFile(join(root, "ios", "Podfile"), "platform :tvos, '17.0'\n");
+    assert.deepEqual(await detectAppleOs(root), ["tvos"]);
+    assert.deepEqual(withProjectAppleOs([{ name: "x", platform: "ios", bundleId: "a" }], ["tvos"])[0].appleOs, "tvos");
+    await writeFile(join(root, "ios", "App.xcodeproj", "project.pbxproj"), "SDKROOT = iphoneos;\n");
+    assert.deepEqual((await detectAppleOs(root)).sort(), ["ios", "tvos"]);
+    assert.equal(withProjectAppleOs([{ name: "x", platform: "ios", bundleId: "a" }], ["ios", "tvos"])[0].appleOs, undefined);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

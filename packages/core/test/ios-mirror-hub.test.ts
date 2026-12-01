@@ -24,8 +24,8 @@ function fixture() {
     async close() { closes++; waiting?.({ generation, dropped: 0, frames: [] }); },
   };
   const hub = new IosMirrorHub(async () => { opens++; return capture; });
-  async function frame(key = true, empty = false) {
-    const frames = empty ? [] : [{ key, timestamp: 0, data: Buffer.from([generation]) }];
+  async function frame(key = true, empty = false, bytes = 1) {
+    const frames = empty ? [] : [{ key, timestamp: 0, data: Buffer.alloc(bytes, generation) }];
     const batch: NativeBatch = { generation, dropped: 0, configuration, frames };
     if (waiting) { const deliver = waiting; waiting = undefined; deliver(batch); }
     else queued.push(batch);
@@ -33,6 +33,21 @@ function fixture() {
   }
   return { hub, capture, touches, frame, get opens() { return opens; }, get closes() { return closes; }, get resets() { return resets; } };
 }
+
+test("Apple TV subscribers accept UHD keyframes while iPhone subscribers keep the smaller bound", async t => {
+  process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1";
+  t.after(() => { delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; });
+  const tv = fixture();
+  const phone = fixture();
+  t.after(() => Promise.all([tv.hub.close(), phone.hub.close()]));
+  const tvReader = await tv.hub.open("tv", "tvos");
+  const phoneReader = await phone.hub.open("phone");
+  const frameBytes = 4 * 1024 * 1024 + 1;
+  await tv.frame(true, false, frameBytes);
+  await phone.frame(true, false, frameBytes);
+  assert.equal((await tvReader.read()).frames[0]?.data.length, Math.ceil(frameBytes / 3) * 4);
+  assert.equal((await phoneReader.read()).frames.length, 0);
+});
 
 test("concurrent subscribers share one native capture and closing one keeps the other running", async t => {
   const f = fixture();
@@ -259,4 +274,44 @@ test("new subscribers wait for last native close before opening a replacement ca
   f.capture.close = originalClose;
   await b.close();
   await f.hub.close();
+});
+
+test("an Apple TV capture opens as tvOS, reports its stream class and refuses touch", async t => {
+  process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1";
+  t.after(() => { delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; });
+  const opened: string[] = [];
+  const classes: string[] = [];
+  let waiting: ((batch: NativeBatch) => void) | undefined;
+  let served = false;
+  const capture: NativeCapture = {
+    read() {
+      if (!served) { served = true; return Promise.resolve({ generation: 1, dropped: 0, configuration: { revision: 1, width: 3840, height: 2160, codec: "hvc1.2.4.L153.B0", description: Buffer.from([1]), bitDepth: 10, streamClass: "uhd-10bit" }, frames: [{ key: true, timestamp: 0, data: Buffer.from([1]) }] }); }
+      return new Promise(resolve => { waiting = resolve; });
+    },
+    async touch() { assert.fail("an Apple TV never receives touch"); }, requestKeyframe() {}, async close() { waiting?.({ generation: 1, dropped: 0, frames: [] }); },
+  };
+  const hub = new IosMirrorHub(async (udid, appleOs) => { opened.push(`${udid}:${appleOs}`); return capture; }, () => {}, () => {}, (appleOs, streamClass) => classes.push(`${appleOs}:${streamClass}`));
+  t.after(() => hub.close());
+  const subscription = await hub.open("tv", "tvos");
+  const batch = await subscription.read();
+  assert.deepEqual(opened, ["tv:tvos"]);
+  assert.deepEqual(classes, ["tvos:uhd-10bit"]);
+  assert.equal(batch.configuration?.bitDepth, 10);
+  assert.equal(batch.configuration?.streamClass, "uhd-10bit");
+  assert.equal(hub.snapshot().appleTvCaptures, 1);
+  await assert.rejects(subscription.touch([{ phase: 0, x: 1, y: 1, width: 2, height: 2 }], 1), /no touchscreen/);
+});
+
+test("an iPhone capture still opens as iOS by default", async t => {
+  const f = fixture();
+  t.after(() => f.hub.close());
+  await f.hub.open("phone");
+  assert.equal(f.hub.snapshot().appleTvCaptures, 0);
+});
+
+test("opening an Apple TV capture is refused while physical Apple TV support is off", async () => {
+  delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV;
+  const hub = new IosMirrorHub(async () => assert.fail("no capture may open"));
+  await assert.rejects(hub.open("00008110-000A0B1C2D3E4F00", "tvos"), /Physical Apple TV support is disabled/);
+  await hub.close();
 });

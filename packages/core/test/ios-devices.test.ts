@@ -88,7 +88,7 @@ test("transport labels distinguish an unreported transport from USB and Wi-Fi", 
   assert.equal(wireless, "Wi-Fi");
 });
 
-test("discovery uses bounded devicectl JSON output and requests only physical iOS devices", async () => {
+test("discovery uses bounded devicectl JSON output and requests only physical iOS devices by default", async () => {
   const devices = await listIosDevices(undefined, async (file, args, options) => {
     assert.equal(file, "/usr/bin/xcrun");
     assert.deepEqual(args, ["devicectl", "list", "devices", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json",
@@ -191,4 +191,25 @@ test("physical discovery is a read-only MCP tool and reports failure instead of 
   assert.equal(failed.isError, true);
   assert.equal(failed.structuredContent, undefined);
   assert.deepEqual(failed.content, [{ type: "text", text: "Discovery unavailable" }]);
+});
+
+const appleTvListing = () => JSON.stringify({ info: { jsonVersion: 5, outcome: "success" }, result: { devices: [{ identifier: "33333333-3333-4333-8333-333333333333", properties: {
+  hardware: { udid: "00008110-000A0B1C2D3E4F00", marketingName: "Apple TV 4K", productType: "AppleTV14,1", reality: "physical", platform: "tvOS" },
+  state: { name: "Living Room" }, software: { osVersionNumber: { stringValue: "27.0" } }, connection: { state: "connected", transportType: "localNetwork", pairingState: "paired" } } }] } });
+
+test("a physical Apple TV is filtered out of discovery unless the opt-in flag is set", async () => {
+  const saved = process.env.MOBILE_DEV_PHYSICAL_APPLE_TV;
+  try {
+    delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV;
+    // devicectl would return it even when asked only for iOS (an old filter, a stand-in): it must still be dropped.
+    const hidden = await listIosDevices(undefined, async () => ({ stdout: appleTvListing() }), async () => []);
+    assert.deepEqual(hidden, []);
+    process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1";
+    let filter = "";
+    const shown = await listIosDevices(undefined, async (_file, args) => { filter = args[args.indexOf("--filter") + 1]!; return { stdout: appleTvListing() }; }, async () => []);
+    assert.match(filter, /platform = 'tvOS'/);
+    assert.deepEqual(shown.map(device => device.appleOs), ["tvos"]);
+  } finally {
+    if (saved === undefined) delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; else process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = saved;
+  }
 });

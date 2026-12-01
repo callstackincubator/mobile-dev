@@ -189,3 +189,41 @@ test("a disconnected iPhone cannot open a native capture", async t => {
   assert.equal(result.isError, true);
   assert.equal(opens, 0);
 });
+
+const tv: PhysicalIosDevice = { ...phone, udid: "00008110-0000AAAABBBBCCCC", name: "Living Room", model: "Apple TV 4K", productType: "AppleTV14,1", runtime: "tvOS 27.0", appleOs: "tvos" };
+
+async function connected(t: test.TestContext, devices: PhysicalIosDevice[], opens: string[], readBezel: () => Promise<Bezel | undefined>) {
+  const sessions = new IosMirrorSessions(async (udid, appleOs) => {
+    opens.push(`${udid}:${appleOs ?? "ios"}`);
+    return { async read() { return { generation: 1, sequence: 1, dropped: 0, frames: [] }; }, async touch() {}, async reset() {}, async close() {} };
+  });
+  const server = new McpServer({ name: "mirror-test", version: "1" });
+  const close = registerIosMirrorTools(server, "ui://test/app", sessions, async () => devices, readBezel);
+  const client = new Client({ name: "test", version: "1" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  t.after(async () => { await close(); await client.close(); await server.close(); });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  return client;
+}
+
+test("an awake Apple TV opens as tvOS without a bezel and its touch input is refused", async t => {
+  const opens: string[] = [];
+  const client = await connected(t, [tv], opens, async () => { assert.fail("an Apple TV has no bezel"); });
+  const opened = await client.callTool({ name: "mobile_ios_mirror_session", arguments: { udid: tv.udid } });
+  assert.equal(opened.isError, undefined);
+  assert.deepEqual(opens, [`${tv.udid}:tvos`]);
+  assert.equal(opened._meta?.bezel, undefined);
+  const touch = await client.callTool({ name: "mobile_ios_mirror_input", arguments: { sessionId: opened._meta?.sessionId, generation: 1, messages: [{ type: "touch1-down", x: 1, y: 1, width: 2, height: 2 }] } });
+  assert.equal(touch.isError, true);
+  assert.match(JSON.stringify(touch.content), /no touchscreen/);
+});
+
+test("a sleeping Apple TV answers with a wake hint, not a connection error", async t => {
+  const opens: string[] = [];
+  const client = await connected(t, [{ ...tv, state: "asleep" }], opens, async () => bezel);
+  const opened = await client.callTool({ name: "mobile_ios_mirror_session", arguments: { udid: tv.udid } });
+  assert.equal(opened.isError, true);
+  assert.match(JSON.stringify(opened.content), /asleep or off the network.*Wake the Apple TV/);
+  assert.deepEqual(opens, []);
+});

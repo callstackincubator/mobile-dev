@@ -842,3 +842,88 @@ test("a failed first screen read after Record says why instead of silently dropp
   assert.equal(recorder.getSnapshot().preparing, false);
   assert.match(recorder.getSnapshot().error, /signing team/);
 });
+
+/** An Apple TV item; focus is what the remote moves, and a cell's own bounds are what the outline covers. */
+const tvItem = (label: string, y: number, focused = false): ScreenComponent => ({ ...tab(label, y), ...(focused ? { focused: true } : {}) });
+
+test("on an Apple TV the menu offers focus steps and no touch ones, and iOS offers neither tvOS step", async () => {
+  const tv = new TestRecorder();
+  tv.attach(UDID, "ios", { ...reader([tvItem("Settings", 300)], { count: 0 }), appleOs: "tvos" });
+  tv.start(UDID, "ios");
+  await tv.openMenu({ x: 50, y: 320 });
+  const menu = tv.getSnapshot().menu!;
+  assert.deepEqual(menu.offers.map(offer => offer.kind), ["assertFocused", "assertVisible"]);
+  const commands = menu.commands.map(offer => offer.kind);
+  for (const hidden of ["tap", "doubleTap", "longPress", "swipe", "scrollUntilVisible"]) assert.ok(!commands.includes(hidden as never), hidden);
+  assert.ok(commands.includes("pressUntilFocused") && commands.includes("assertFocused"));
+
+  const phone = new TestRecorder();
+  phone.attach(UDID, "ios", reader([tab("Settings", 300)], { count: 0 }));
+  phone.start(UDID, "ios");
+  await phone.openMenu({ x: 50, y: 320 });
+  const phoneKinds = [...phone.getSnapshot().menu!.offers, ...phone.getSnapshot().menu!.commands].map(offer => offer.kind);
+  assert.ok(phoneKinds.includes("tap") && phoneKinds.includes("swipe"));
+  assert.ok(!phoneKinds.includes("assertFocused") && !phoneKinds.includes("pressUntilFocused"));
+});
+
+test("a remote press is recorded as a step and taken through the reader", async () => {
+  const recorder = new TestRecorder();
+  const done: unknown[] = [];
+  recorder.attach(UDID, "ios", { ...reader([tvItem("Movies", 200, true)], { count: 0 }), appleOs: "tvos", perform: action => { done.push(action); } });
+  recorder.start(UDID, "ios");
+  recorder.recordPress("down");
+  recorder.recordPress("select", 1000);
+  const steps = recorder.getSnapshot().steps;
+  assert.deepEqual(steps.map(step => step.label), ["Press down", "Long press select (1000 ms)"]);
+  assert.deepEqual(done, [{ kind: "press", button: "down" }, { kind: "press", button: "select", durationMs: 1000 }]);
+  // Nothing is recorded when no recording is armed, and an agent recording owns the device itself.
+  const idle = new TestRecorder();
+  idle.recordPress("down");
+  assert.equal(idle.getSnapshot().steps.length, 0);
+  assert.match(recorder.source, /await press\(device, "down"\);/);
+});
+
+test("pressUntilFocused presses toward the element until it holds focus", async () => {
+  const recorder = new TestRecorder();
+  const done: { kind: string; button?: string }[] = [];
+  let focus = "Movies";
+  const screens = () => [tvItem("Movies", 200, focus === "Movies"), tvItem("Settings", 300, focus === "Settings")];
+  recorder.attach(UDID, "ios", {
+    appleOs: "tvos", screen: () => SCREEN, release: () => undefined,
+    readComponents: async () => screens(),
+    perform: action => { done.push(action as never); if ((action as { kind: string }).kind === "press") focus = "Settings"; },
+  });
+  recorder.start(UDID, "ios");
+  await pick(recorder, { x: 50, y: 320 }, "pressUntilFocused", "down");
+  const [step] = recorder.getSnapshot().steps;
+  assert.equal(step!.kind, "pressUntilFocused");
+  assert.equal((step as { direction?: string }).direction, "down");
+  assert.deepEqual(done, [{ kind: "press", button: "down" }]);
+});
+
+test("a run waits for the release the recorder started and for the mirror's remote session", async () => {
+  const recorder = new TestRecorder();
+  const order: string[] = [];
+  let finish: () => void = () => undefined;
+  recorder.useTreeSource({
+    read: async () => ({ tree: [] }),
+    release: () => new Promise<void>(resolve => { finish = () => { order.push("recorder released"); resolve(); }; }),
+  });
+  recorder.registerMirrorRelease(async () => { order.push("mirror released"); });
+  // Stopping a recording does not wait for the release, but whoever takes the device next does.
+  void recorder.releaseTree();
+  const ready = recorder.releaseForRun().then(() => order.push("run may start"));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(order, ["mirror released"], "the run is still held back by the recorder's release");
+  finish();
+  await ready;
+  assert.deepEqual(order, ["mirror released", "recorder released", "run may start"]);
+  await recorder.released();
+});
+
+test("a release that fails does not hold the device back", async () => {
+  const recorder = new TestRecorder();
+  recorder.useTreeSource({ read: async () => ({ tree: [] }), release: async () => { throw new Error("gone"); } });
+  await recorder.releaseForRun();
+  await recorder.releaseTree();
+});

@@ -128,3 +128,34 @@ test("project mode skips the launch the bundled lane does", async () => {
   await done;
   assert.deepEqual(log, []);
 });
+
+const TV_CONFIG = CONFIG.replace('  { name: "android"', '  { name: "tv", engine: mobile({ platform: "ios" }), app: { bundleId: "com.example.tv" } },\n  { name: "android"');
+
+test("an iPhone lane and an Apple TV lane each run the target of their own OS", async () => {
+  const root = await projectWithRuntime();
+  await writeFile(join(root, "e2e.config.ts"), TV_CONFIG);
+  const { ops } = machine({ A: ["com.example.ios"], T: ["com.example.tv"] });
+  const requests: TestRunRequest[] = [];
+  const { client, registry } = await connect(root, ops, request => requests.push(request));
+  const result = await client.callTool({ name: "mobile_testing_run_matrix", arguments: {
+    projectPath: root, relativePath: "tests/flow.e2e.ts", untilSource: 'test("x", async () => {});\n', apps: {},
+    devices: [{ deviceId: "A", platform: "ios" }, { deviceId: "T", platform: "ios", appleOs: "tvos" }],
+  } });
+  assert.notEqual(result.isError, true, JSON.stringify(result.content));
+  await settled(registry);
+  assert.deepEqual(requests.map(request => [request.projectLane!.device, request.projectLane!.target]).sort(), [["A", "ios"], ["T", "tv"]]);
+  assert.deepEqual(registry.latest()!.lanes.map(lane => [lane.appleOs, lane.state]), [[undefined, "passed"], ["tvos", "passed"]]);
+});
+
+test("an Apple TV lane is refused when the config has only an iPhone target, before anything boots", async () => {
+  const root = await projectWithRuntime();
+  const { ops, log } = machine({ T: [] });
+  const { client } = await connect(root, ops, () => undefined);
+  const result = await client.callTool({ name: "mobile_testing_run_matrix", arguments: {
+    projectPath: root, relativePath: "tests/flow.e2e.ts", untilSource: 'test("x", async () => {});\n', apps: {},
+    devices: [{ deviceId: "T", platform: "ios", appleOs: "tvos" }],
+  } });
+  assert.equal(result.isError, true);
+  assert.match(JSON.stringify(result.content), /no Apple TV \(tvOS\) target/);
+  assert.deepEqual(log, []);
+});

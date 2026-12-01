@@ -1,13 +1,17 @@
-import { agentStepLabel, allStepOffers, anchorSelector, emitE2eTest, emitE2eTestLines, hitLadder, isAgentStep, resolveSelector, selectorSource, stepEffect, stepIsAssertion, stepLabel, stepNeedsValue, stepOffers, swipeDirection, swipePath, treeHealth } from "@mobile-dev/shared/test-recording.ts";
-import type { AgentParams, AgentStep, AgentStepKind, PinnedStep, PinnedStepKind, RecordedStep, StepOffer, StepTarget, SwipeDirection, VisionMode } from "@mobile-dev/shared/test-recording.ts";
+import { storedTestCallPlan, planProgress, planReport, type CallPlan } from "@mobile-dev/shared/stored-test-steps.ts";
+import { DEFAULT_MAX_FOCUS_PRESSES, agentStepLabel, allStepOffers, anchorSelector, emitE2eTest, emitE2eTestLines, hitLadder, isAgentStep, isPinnedStep, pressLabel, resolveSelector, selectorIsFocused, selectorSource, stepEffect, stepIsAssertion, stepLabel, stepNeedsValue, stepOffers, swipeDirection, swipePath, treeHealth, usesRemote } from "@mobile-dev/shared/test-recording.ts";
+import type { AgentParams, AgentStep, AgentStepKind, PinnedStep, PinnedStepKind, RecordedStep, RemoteButton, RemoteStep, StepOffer, StepTarget, SwipeDirection, VisionMode } from "@mobile-dev/shared/test-recording.ts";
+import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import type { ScreenBounds, ScreenComponent, ScreenPoint, ScreenSize } from "@mobile-dev/shared/screen-annotations.ts";
-import { countUiEvent, recordUiTiming, setUiGauge } from "./telemetry.ts";
+import { countUiEvent, countUiOsEvent, recordUiTiming, setUiGauge, uiOsOf } from "./telemetry.ts";
 
 /**
  * Reads the screen the recorder is recording against. The simulator panel owns the device
  * connection, so it supplies this; the recorder never talks to the host itself.
  */
 export type RecorderReader = {
+  /** `tvos` on an Apple TV, which offers remote steps instead of touch ones. Absent is iOS or Android. */
+  appleOs?: AppleOs;
   /** Filling through agent-device focuses the field itself, without a preceding mirror tap. */
   fillOnly?: boolean;
   /** The runner's element tree as flat components, in the same coordinate space as `screen`. */
@@ -26,7 +30,9 @@ export type RecorderReader = {
     | { kind: "type"; text: string; nodeId?: string }
     // Start and end in screen space, as every other point here is; the panel's own stream carries
     // a swipe, so the gesture a recorded step emits is one the mirror can also take.
-    | { kind: "swipe"; from: ScreenPoint; to: ScreenPoint }) => void;
+    | { kind: "swipe"; from: ScreenPoint; to: ScreenPoint }
+    // An Apple TV remote press, sent through the recorder's own device session: see `RecorderTreeSource.press`.
+    | { kind: "press"; button: RemoteButton; durationMs?: number }) => void;
   /**
    * Gives the device back to whoever wants it next.
    *
@@ -35,7 +41,7 @@ export type RecorderReader = {
    * — a refusal they cannot connect to anything they did. The recorder calls this on every path
    * out of recording: stop, detach, and a device that changes under it.
    */
-  release?: () => void;
+  release?: () => void | Promise<void>;
 };
 
 /**
@@ -56,8 +62,14 @@ export type RecorderTreeSource = {
    * owns the mirror converts between them. See `scaledComponents`.
    */
   read: (deviceId: string, platform: DevicePlatform, kind?: "physical") => Promise<{ tree: ScreenComponent[]; screen?: ScreenSize }>;
-  fill?: (deviceId: string, nodeId: string, text: string) => Promise<void>;
-  release: () => void;
+  fill?: (deviceId: string, nodeId: string, text: string, appleOs?: "tvos") => Promise<void>;
+  /**
+   * Presses an Apple TV remote button on the session the tree reads use. The mirror's own remote
+   * session is closed while recording: agent-device allows one session per device, so two would
+   * fight over the simulator.
+   */
+  press?: (deviceId: string, button: RemoteButton, durationMs?: number) => Promise<void>;
+  release: () => void | Promise<void>;
 };
 
 /**
@@ -298,7 +310,7 @@ export class TestRecorder {
   /** The Testing Studio panel supplies the tree source; see `RecorderTreeSource`. */
   useTreeSource(source?: RecorderTreeSource) {
     if (this.treeSource === source) return;
-    this.treeSource?.release();
+    void this.releaseTree();
     this.treeSource = source;
     this.invalidate();
   }
@@ -309,11 +321,40 @@ export class TestRecorder {
       : Promise.reject(new Error("Testing Studio has no app target to read. Wait for the foreground app to appear in Testing Studio, then record again."));
   }
 
-  fillTree(deviceId: string, nodeId: string, text: string): Promise<void> {
-    return this.treeSource?.fill?.(deviceId, nodeId, text) ?? Promise.reject(new Error("Testing Studio cannot enter text on this device."));
+  fillTree(deviceId: string, nodeId: string, text: string, appleOs?: "tvos"): Promise<void> {
+    return this.treeSource?.fill?.(deviceId, nodeId, text, appleOs) ?? Promise.reject(new Error("Testing Studio cannot enter text on this device."));
   }
 
-  releaseTree() { this.treeSource?.release(); }
+  pressTree(deviceId: string, button: RemoteButton, durationMs?: number): Promise<void> {
+    return this.treeSource?.press?.(deviceId, button, durationMs) ?? Promise.reject(new Error("Testing Studio cannot press the remote on this device."));
+  }
+
+  /**
+   * Gives the device back, and remembers that it is in flight. The release is a tool call on the
+   * server, so a caller that opens its own session on the device right after (the mirror's remote, a
+   * run) waits on `released()` first: otherwise it can reach the daemon while the recorder still holds
+   * the one session the simulator allows, and fail with "device in use".
+   */
+  releaseTree(): Promise<void> {
+    // The source is read now: a source swap right after this must not turn the old one's release into the new one's.
+    const source = this.treeSource;
+    const done = Promise.resolve().then(() => source?.release?.()).then(() => undefined, () => undefined);
+    this.releasing = this.releasing.then(() => done);
+    return this.releasing;
+  }
+
+  /** Settles once every release this recorder started has finished. */
+  released(): Promise<void> { return this.releasing; }
+  private releasing: Promise<void> = Promise.resolve();
+
+  /** The mirror registers how to close its own Apple TV remote session, which a run must not find open. */
+  private mirrorRelease?: () => Promise<void>;
+  registerMirrorRelease(release: (() => Promise<void>) | undefined) { this.mirrorRelease = release; }
+
+  /** Everything this client holds on a device, given back and waited for, ahead of a run. */
+  async releaseForRun(): Promise<void> {
+    await Promise.all([this.mirrorRelease?.().catch(() => undefined), this.releasing]);
+  }
 
   private update(fields: Partial<TestRecorderSnapshot>) {
     // Anything that changes the emitted source is a new revision; the controls are not.
@@ -470,6 +511,8 @@ export class TestRecorder {
     this.pickHandler = undefined;
     this.update({ recordingDeviceId: deviceId, recordingPlatform: platform, error: "", menu: undefined, preparing: true, picking: false, ...(keepSteps ? {} : { steps: [], sourceOverride: undefined, flowId: newFlowId() }) });
     countUiEvent("ui.testing.record_start");
+    const startOs = uiOsOf(platform, this.reader?.appleOs);
+    if (startOs) countUiOsEvent("ui.testing.record_start_os", startOs);
     // The first tree read is what makes an element selectable, and it is the slow part: the
     // session attaches to the app and the tree is projected before anything can be named. Warming
     // it here rather than on the first hover means the wait happens once, while the overlay is
@@ -497,7 +540,7 @@ export class TestRecorder {
       // locked phone) would otherwise just lose its overlay and look like Record did nothing.
       if (this.isRecordingDevice(deviceId, platform)) this.update({ error: error instanceof Error ? error.message : String(error) });
     } finally {
-      recordUiTiming("ui.testing.record_prepare", performance.now() - startedAt, platform);
+      recordUiTiming("ui.testing.record_prepare", performance.now() - startedAt, platform, uiOsOf(platform, this.reader?.appleOs));
       // Only the recording this prepared for: Stop, or a second Record, owns the flag after that.
       if (this.snapshot.preparing && this.isRecordingDevice(deviceId, platform)) this.update({ preparing: false });
     }
@@ -665,17 +708,17 @@ export class TestRecorder {
     const steps: RecordedStep[] = this.snapshot.steps.map(step => {
       // An agent step has no selector to keep, which is the whole reason this is offered: the
       // mirror's Agentic branch records one, and nothing converts between the two shapes.
-      if (step.id !== id || isAgentStep(step)) return step;
+      if (step.id !== id || !isPinnedStep(step)) return step;
       // A kind that carries no text drops the old one rather than keeping a value nothing emits.
       const next = stepNeedsValue(kind) ? value ?? step.value ?? "" : undefined;
       // Both of the optional halves go, so a step never keeps the other command's leftovers: no
       // text on a kind that emits none, no direction on a kind that is not a swipe.
-      const { value: _dropped, direction: _wasSwipe, timeoutMs: _wasTimeout, ...rest } = step;
+      const { value: _dropped, direction: _wasSwipe, timeoutMs: _wasTimeout, maxPresses: _wasMax, ...rest } = step;
       return {
         ...rest,
         kind,
-        label: stepLabel(kind, step.selector, next),
-        ...(kind === "swipe" ? { direction: swipeDirection(value) } : next === undefined ? {} : { value: next }),
+        label: stepLabel(kind, step.selector, kind === "swipe" || kind === "pressUntilFocused" ? swipeDirection(value) : next),
+        ...(kind === "swipe" || kind === "pressUntilFocused" ? { direction: swipeDirection(value) } : next === undefined ? {} : { value: next }),
         ...(stepIsAssertion(kind) && timeoutMs !== undefined ? { timeoutMs } : {}),
       };
     });
@@ -727,7 +770,7 @@ export class TestRecorder {
         this.componentsReadAt = performance.now();
         return components;
       } finally {
-        recordUiTiming("ui.testing.tree_read", performance.now() - startedAt, this.snapshot.recordingPlatform || undefined);
+        recordUiTiming("ui.testing.tree_read", performance.now() - startedAt, this.snapshot.recordingPlatform || undefined, uiOsOf(this.snapshot.recordingPlatform, this.reader?.appleOs));
         this.pending = undefined;
       }
     })();
@@ -759,7 +802,7 @@ export class TestRecorder {
       kind,
       selector,
       label: stepLabel(kind, selector, value),
-      ...(kind === "swipe" ? { direction: swipeDirection(value) } : value === undefined ? {} : { value }),
+      ...(kind === "swipe" || kind === "pressUntilFocused" ? { direction: swipeDirection(value) } : value === undefined ? {} : { value }),
       ...(stepIsAssertion(kind) && timeoutMs !== undefined ? { timeoutMs } : {}),
       ...(ambiguous ? { ambiguous } : {}),
       // Only a coordinate tap needs one: every locator action waits for its own element.
@@ -839,8 +882,8 @@ export class TestRecorder {
     }
     this.update({ menu: {
       label: stepLabel("tap", selector), ambiguous, matches,
-      offers: stepOffers(selector, component),
-      commands: allStepOffers(selector, component),
+      offers: stepOffers(selector, component, this.reader?.appleOs),
+      commands: allStepOffers(selector, component, this.reader?.appleOs),
       ...(component ? { target: component } : {}),
       bounds, screen,
     } });
@@ -915,6 +958,7 @@ export class TestRecorder {
         const span = this.lastBounds;
         this.reader?.perform?.({ kind: "swipe", ...swipePath(span ?? { x: 0, y: 0, ...(this.reader?.screen() ?? { width: 0, height: 0 }) }, swipeDirection(value)) });
       }
+      else if (effect === "focus") await this.pressUntilFocused(swipeDirection(value), DEFAULT_MAX_FOCUS_PRESSES);
       else if (effect === "type") {
         if (!this.reader?.fillOnly) this.reader?.perform?.({ kind: "tap", point: where });
         this.reader?.perform?.({ kind: "type", text: value ?? "", ...(this.lastNodeId ? { nodeId: this.lastNodeId } : {}) });
@@ -926,6 +970,45 @@ export class TestRecorder {
     } finally {
       this.update({ resolving: false });
     }
+  }
+
+  /**
+   * Takes a `pressUntilFocused` step: presses the direction and re-reads the screen until the
+   * element the step names holds focus, up to the step's own bound. A bound that runs out is not an
+   * error here — the step is right, and the screen simply did not get there — so the user sees
+   * where focus ended up and the first run of the test says whether it should have.
+   */
+  private async pressUntilFocused(direction: SwipeDirection, maxPresses: number) {
+    const step = this.snapshot.steps[this.snapshot.steps.length - 1];
+    if (!step || !isPinnedStep(step)) return;
+    for (let presses = 0; presses < maxPresses; presses += 1) {
+      this.invalidate();
+      const components = await this.currentComponents();
+      if (selectorIsFocused(components, step.selector)) { countUiOsEvent("ui.testing.press_until_focused.found", "tvos"); return; }
+      this.reader?.perform?.({ kind: "press", button: direction });
+      countUiOsEvent("ui.testing.remote_press", "tvos");
+      // The press is queued behind the read on the device's one session, so the next read sees its effect.
+    }
+    countUiOsEvent("ui.testing.press_until_focused.exhausted", "tvos");
+  }
+
+  /**
+   * Records one Apple TV remote press, and takes it. The mirror's keyboard and on-screen remote
+   * come here while recording, so the press is a step and not only something the app did.
+   * `durationMs` makes it a long press.
+   */
+  recordPress(button: RemoteButton, durationMs?: number) {
+    if (!this.snapshot.recordingDeviceId || this.snapshot.agentDeviceId || this.snapshot.picking) return;
+    const step: RemoteStep = {
+      id: crypto.randomUUID(), kind: "press", button,
+      label: pressLabel(button, durationMs),
+      ...(durationMs === undefined ? {} : { durationMs }),
+    };
+    this.update({ steps: [...this.snapshot.steps, step], menu: undefined });
+    countUiEvent("ui.testing.step_action");
+    countUiOsEvent("ui.testing.remote_press", "tvos");
+    this.reader?.perform?.({ kind: "press", button, ...(durationMs === undefined ? {} : { durationMs }) });
+    this.invalidate();
   }
 
   /** The emitted file and where each step's lines are in it. See `emitE2eTestLines`. */
@@ -950,7 +1033,7 @@ export class TestRecorder {
     if (this.snapshot.sourceOverride !== undefined) return;
     const steps = this.snapshot.steps;
     if (stepId === OPEN_STEP) {
-      const emitted = emitE2eTestLines([], { title: this.snapshot.title });
+      const emitted = emitE2eTestLines([], { title: this.snapshot.title, remote: usesRemote(steps) });
       const line = emitted.calls[0];
       return line === undefined ? undefined : { source: emitted.source, untilLine: line };
     }
@@ -958,7 +1041,8 @@ export class TestRecorder {
     if (index < 0) return;
     const span = this.emitted.spans[index];
     if (!span) return;
-    return { source: emitE2eTest(steps.slice(0, index + 1), { title: this.snapshot.title }), untilLine: span.to };
+    // The helpers stay in the header whenever the full file has them, so a cut-off file keeps every kept line's number.
+    return { source: emitE2eTest(steps.slice(0, index + 1), { title: this.snapshot.title, remote: usesRemote(steps) }), untilLine: span.to };
   }
 
   /**
@@ -981,23 +1065,19 @@ export class TestRecorder {
    * saved project tests supply the awaited lines parsed from their source. A step that has started
    * is running; one that has ended takes its own status. The report reconciles all of it at the end.
    */
-  applyRunProgress(entries: readonly { stepIndex: number; phase: "start" | "end"; status?: string; error?: string }[], calls: readonly number[] = this.emitted.calls) {
+  applyRunProgress(entries: readonly { stepIndex: number; phase: "start" | "end"; status?: string; error?: string }[], plan: CallPlan = this.callPlan()) {
     const run = this.snapshot.run;
     if (!run || run.state !== "running") return;
-    const lines: Record<number, RunLineMark> = {};
-    let error: string | undefined;
-    for (const entry of entries) {
-      const line = calls[entry.stepIndex];
-      if (line === undefined) continue;
-      if (entry.phase === "start") { lines[line] = "running"; continue; }
-      const mark: RunLineMark = entry.status === "failed" || entry.status === "timedOut" ? "failed" : "passed";
-      lines[line] = mark;
-      if (mark === "failed" && !error) error = entry.error ?? `${entry.status} at line ${line}`;
-    }
+    const { marks: lines, error } = planProgress(entries, plan);
     const same = Object.keys(lines).length === Object.keys(run.lines).length
       && Object.entries(lines).every(([line, mark]) => run.lines[Number(line)] === mark);
     if (same && error === run.error) return;
     this.update({ run: { ...run, lines, ...(error ? { error } : {}) } });
+  }
+
+  /** The lines the runner reports steps for: the emitted test's own, or a saved test's parsed from its source. */
+  private callPlan(): CallPlan {
+    return this.snapshot.sourceOverride !== undefined ? storedTestCallPlan(this.source) : { calls: this.emitted.calls, loops: new Set(this.emitted.loops) };
   }
 
   /**
@@ -1011,17 +1091,14 @@ export class TestRecorder {
    * that failed stays for good, since it is the only thing on screen that says where. See
    * `fadePassedMarks`.
    */
-  finishRun(result: { status: string; steps: { line: number; status: string; error?: string }[]; error?: string; output?: string; durationMs?: number }) {
+  finishRun(result: { status: string; steps: { line: number; status: string; error?: string }[]; error?: string; output?: string; durationMs?: number }, plan: CallPlan = this.callPlan()) {
     this.stopFade();
-    const lines: Record<number, RunLineMark> = {};
-    let error: string | undefined;
-    for (const step of result.steps) {
-      const mark: RunLineMark = step.status === "passed" ? "passed" : step.status === "failed" || step.status === "timedOut" ? "failed" : "passed";
-      // A retried line reports more than once; a failure is the one worth keeping.
-      if (lines[step.line] === "failed") continue;
-      lines[step.line] = mark;
-      if (mark === "failed" && !error) error = step.error ?? `${step.status} at line ${step.line}`;
-    }
+    // `pressUntilFocused` is a loop of assertions inside the emitted helper: each press that has not
+    // yet arrived is a failed step on a helper line, in a run that passes. The loop's own line takes
+    // the outcome of its attempts, as it did live; a loop that gives up fails the test.
+    const { marks, error: reportedError } = planReport(result.steps, plan);
+    const lines: Record<number, RunLineMark> = marks;
+    let error: string | undefined = reportedError;
     const passed = result.status === "passed" && error === undefined;
     // A failure no line could carry, such as the app failing to open, still says why.
     if (!passed && !error && result.error) error = result.error;

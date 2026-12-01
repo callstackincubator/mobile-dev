@@ -3,7 +3,7 @@ import { iosVideoBatchSchema } from "@mobile-dev/shared/ios-video.ts";
 
 const id = z.number().int().positive();
 export const mirrorRequestSchema = z.discriminatedUnion("method", [
-  z.object({ id, method: z.literal("open"), udid: z.string().min(1).max(64) }),
+  z.object({ id, method: z.literal("open"), udid: z.string().min(1).max(64), appleOs: z.enum(["ios", "tvos"]).optional() }),
   z.object({ id, method: z.literal("read") }),
   z.object({ id, method: z.literal("reset") }),
   z.object({ id, method: z.literal("close") }),

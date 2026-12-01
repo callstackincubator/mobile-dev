@@ -78,3 +78,51 @@ test("sign in, then search", async ({ app, screen }) => {
   const unrecognized = source.replace('test("sign in, then search",', "test(flowName,");
   assert.equal(branchStoredStepLocator(unrecognized, 4, "android", 'screen.getByTestId("search")'), unrecognized);
 });
+
+import { planProgress, planReport, storedTestCallPlan } from "../src/stored-test-steps.ts";
+
+const REMOTE_SOURCE = `import { test } from "@e2e-dev/mobile";
+const press = (device: any, button: string) =>
+  device.unstable_raw.client.command.tvRemote({ button });
+const pressUntilFocused = async (device: any, target: any, button: string) => {
+  for (let presses = 0; ; presses += 1) {
+    try { return await expect(target).toBeFocused({ timeout: 500 }); }
+    catch (error) { if (presses >= 8) throw error; }
+    await press(device, button);
+  }
+};
+
+test("flow", async ({ app, screen, device }) => {
+  await app.open();
+  await press(device, "down");
+  await pressUntilFocused(device, screen.getByText("Settings"), "down");
+  await screen.getByText("Settings").tap();
+});`;
+
+test("the call plan skips remote presses and the helpers, and marks the focus loop", () => {
+  const plan = storedTestCallPlan(REMOTE_SOURCE);
+  assert.deepEqual(plan.calls, [13, 15, 16]);
+  assert.deepEqual([...plan.loops], [15]);
+});
+
+test("a focus loop's failed attempts stay running until one passes", () => {
+  const plan = storedTestCallPlan(REMOTE_SOURCE);
+  const step = (stepIndex: number, phase: "start" | "end", status?: string) => ({ stepIndex, phase, ...(status ? { status } : {}) });
+  const live = planProgress([step(0, "start"), step(0, "end", "passed"), step(1, "start"), step(1, "end", "failed"), step(2, "start"), step(2, "end", "failed"), step(3, "start")], plan);
+  assert.deepEqual(live.marks, { 13: "passed", 15: "running" });
+  assert.equal(live.error, undefined);
+  const done = planProgress([step(0, "end", "passed"), step(1, "end", "failed"), step(2, "end", "passed"), step(3, "start"), step(3, "end", "passed")], plan);
+  assert.deepEqual(done.marks, { 13: "passed", 15: "passed", 16: "passed" });
+  assert.equal(done.done, 3);
+});
+
+test("the report gives a focus loop the outcome its attempts had, as the live view did", () => {
+  const plan = storedTestCallPlan(REMOTE_SOURCE);
+  const steps = [
+    { line: 13, status: "passed" }, { line: 6, status: "failed", error: "not focused" }, { line: 6, status: "passed" }, { line: 16, status: "passed" },
+  ];
+  assert.deepEqual(planReport(steps, plan), { marks: { 13: "passed", 15: "passed", 16: "passed" } });
+  const gaveUp = planReport([{ line: 13, status: "passed" }, { line: 6, status: "failed", error: "not focused" }], plan);
+  assert.deepEqual(gaveUp.marks, { 13: "passed", 15: "failed" });
+  assert.equal(gaveUp.error, "not focused");
+});

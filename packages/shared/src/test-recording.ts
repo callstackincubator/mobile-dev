@@ -1,5 +1,6 @@
 import { componentsAt } from "./screen-annotations.ts";
 import type { ScreenBounds, ScreenComponent, ScreenPoint, ScreenSize } from "./screen-annotations.ts";
+import type { AppleOs } from "./apple-os.ts";
 
 /**
  * How a recorded step names the element it acted on. The ranks are tried in order and the first
@@ -58,7 +59,34 @@ export type PinnedStepKind =
   | "assertEnabled"
   | "assertDisabled"
   | "assertSelected"
-  | "swipe";
+  | "swipe"
+  // Apple TV only: focus is the tvOS equivalent of visibility, and moving it is the equivalent of scrolling.
+  | "assertFocused"
+  | "pressUntilFocused";
+
+/**
+ * The Apple TV remote buttons agent-device's runner can press (`XCUIRemote.shared.press`). There is
+ * no play/pause: the runner does not implement it, so a row for it would emit a step that fails.
+ */
+export type RemoteButton = "up" | "down" | "left" | "right" | "select" | "menu" | "home";
+export const REMOTE_BUTTONS: readonly RemoteButton[] = ["up", "down", "left", "right", "select", "menu", "home"];
+
+/** How many presses a `pressUntilFocused` step makes before it fails, unless the step says otherwise. */
+export const DEFAULT_MAX_FOCUS_PRESSES = 10;
+
+/** Which remote key the mirror's keyboard and on-screen buttons stand for; undefined for a key the remote lacks. */
+export function remoteButtonForKey(code: string): RemoteButton | undefined {
+  switch (code) {
+    case "ArrowUp": return "up";
+    case "ArrowDown": return "down";
+    case "ArrowLeft": return "left";
+    case "ArrowRight": return "right";
+    case "Enter": return "select";
+    case "Escape": return "menu";
+    case "Home": return "home";
+    default: return undefined;
+  }
+}
 
 /**
  * The four directions `screen.swipe` and `locator.swipe` take, as `e2e`'s own `ScrollDirection`
@@ -108,7 +136,10 @@ export function swipePath(box: ScreenBounds, direction: SwipeDirection): { from:
  */
 export type AgentStepKind = "agentAct" | "agentAssert" | "agentWaitFor";
 
-export type RecordedStepKind = PinnedStepKind | AgentStepKind;
+/** A remote press names no element, so like an agent step it is its own shape. */
+export type RemoteStepKind = "press";
+
+export type RecordedStepKind = PinnedStepKind | AgentStepKind | RemoteStepKind;
 
 /**
  * What `agent.assert`'s judge is shown, as `e2e`'s own `VisionMode` declares it: the tree, the tree
@@ -138,6 +169,8 @@ export type PinnedStep = RecordedStepCommon & {
    * form, and nothing compares it with what is on screen.
    */
   direction?: SwipeDirection;
+  /** A `pressUntilFocused` gives up after this many presses; absent means `DEFAULT_MAX_FOCUS_PRESSES`. */
+  maxPresses?: number;
   /** Set when every rank matched more than one element, so the panel can flag the step. */
   ambiguous?: boolean;
   /**
@@ -188,7 +221,13 @@ export type AgentStep = RecordedStepCommon & (
  */
 export type AgentParams = Record<string, string>;
 
-export type RecordedStep = PinnedStep | AgentStep;
+/**
+ * One press of an Apple TV remote button. It names no element — the remote acts on whatever holds
+ * focus — so there is no selector for it to be ambiguous about, and `durationMs` makes it a long press.
+ */
+export type RemoteStep = RecordedStepCommon & { kind: "press"; button: RemoteButton; durationMs?: number };
+
+export type RecordedStep = PinnedStep | AgentStep | RemoteStep;
 
 /** e2e's default assertionTimeout when the project does not override it. */
 export const DEFAULT_ASSERTION_TIMEOUT_MS = 5_000;
@@ -199,6 +238,15 @@ export function isAgentStepKind(kind: RecordedStepKind): kind is AgentStepKind {
 
 export function isAgentStep(step: RecordedStep): step is AgentStep {
   return isAgentStepKind(step.kind);
+}
+
+export function isRemoteStep(step: RecordedStep): step is RemoteStep {
+  return step.kind === "press";
+}
+
+/** A step pinned to an element: neither a sentence for the agent nor a remote press. */
+export function isPinnedStep(step: RecordedStep): step is PinnedStep {
+  return !isAgentStep(step) && !isRemoteStep(step);
 }
 
 /**
@@ -560,6 +608,18 @@ export function anchorSelector(components: ScreenComponent[], point: ScreenPoint
   return undefined;
 }
 
+/**
+ * Whether the element a selector names holds focus, which is what `toBeFocused` waits for.
+ *
+ * `pressUntilFocused` is taken in the panel by pressing and re-reading, and this is how it knows
+ * it has arrived. A selector that matches several elements is focused when any of them is: the
+ * runner would have refused the step as ambiguous, and a recorded one is already `nth`-narrowed.
+ */
+export function selectorIsFocused(components: ScreenComponent[], selector: RecordedSelector): boolean {
+  if (selector.kind === "point") return false;
+  return selectorMatches(components, selector).some(item => item.focused === true);
+}
+
 const quote = (value: string) => JSON.stringify(value);
 
 /** A key that can be written bare in an object literal, as opposed to one that has to be quoted. */
@@ -626,7 +686,8 @@ export function selectorSource(selector: RecordedSelector): string {
  * plain-language label. The emitter wraps it; nothing else formats steps.
  */
 export function stepExpression(step:
-  | { kind: PinnedStepKind; selector: RecordedSelector; value?: string; direction?: SwipeDirection; timeoutMs?: number }
+  | { kind: PinnedStepKind; selector: RecordedSelector; value?: string; direction?: SwipeDirection; timeoutMs?: number; maxPresses?: number }
+  | { kind: "press"; button: RemoteButton; durationMs?: number }
   | { kind: "agentAct"; instruction: string; params?: AgentParams }
   | { kind: "agentAssert"; instruction: string; vision?: VisionMode }
   | { kind: "agentWaitFor"; instruction: string; vision?: VisionMode }
@@ -645,6 +706,7 @@ export function stepExpression(step:
       ? `agent.${call}(${quote(step.instruction)}, { vision: ${vision} })`
       : `agent.${call}(${quote(step.instruction)})`;
   }
+  if (step.kind === "press") return `press(device, ${quote(step.button)}${step.durationMs === undefined ? "" : `, ${step.durationMs}`})`;
   const locator = selectorSource(step.selector);
   const timeout = step.timeoutMs === undefined ? "" : `{ timeout: ${step.timeoutMs} }`;
   switch (step.kind) {
@@ -665,6 +727,8 @@ export function stepExpression(step:
     case "assertEnabled": return `expect(${locator}).toBeEnabled(${timeout})`;
     case "assertDisabled": return `expect(${locator}).toBeDisabled(${timeout})`;
     case "assertSelected": return `expect(${locator}).toBeSelected(${timeout})`;
+    case "assertFocused": return `expect(${locator}).toBeFocused(${timeout})`;
+    case "pressUntilFocused": return `pressUntilFocused(device, ${locator}, ${quote(step.direction ?? "down")}${step.maxPresses === undefined ? "" : `, ${step.maxPresses}`})`;
     // The one command with two forms. A point names no element, so there is nothing to scope the
     // gesture to and the viewport is swiped; a selector scopes it to the element it names, which
     // is the difference between flicking the screen and flicking one carousel on it. `momentum`
@@ -689,6 +753,9 @@ const STEP_VERB: Record<RecordedStepKind, string> = {
   assertDisabled: "Expect disabled",
   assertSelected: "Expect selected",
   swipe: "Swipe",
+  assertFocused: "Expect focused",
+  pressUntilFocused: "Press until focused",
+  press: "Press",
   // An agent step reads as what the agent was told, so the verb says who is acting and the
   // instruction says the rest.
   agentAct: "Agent",
@@ -701,6 +768,11 @@ export function stepNeedsValue(kind: RecordedStepKind): boolean {
   return kind === "fill" || kind === "assertText" || kind === "assertContainsText" || kind === "assertValue";
 }
 
+/** How a remote press reads in the panel's step list: `Press down`, or `Long press select (1000 ms)`. */
+export function pressLabel(button: RemoteButton, durationMs?: number): string {
+  return durationMs === undefined ? `Press ${button}` : `Long press ${button} (${durationMs} ms)`;
+}
+
 /** How an agent step reads in the panel's step list: the verb, then the sentence it was given. */
 export function agentStepLabel(kind: AgentStepKind, instruction: string): string {
   return `${STEP_VERB[kind]} ${JSON.stringify(instruction)}`;
@@ -708,6 +780,7 @@ export function agentStepLabel(kind: AgentStepKind, instruction: string): string
 
 /** How a step reads in the panel's step list. */
 export function stepLabel(kind: PinnedStepKind, selector: RecordedSelector, value?: string): string {
+  if (kind === "pressUntilFocused") return `Press ${value ?? "down"} until ${stepLabel("tap", selector).replace(/^Tap /, "")} is focused`;
   // Which way it went is the step, so it belongs in the verb rather than trailing the element.
   if (kind === "swipe") {
     const way = `Swipe ${value ?? "up"}`;
@@ -747,6 +820,14 @@ export type StepOffer = {
   suggestedValue?: string;
 };
 
+/**
+ * Whether `fill` is offered on an Apple TV. It is: agent-device's runner types into a focused
+ * tvOS text field (checked on the tvOS Settings "Apple TV Name" field with the e2e runner:
+ * `getByRole("textbox").fill()` then `toHaveValue`). The field has to be focused first, which on a
+ * TV means a `press select`, so a recorded flow presses before it fills.
+ */
+export const TVOS_SUPPORTS_FILL = true;
+
 /** The roles whose elements take typed text, as `e2e`'s `Role` union names them. */
 const TEXT_INPUT_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
 
@@ -759,7 +840,7 @@ const TEXT_INPUT_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutto
  * reads the screen, and `scrollUntilVisible` is only ever offered for an element the user just
  * pointed at, which is on screen already, so its search loop has nothing to do here.
  */
-export type StepEffect = "tap" | "doubleTap" | "type" | "swipe" | "none";
+export type StepEffect = "tap" | "doubleTap" | "type" | "swipe" | "focus" | "none";
 
 export function stepEffect(kind: RecordedStepKind): StepEffect {
   switch (kind) {
@@ -771,6 +852,8 @@ export function stepEffect(kind: RecordedStepKind): StepEffect {
     case "fill": return "type";
     // A swipe moves the screen under the rest of the flow, so it is taken as well as recorded.
     case "swipe": return "swipe";
+    // Moving focus changes what is on screen, so it is taken as well as recorded: by pressing and re-reading.
+    case "pressUntilFocused": return "focus";
     // `longPress` has no equivalent in the panel's input path, so the step is recorded and the app
     // stays where it is — the same as every assertion, which reads the screen and changes nothing.
     default: return "none";
@@ -788,7 +871,7 @@ export function stepEffect(kind: RecordedStepKind): StepEffect {
  * A coordinate gets the tap alone. There is no element behind it to be visible, to hold text or to
  * be scrolled to, which is the same refusal the recorder makes for a point assertion.
  */
-export function stepOffers(selector: RecordedSelector, component?: StepTarget): StepOffer[] {
+export function stepOffers(selector: RecordedSelector, component?: StepTarget, appleOs: AppleOs = "ios"): StepOffer[] {
   // A narrowed selector supports whatever its inner one does: the narrowing is on the locator, and
   // every action and matcher chains after it.
   const offer = (kind: PinnedStepKind, value?: string, needsValue?: boolean): StepOffer => ({
@@ -797,6 +880,8 @@ export function stepOffers(selector: RecordedSelector, component?: StepTarget): 
     ...(needsValue ? { needsValue: true } : {}),
     ...(value === undefined ? {} : { suggestedValue: value }),
   });
+  // An Apple TV has no touch surface: nothing there is tapped, scrolled to or named by a coordinate.
+  if (appleOs === "tvos") return selector.kind === "point" ? [] : [offer("assertFocused"), offer("assertVisible")];
   if (selector.kind === "point") return [offer("tap")];
   const role = component?.role ?? "";
   const placeholder = normalize(component?.placeholder);
@@ -824,7 +909,7 @@ export function stepOffers(selector: RecordedSelector, component?: StepTarget): 
  * A coordinate still gets the tap alone: there is no element behind it to be visible, to hold
  * text, to be enabled or to be scrolled to.
  */
-export function allStepOffers(selector: RecordedSelector, component?: StepTarget): StepOffer[] {
+export function allStepOffers(selector: RecordedSelector, component?: StepTarget, appleOs: AppleOs = "ios"): StepOffer[] {
   const offer = (kind: PinnedStepKind, value?: string): StepOffer => ({
     kind,
     source: stepExpression({ kind, selector, ...(value === undefined ? {} : { value }) }),
@@ -841,11 +926,32 @@ export function allStepOffers(selector: RecordedSelector, component?: StepTarget
   }));
   // A coordinate still has no element to assert about, fill or scroll to — but it does have a
   // viewport, and `screen.swipe` is about the viewport rather than about anything on it.
-  if (selector.kind === "point") return [offer("tap"), ...swipes];
+  if (selector.kind === "point" && appleOs !== "tvos") return [offer("tap"), ...swipes];
   const role = component?.role ?? "";
   const placeholder = normalize(component?.placeholder);
   const typeable = TEXT_INPUT_ROLES.has(role) || placeholder !== "";
   const text = normalize(component?.label) || normalize(component?.text);
+  if (appleOs === "tvos") {
+    if (selector.kind === "point") return [];
+    // Focus moves by pressing a direction until the element holds it, one row per direction as a swipe has.
+    const presses = SWIPE_DIRECTIONS.map(direction => ({
+      kind: "pressUntilFocused" as const,
+      source: stepExpression({ kind: "pressUntilFocused", selector, direction }),
+      suggestedValue: direction,
+    }));
+    return [
+      ...presses,
+      ...(typeable && TVOS_SUPPORTS_FILL ? [offer("fill", normalize(component?.value))] : []),
+      offer("assertFocused"),
+      offer("assertVisible"),
+      offer("assertNotVisible"),
+      ...(text ? [offer("assertText", text), offer("assertContainsText", text)] : []),
+      ...(typeable ? [offer("assertValue", normalize(component?.value))] : []),
+      offer("assertEnabled"),
+      offer("assertDisabled"),
+      offer("assertSelected"),
+    ];
+  }
   return [
     offer("tap"),
     offer("doubleTap"),
@@ -876,13 +982,39 @@ export function testFileSlug(title: string): string {
   return slug || "recorded";
 }
 
+/** Whether a recording drives an Apple TV remote, which is when the file needs the remote helpers. */
+export function usesRemote(steps: readonly RecordedStep[]): boolean {
+  return steps.some(step => step.kind === "press" || step.kind === "pressUntilFocused");
+}
+
+/**
+ * The helpers a remote recording emits. `press` is the only place the file names e2e's unstable
+ * `tvRemote` call (the runner has no TV platform, so tvOS is `platform: "ios"` plus this), so an API
+ * change touches one function. `pressUntilFocused` is built on it and bounded.
+ */
+const REMOTE_HELPER_LINES: EmittedLine[] = [
+  `// e2e has no TV platform: the remote is the unstable tvRemote call, wrapped once here.`,
+  `const press = (device: any, button: string, durationMs?: number) =>`,
+  `  device.unstable_raw.client.command.tvRemote({ ...device.unstable_raw.selection, button, ...(durationMs === undefined ? {} : { durationMs }) });`,
+  `const pressUntilFocused = async (device: any, target: any, button: string, maxPresses = ${DEFAULT_MAX_FOCUS_PRESSES}) => {`,
+  `  for (let presses = 0; ; presses += 1) {`,
+  `    try { return await expect(target).toBeFocused({ timeout: 500 }); }`,
+  `    catch (error) { if (presses >= maxPresses) throw error; }`,
+  `    await press(device, button);`,
+  `  }`,
+  `};`,
+  ``,
+].map(text => ({ text }));
+
 /** One emitted line, and whether the runner will report a step for it. */
-type EmittedLine = { text: string; call?: true };
+type EmittedLine = { text: string; call?: true; loop?: true };
 
 function stepSource(step: RecordedStep): EmittedLine[] {
   // An agent step names no element: there is no selector to be ambiguous, no `nth` to explain and
   // no coordinate to gate behind an anchor, so the instruction is the whole of it.
   if (isAgentStep(step)) return [{ text: `  await ${stepExpression(step)};`, call: true }];
+  // A remote press goes straight to the device session, which the runner does not report as a step.
+  if (isRemoteStep(step)) return [{ text: `  await ${stepExpression(step)};` }];
   const lines: EmittedLine[] = [];
   // A positional step runs, which a bare ambiguous one does not, so this is a note and not a TODO:
   // nothing has to be edited for the test to work, and the durable fix is still named.
@@ -912,7 +1044,7 @@ function stepSource(step: RecordedStep): EmittedLine[] {
     lines.push({ text: `  // Skipped a step on a point with no element.` });
     return lines;
   }
-  lines.push({ text: `  await ${stepExpression(step)};`, call: true });
+  lines.push({ text: `  await ${stepExpression(step)};`, call: true, ...(step.kind === "pressUntilFocused" ? { loop: true as const } : {}) });
   return lines;
 }
 
@@ -935,6 +1067,8 @@ export type EmittedTest = {
    * The report reconciles it at the end, so a mismatch corrects itself rather than persisting.
    */
   calls: number[];
+  /** The calls that are focus loops: one line, but a runner step per attempt. */
+  loops: number[];
 };
 
 /**
@@ -954,16 +1088,18 @@ export type EmittedTest = {
  * says what the file is, only once a recording actually contains an agentic step. A recording
  * without one emits exactly what it always did.
  */
-export function emitE2eTestLines(steps: readonly RecordedStep[], options: { title: string }): EmittedTest {
+export function emitE2eTestLines(steps: readonly RecordedStep[], options: { title: string; remote?: boolean }): EmittedTest {
   const agentic = steps.some(isAgentStep);
+  const remote = options.remote ?? usesRemote(steps);
   const lines: EmittedLine[] = [
     { text: `import { test } from "@e2e-dev/mobile";` },
     { text: `import { expect } from "e2e";` },
     { text: `` },
+    ...(remote ? REMOTE_HELPER_LINES : []),
     { text: agentic
       ? `// Recorded from the Testing Studio panel. Pinned locators where an element was named, and agent steps where it was described.`
       : `// Recorded from the Testing Studio panel. Every step is a pinned locator, driven by no agent.` },
-    { text: `test(${quote(options.title)}, async ({ ${agentic ? "agent, app, screen" : "app, screen"} }) => {` },
+    { text: `test(${quote(options.title)}, async ({ ${[agentic ? "agent" : "", "app", "screen", remote ? "device" : ""].filter(Boolean).join(", ")} }) => {` },
     // The runner reports `app.open` as a step like any other, so it counts as a call.
     { text: `  await app.open();`, call: true },
     { text: `` },
@@ -984,10 +1120,11 @@ export function emitE2eTestLines(steps: readonly RecordedStep[], options: { titl
     source: lines.map(line => line.text).join("\n"),
     spans,
     calls: lines.flatMap((line, index) => line.call ? [index + 1] : []),
+    loops: lines.flatMap((line, index) => line.loop ? [index + 1] : []),
   };
 }
 
-export function emitE2eTest(steps: readonly RecordedStep[], options: { title: string }): string {
+export function emitE2eTest(steps: readonly RecordedStep[], options: { title: string; remote?: boolean }): string {
   return emitE2eTestLines(steps, options).source;
 }
 

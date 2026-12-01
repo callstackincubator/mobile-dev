@@ -308,3 +308,15 @@ test("a physical Android lane with no source says to build for the phone", async
   const { matrix } = await run([{ deviceId: "phone", platform: "android", kind: "physical" }], ops);
   assert.match(matrix.lanes[0]!.error ?? "", /expo run:android --device/);
 });
+
+test("an iOS build on an Apple TV simulator is refused with a clear error", async () => {
+  const udid = "33333333-3333-4333-8333-333333333333";
+  const commands = (platformName: string) => ({
+    adb: async () => "adb", aapt2: async () => null, readBinary: async () => Buffer.alloc(0),
+    run: async (_file: string, args: string[]) => args.includes("get_app_container") ? "/sim/App.app\n" : platformName,
+  });
+  const simulators = { device: async () => ({ udid, name: "Apple TV 4K", state: "Booted", runtime: "tvOS 27.0" }) } as never;
+  const make = (platformName: string) => systemDeviceOps({ simulators, android: {} as never, drivers: (() => ({})) as never, commands: commands(platformName) });
+  await assert.rejects(make("iphonesimulator").hasApp("ios", udid, "com.app"), /iOS build, but the device runs tvOS/);
+  assert.equal(await make("appletvsimulator").hasApp("ios", udid, "com.app"), true);
+});

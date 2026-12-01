@@ -94,3 +94,18 @@ test("reads are serialized and a closed session cannot return stale frames", asy
   await assert.rejects(read, /closed/);
   await f.sessions.close();
 });
+
+test("an Apple TV session opens as tvOS and rejects touch input before any native write", async t => {
+  const f = fixture();
+  const opened: (string | undefined)[] = [];
+  const sessions = new IosMirrorSessions(async (udid, appleOs) => { opened.push(appleOs); return f.capture; });
+  t.after(() => sessions.close());
+  const id = await sessions.open("tv", "tvos");
+  assert.deepEqual(opened, ["tvos"]);
+  await sessions.batch(id);
+  await assert.rejects(sessions.input(id, [{ type: "touch1-down", x: 1, y: 1, width: 2, height: 2 }], 1), /no touchscreen/);
+  assert.deepEqual(f.touches, []);
+  const phone = await sessions.open("phone");
+  assert.deepEqual(opened, ["tvos", undefined]);
+  assert.ok(phone);
+});

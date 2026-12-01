@@ -92,6 +92,8 @@ Maestro YAML is a second emitter behind the same recorder.
 Physical iOS (`ios-mirror`) and physical Android are out. Android emulators slot in behind the same
 interfaces: the recorder reads the same agent-device snapshot with `{ platform: "android", serial }`.
 
+A physical Apple TV is hidden from every device list unless `MOBILE_DEV_PHYSICAL_APPLE_TV=1` is set. That support is unverified (no hardware, no pairing flow yet); tvOS simulators are unaffected.
+
 ## What already exists
 
 Almost every primitive is in place; the panel is mostly wiring.
@@ -924,6 +926,79 @@ AGENT_DEVICE_STATE_DIR="$HOME/Library/Application Support/mobile-dev/app-flow/ag
 Attaching names the bundle id and passes `relaunch: false`. Never `--foreground`, which refuses
 outright when more than one app is running on the simulator, and never anything that relaunches:
 the recorder exists so the user keeps tapping the screen they are already on.
+
+## tvOS (Apple TV)
+
+Testing Studio records, edits and runs tests on Apple TV simulators. tvOS stays `platform: "ios"` for the
+runner, which has no TV platform; the panel tells the two apart by `appleOs: "tvos"`
+(`packages/shared/src/apple-os.ts`). The runner is `e2e` with `@e2e-dev/mobile`, and every remote press goes
+through agent-device's `tvRemote`.
+
+### How tvOS projects and targets are detected
+
+- **Simulators.** A simulator whose runtime reads `tvOS …` is an Apple TV. It is listed with the other
+  iOS simulators and picked like one.
+- **Config targets.** A target is an Apple TV target when its entry says `appleOs: "tvos"` or its name is
+  `tv`, `tvos` or `appletv`. Targets with no `appleOs` are iPhone/iPad targets, so a project with both
+  resolves the right one for each device.
+- **Native sources.** A Podfile with `platform :tvos`, or an Xcode project with `SDKROOT = appletvos`,
+  marks the project as tvOS. A project that targets only tvOS turns its otherwise unmarked iOS-engine
+  targets into Apple TV targets.
+- **Pinned apps.** A test pins one app per OS family (`ios`, `tvos`, `android`). An iPhone lane never
+  runs a test pinned to Apple TV, nor the reverse; the matrix refuses it before anything boots.
+
+### Recording with the remote
+
+An Apple TV has no touch surface, so the mirror's toolbar swaps touch for the remote: **TV left, up, down,
+right, select, menu** and **Home**. Arrow keys, Enter and Escape work on the mirror too. While recording,
+each press is a step and is taken on the device. Holding select makes it a long press (`durationMs`).
+Right-clicking an element offers the focus steps instead of tap and swipe. An agent recording gets the
+same steps, plus a `press` kind and an `assertFocused` check, and its `tv_remote` tool exists only on
+tvOS runs that have agent steps.
+
+### Step types
+
+| Step | Emits | Use |
+| --- | --- | --- |
+| `press` | `press(device, "select")` | One remote button; optionally held. |
+| `pressUntilFocused` | `pressUntilFocused(device, locator, "down")` | Presses a direction until the element holds focus, up to `maxPresses` (10 by default). Prefer it to counting presses. |
+| `assertFocused` | `expect(locator).toBeFocused()` | Checks that the element holds focus now. |
+
+`tap`, `doubleTap`, `longPress`, `swipe` and `scrollUntilVisible` are refused on an Apple TV. A step
+that has run out of presses without reaching focus fails the run; while recording, it is not an error and
+focus is left where it ended up. Tests that use the remote carry two small helpers (`press`,
+`pressUntilFocused`) in their header, so a saved file runs without the plugin.
+
+### Focus assertions
+
+`toBeFocused` reads the focused element from the runner's tree. A view with an `accessibilityLabel`
+becomes one accessibility element and hides the text of its children from the tree. Locate such an
+element by its label (or test id), not by a child's text, or the locator finds nothing to hold focus.
+Elements marked focused in the agent's screen read are the ones holding focus now.
+
+### Matrix runs with iPhone and TV
+
+Tick an iPhone and an Apple TV in the matrix to run one test on both. The lanes are independent and each
+takes the app of its own OS family: a project with its own config runs the iPhone target and the tvOS
+target; a Testing Studio test needs an app pinned for each (`mobile_testing_set_target` with mode `add`).
+A tvOS lane installs a `Debug-appletvsimulator` build when the booted TV has none, and never copies an
+iPhone build to it.
+
+### The UIScene requirement on tvOS 27
+
+A tvOS 27 runtime refuses an app without the UIScene lifecycle: it exits right after launch. A lane or run
+checks for a `UIApplicationSceneManifest` entry in the app's `Info.plist` first, and fails with an
+explanation (add a scene delegate and the manifest, then rebuild) instead of a bare launch failure.
+Older tvOS runtimes are not checked.
+
+### Limits
+
+- **No touch.** Touch steps and the touch input paths are refused with "An Apple TV has no touchscreen."
+- **No `playPause`.** The remote has `up`, `down`, `left`, `right`, `select`, `menu` and `home` only.
+- **No recording video.** The mirror of a simulator can be shown, but a recording does not capture video.
+- **Physical Apple TV is hidden.** Real hardware only appears with `MOBILE_DEV_PHYSICAL_APPLE_TV=1`,
+  and is unverified: there was no hardware to test against and there is no pairing flow yet. Simulators are
+  unaffected, and the panel marks a physical Apple TV as unverified.
 
 ## Maestro, later
 
