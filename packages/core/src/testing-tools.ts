@@ -330,20 +330,20 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
     title: "Read a testing project's config",
     description: "Read the targets of a project's e2e config: the target names, their platforms, and the bundle ids to launch.",
     inputSchema: {
-      projectPath, foregroundPlatform: z.enum(["ios", "android"]).optional(), foregroundBundleId: z.string().min(1).max(512).optional(),
+      projectPath, foregroundPlatform: z.enum(["ios", "android"]).optional(), foregroundAppleOs: z.literal("tvos").optional().describe("tvos when the foreground device is an Apple TV (platform stays ios)."), foregroundBundleId: z.string().min(1).max(512).optional(),
       foregroundDeviceId: deviceIdSchema.optional().describe("With foregroundPid, for an iOS simulator app the device's app list leaves out (Apple's own apps)."),
       foregroundPid: z.number().int().positive().optional(),
       foregroundKind: z.enum(["simulator", "physical"]).optional().describe("With foregroundPid, whether the device is a physical iPhone or iPad (resolved through devicectl) or a simulator."),
     },
     annotations: read,
     _meta: appVisibility,
-  }, safe(async ({ projectPath: selected, foregroundPlatform, foregroundBundleId, foregroundDeviceId, foregroundPid, foregroundKind }: { projectPath: string; foregroundPlatform?: "ios" | "android"; foregroundBundleId?: string; foregroundDeviceId?: string; foregroundPid?: number; foregroundKind?: "simulator" | "physical" }) => {
+  }, safe(async ({ projectPath: selected, foregroundPlatform, foregroundAppleOs, foregroundBundleId, foregroundDeviceId, foregroundPid, foregroundKind }: { projectPath: string; foregroundPlatform?: "ios" | "android"; foregroundAppleOs?: "tvos"; foregroundBundleId?: string; foregroundDeviceId?: string; foregroundPid?: number; foregroundKind?: "simulator" | "physical" }) => {
     // The panel's device list names only apps that can be monitored, so an Apple app in front (Fitness,
     // Settings) arrives as a pid alone. The home screen is never an app to record.
     const resolved = foregroundBundleId ?? (foregroundPlatform === "ios" && foregroundDeviceId && foregroundPid
       ? await (matrix.foregroundBundle ?? (foregroundKind === "physical" ? physicalBundleForPid : simulatorBundleForPid))(foregroundDeviceId, foregroundPid).catch(() => undefined) : undefined);
     const bundleId = resolved && !LAUNCHER_APP.test(resolved) ? resolved : undefined;
-    const project = await inspectProject(selected, foregroundPlatform && bundleId ? { platform: foregroundPlatform, bundleId } : undefined);
+    const project = await inspectProject(selected, foregroundPlatform && bundleId ? { platform: foregroundPlatform, ...(foregroundAppleOs === "tvos" && foregroundPlatform === "ios" ? { appleOs: "tvos" as const } : {}), bundleId } : undefined);
     const needsRuntime = project.runtimeMode === "bundled" && testingRuntimeDownload && testingRuntimeDownload.progress.phase !== "ready";
     return dataResult({ ...project, needsRuntime: Boolean(needsRuntime), setup: await inspectTestingSetup(project.path, project.configPath || undefined), modelPreference: await readTestingModelPreference(), providers: SETUP_PROVIDERS });
   }));

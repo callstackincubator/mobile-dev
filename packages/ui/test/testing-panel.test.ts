@@ -608,3 +608,23 @@ test("a physical iPhone's front app known only by its pid is resolved as a physi
     assert.equal(panel.target?.bundleId, "com.apple.Preferences");
   } finally { panel.dispose(); }
 });
+
+test("No project runs on an Apple TV simulator carry appleOs and the simulator's deviceId", async () => {
+  const tvApps = { subscribe: () => () => undefined, getSnapshot: () => ({ device: { udid: "TV-SIM", name: "Apple TV", state: "Booted", runtime: "tvOS 18.0", platform: "ios", kind: "simulator" }, apps: [], foregroundApp: { bundleId: "org.reactjs.native.example.TVApp", pid: 1 }, ready: true }) } as unknown as DeviceAppsStore;
+  const calls: { name: string; arguments: Record<string, unknown> }[] = [];
+  const panel = new TestingPanel(host({
+    mobile_testing_write_file: { written: true, existed: false, path: `${PROJECT}/tests/flow.e2e.ts` },
+    mobile_testing_run_test: { status: "passed", exitCode: 0, steps: [{ line: 8, status: "passed" }] },
+  }, calls), tvApps);
+  panel.setAvailable(true);
+  // The Studio workspace names no tvOS source, so the server read yields an unmarked iOS target.
+  (panel as unknown as { update(fields: Record<string, unknown>): void }).update({ projectPath: PROJECT, studioPath: PROJECT, runtimeMode: "bundled", fileName: "flow", targets: [{ name: "ios", platform: "ios", bundleId: "org.reactjs.native.example.TVApp" }], targetName: "ios" });
+  await recordOneStep(panel);
+  await panel.runTest();
+  const run = calls.findLast(call => call.name === "mobile_testing_run_test")?.arguments ?? {};
+  assert.equal(run.appleOs, "tvos");
+  assert.equal(run.deviceId, "TV-SIM");
+  assert.equal(run.platform, "ios");
+  assert.equal(run.bundleId, "org.reactjs.native.example.TVApp");
+  panel.dispose();
+});

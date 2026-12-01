@@ -633,7 +633,7 @@ export class TestingPanel {
     const revision = this.loadRevision;
     try {
       const platform = recordablePlatform(device);
-      const response = await this.call("mobile_testing_project_config", { projectPath, foregroundPlatform: platform,
+      const response = await this.call("mobile_testing_project_config", { projectPath, foregroundPlatform: platform, ...(platform === "ios" && deviceAppleOs(device) === "tvos" ? { foregroundAppleOs: "tvos" } : {}),
         ...(foregroundBundleId ? { foregroundBundleId } : { foregroundDeviceId: device.udid, foregroundPid: pid, ...(device.kind === "physical" ? { foregroundKind: "physical" } : {}) }) });
       if (revision !== this.loadRevision || this.snapshot.runtimeMode !== "bundled") return;
       const data = object(response.structuredContent) ?? {};
@@ -671,7 +671,7 @@ export class TestingPanel {
       const device = this.deviceApps.getSnapshot().device;
       const foregroundBundleId = this.deviceApps.getSnapshot().foregroundApp?.bundleId ?? undefined;
       const foregroundPlatform = device && isRecordableDevice(device) ? recordablePlatform(device) : undefined;
-      const response = await this.call("mobile_testing_project_config", { projectPath: path, ...(foregroundPlatform && foregroundBundleId ? { foregroundPlatform, foregroundBundleId } : {}) });
+      const response = await this.call("mobile_testing_project_config", { projectPath: path, ...(foregroundPlatform && foregroundBundleId ? { foregroundPlatform, ...(foregroundPlatform === "ios" && device && deviceAppleOs(device) === "tvos" ? { foregroundAppleOs: "tvos" } : {}), foregroundBundleId } : {}) });
       if (revision !== this.loadRevision) return;
       const data = object(response.structuredContent) ?? {};
       const targets = parseTargets(data);
@@ -1657,8 +1657,11 @@ export class TestingPanel {
     if (this.snapshot.runtimeMode !== "bundled") return {};
     const target = pinned ?? this.target;
     // An Apple TV run is pinned to the mirrored simulator: the runner would otherwise take any booted iOS device.
-    const tvos = (pinned?.appleOs ?? (this.target && "appleOs" in this.target ? this.target.appleOs : undefined)) === "tvos";
-    const tvDevice = tvos ? this.deviceApps.getSnapshot().device : undefined;
+    const mirrored = this.deviceApps.getSnapshot().device;
+    // A target that lost its marker (No project reads the foreground app) still runs on the Apple TV it was recorded on.
+    const mirroredTv = !pinned && target?.platform === "ios" && mirrored && isRecordableDevice(mirrored) && deviceAppleOs(mirrored) === "tvos";
+    const tvos = (pinned?.appleOs ?? (this.target && "appleOs" in this.target ? this.target.appleOs : undefined)) === "tvos" || mirroredTv;
+    const tvDevice = tvos ? mirrored : undefined;
     return {
       ...(target?.platform === "ios" || target?.platform === "android" ? { platform: target.platform } : {}),
       ...(tvos ? { appleOs: "tvos" as const, ...(tvDevice ? { deviceId: tvDevice.udid } : {}) } : {}),

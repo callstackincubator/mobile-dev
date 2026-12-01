@@ -33,3 +33,10 @@ test("an Apple app in front, known only by its pid, becomes the No project targe
   assert.deepEqual(await targets(client, { projectPath: root, foregroundPlatform: "ios", foregroundBundleId: "com.example.app" }), ["com.example.app"]);
   assert.deepEqual(looked, [9, 1], "a named bundle id needs no lookup");
 });
+
+test("an Apple TV app in front becomes a tvOS No project target", async () => {
+  const root = await mkdtemp(join(tmpdir(), "foreground-target-tv-"));
+  const { client } = await connect(root, {});
+  const read = (await client.callTool({ name: "mobile_testing_project_config", arguments: { projectPath: root, foregroundPlatform: "ios", foregroundAppleOs: "tvos", foregroundBundleId: "org.reactjs.native.example.TVApp" } })).structuredContent as { targets: { platform: string; appleOs?: string; bundleId: string }[] };
+  assert.deepEqual(read.targets.map(({ platform, appleOs, bundleId }) => ({ platform, appleOs, bundleId })), [{ platform: "ios", appleOs: "tvos", bundleId: "org.reactjs.native.example.TVApp" }]);
+});
