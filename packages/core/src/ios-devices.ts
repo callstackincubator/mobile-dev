@@ -9,6 +9,7 @@ import { errorCategory, FailureEpisodes } from "@mobile-dev/shared/error-reporti
 import { listNativeIosConnections } from "./ios-native-capture.ts";
 import type { NativeIosConnection } from "./ios-native-capture.ts";
 import { captureServerError } from "./telemetry.ts";
+import { physicalAppleTvEnabled } from "./physical-apple-tv.ts";
 
 const execute = promisify(execFile);
 type DeviceCommand = (file: string, args: string[], options: { encoding: "utf8"; timeout: number; maxBuffer: number; signal?: AbortSignal }) => Promise<{ stdout: string }>;
@@ -40,8 +41,11 @@ function normalizedUdid(udid: string) {
 export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | undefined = process.platform === "win32" ? undefined : execute, listConnections = listNativeIosConnections): Promise<PhysicalIosDevice[]> {
   signal?.throwIfAborted();
   if (!run) return [];
+  // A physical Apple TV is opt-in: without the flag only iOS hardware is queried (and tvOS entries are dropped below).
+  const appleTv = physicalAppleTvEnabled();
+  const platforms = appleTv ? "(properties.hardware.platform = 'iOS' OR properties.hardware.platform = 'tvOS')" : "properties.hardware.platform = 'iOS'";
   const args = ["devicectl", "list", "devices", "--quiet", "--timeout", "10", "--omit-deprecated-fields-in-json",
-    "--filter", "properties.hardware.reality = 'physical' AND (properties.hardware.platform = 'iOS' OR properties.hardware.platform = 'tvOS')", "--json-output", "-"];
+    "--filter", `properties.hardware.reality = 'physical' AND ${platforms}`, "--json-output", "-"];
   const output = await run("/usr/bin/xcrun", args, { encoding: "utf8", timeout: 15000, maxBuffer: 4 * 1024 * 1024, signal });
   signal?.throwIfAborted();
   let payload: unknown;
@@ -52,7 +56,7 @@ export async function listIosDevices(signal?: AbortSignal, run: DeviceCommand | 
     const detail = z.prettifyError(parsed.error);
     throw new Error(`devicectl returned unsupported device discovery JSON. ${detail}`);
   }
-  const knownDevices = parsed.data.result.devices;
+  const knownDevices = parsed.data.result.devices.filter(({ properties }) => appleTv || properties.hardware.platform !== "tvOS");
   if (knownDevices.length === 0) return [];
   const connections = await listConnections();
   signal?.throwIfAborted();

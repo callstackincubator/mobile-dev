@@ -22,6 +22,8 @@ Display-service rejections retain CoreDevice's localized error description throu
 
 ## Apple TV (tvOS)
 
+**Opt-in and unverified.** Physical Apple TV support is hidden unless `MOBILE_DEV_PHYSICAL_APPLE_TV=1` is set; it has not run on real hardware and nothing creates the pairing record yet. tvOS simulators are unaffected.
+
 `openDevice(udid, { appleOs: "tvos" })` mirrors a physical Apple TV through the same displayservice HEVC path. **None of this has run against an Apple TV**; the code was built from idevice's source and its `pair_apple_tv` and `rppairing` tools. Each hardware assumption below is a place a first real device may differ.
 
 - **Tunnel.** An Apple TV is never on usbmuxd. The addon reads a RemotePairing record (`<udid>.plist` in `~/Library/Application Support/mobile-dev/tvos-pairing`, or `MOBILE_DEV_TVOS_PAIRING_DIR`), browses Bonjour `_remotepairing._tcp`, pair-verifies, asks for a TLS-PSK tunnel listener and runs the same software TCP stack as the iPhone path. It verifies an existing pairing and never pairs: with no record it fails with a "needs pairing" message. Nothing yet creates that record (idevice's PIN flow needs a prompt this panel does not have).

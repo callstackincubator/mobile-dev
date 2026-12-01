@@ -5,6 +5,8 @@ import { parsePhysicalIosMatrixDevices } from "../src/testing-matrix.ts";
 import { physicalConnectionLabel } from "../../shared/src/ios-devices.ts";
 import type { PhysicalIosDevice } from "../../shared/src/ios-devices.ts";
 
+process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1"; // physical Apple TV support is opt-in
+
 const tv: PhysicalIosDevice = { udid: "00008110-000A0B1C2D3E4F00", coreDeviceId: "33333333-3333-4333-8333-333333333333", name: "Living Room", model: "Apple TV 4K (3rd generation)",
   productType: "AppleTV14,1", state: "connected", runtime: "tvOS 27.0", platform: "ios", kind: "physical", transportType: "localNetwork", pairingState: "paired", appleOs: "tvos" };
 const phone: PhysicalIosDevice = { ...tv, name: "Test iPhone", model: "iPhone 17 Pro", productType: "iPhone18,1", runtime: "iOS 27.0", transportType: "wired" };

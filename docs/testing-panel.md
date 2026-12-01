@@ -92,6 +92,8 @@ Maestro YAML is a second emitter behind the same recorder.
 Physical iOS (`ios-mirror`) and physical Android are out. Android emulators slot in behind the same
 interfaces: the recorder reads the same agent-device snapshot with `{ platform: "android", serial }`.
 
+A physical Apple TV is hidden from every device list unless `MOBILE_DEV_PHYSICAL_APPLE_TV=1` is set. That support is unverified (no hardware, no pairing flow yet); tvOS simulators are unaffected.
+
 ## What already exists
 
 Almost every primitive is in place; the panel is mostly wiring.

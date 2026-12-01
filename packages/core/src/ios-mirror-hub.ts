@@ -1,6 +1,7 @@
 import type { IosVideoBatch } from "@mobile-dev/shared/ios-video.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import { APPLE_TV_NO_TOUCH, IosMirrorInputBusyError } from "@mobile-dev/shared/ios-mirror-errors.ts";
+import { assertPhysicalAppleTvEnabled } from "./physical-apple-tv.ts";
 import type { AppleOs, IosCapture, NativeCapture, NativeTouchSample } from "./ios-native-capture.ts";
 
 type Subscriber = {
@@ -47,6 +48,7 @@ export class IosMirrorHub {
   }
 
   async open(udid: string, appleOs: AppleOs = "ios"): Promise<IosCapture> {
+    if (appleOs === "tvos") assertPhysicalAppleTvEnabled();
     return this.exclusive(udid, async () => {
       if (this.disposed) throw new Error("The shared iOS capture service has closed.");
       let device = this.devices.get(udid);

@@ -9,6 +9,7 @@ import type { Simctl } from "./simctl.ts";
 import type { Lane, LaneExecutor, MatrixPlatform } from "./testing-matrix.ts";
 import type { TestRunProgress, TestRunResult } from "./testing-run.ts";
 import { listIosDevices } from "./ios-devices.ts";
+import { assertPhysicalAppleTvEnabled } from "./physical-apple-tv.ts";
 import { ensureIosSigning } from "./ios-signing.ts";
 import { coreDeviceLaunchCode, coreDeviceLaunchHint } from "./coredevice-errors.ts";
 import { appKeyOf, appleOsOfPlatformName, appleOsOfRuntime, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
@@ -112,6 +113,7 @@ export function createLaneExecutor(deps: LaneExecutorDeps): LaneExecutor {
       }
       if (lane.kind === "physical") {
         if (!deps.ops.physicalIos) throw new ExpectedOperationError("unsupported_platform", "Physical iOS runs are unavailable on this server.");
+        if (lane.appleOs === "tvos") assertPhysicalAppleTvEnabled();
         const physical = deps.ops.physicalIos;
         const os = lane.appleOs === "tvos" ? { appleOs: "tvos" as const } : {};
         await physical.ready(deviceId, { projectPath: deps.projectPath });

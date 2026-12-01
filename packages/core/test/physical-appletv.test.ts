@@ -14,6 +14,8 @@ import { looksLikeMetroFailure, withMetroHint } from "../src/tvos-metro.ts";
 import { deviceAppleOs, isRecordableDevice } from "../../shared/src/panel-target.ts";
 import { physicalAvailability, physicalUnavailableHint } from "../../shared/src/ios-devices.ts";
 
+process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1"; // physical Apple TV support is opt-in
+
 // Shaped like `devicectl list devices --json-output -` for an Apple TV 4K on Xcode 27.
 const tvUdid = "00008110-000A0B1C2D3E4F00";
 const tvId = "33333333-3333-4333-8333-333333333333";

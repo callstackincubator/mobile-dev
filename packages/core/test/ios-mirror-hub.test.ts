@@ -262,6 +262,8 @@ test("new subscribers wait for last native close before opening a replacement ca
 });
 
 test("an Apple TV capture opens as tvOS, reports its stream class and refuses touch", async t => {
+  process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1";
+  t.after(() => { delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; });
   const opened: string[] = [];
   const classes: string[] = [];
   let waiting: ((batch: NativeBatch) => void) | undefined;
@@ -290,4 +292,11 @@ test("an iPhone capture still opens as iOS by default", async t => {
   t.after(() => f.hub.close());
   await f.hub.open("phone");
   assert.equal(f.hub.snapshot().appleTvCaptures, 0);
+});
+
+test("opening an Apple TV capture is refused while physical Apple TV support is off", async () => {
+  delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV;
+  const hub = new IosMirrorHub(async () => assert.fail("no capture may open"));
+  await assert.rejects(hub.open("00008110-000A0B1C2D3E4F00", "tvos"), /Physical Apple TV support is disabled/);
+  await hub.close();
 });
