@@ -118,6 +118,7 @@ export class IosMirrorHub {
   }
 
   private async pump(device: Device) {
+    const maxBytes = device.appleOs === "tvos" ? 16 * 1024 * 1024 : 4 * 1024 * 1024;
     try {
       while (device.closed === false) {
         const batch = await device.capture.read();
@@ -141,7 +142,7 @@ export class IosMirrorHub {
           const encoded = frame.data.toString("base64");
           const delivered = { sequence: ++device.sequence, timestamp: frame.timestamp, key: frame.key, data: encoded };
           for (const subscriber of device.subscribers) {
-            if (subscriber.frames.length >= 8 || subscriber.bytes + frame.data.length > 4 * 1024 * 1024) {
+            if (subscriber.frames.length >= 8 || subscriber.bytes + frame.data.length > maxBytes) {
               const dropped = subscriber.frames.length + 1;
               subscriber.dropped += dropped;
               this.dropped += dropped;
@@ -150,7 +151,7 @@ export class IosMirrorHub {
               this.releasePointer(device, subscriber).catch(error => { if (error instanceof Error) this.failed(error); });
             }
             if (subscriber.waitingKey && frame.key === false) continue;
-            if (frame.data.length > 4 * 1024 * 1024) continue;
+            if (frame.data.length > maxBytes) continue;
             subscriber.waitingKey = false;
             subscriber.frames.push(delivered);
             subscriber.bytes += frame.data.length;

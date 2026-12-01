@@ -39,7 +39,7 @@ fn pick_address(addresses: impl Iterator<Item = IpAddr>) -> Option<IpAddr> {
     }))
 }
 
-async fn browse(window: Duration) -> Result<Vec<Candidate>, String> {
+async fn browse(window: Duration, udid: &str) -> Result<Vec<Candidate>, String> {
     let daemon = mdns_sd::ServiceDaemon::new().map_err(|error| format!("Could not browse for Apple TVs: {error}"))?;
     let receiver = daemon.browse(SERVICE_TYPE).map_err(|error| format!("Could not browse for Apple TVs: {error}"))?;
     let deadline = tokio::time::Instant::now() + window;
@@ -50,9 +50,9 @@ async fn browse(window: Duration) -> Result<Vec<Candidate>, String> {
             let Some(address) = pick_address(addresses) else { continue };
             let identifier = info.get_property_val_str("identifier").map(str::to_owned);
             let candidate = Candidate { host: address.to_string(), port: info.get_port(), identifier };
+            let matches_requested = candidate.identifier.as_deref().is_some_and(|identifier| identifier.replace('-', "").eq_ignore_ascii_case(&udid.replace('-', "")));
             if !found.contains(&candidate) { found.push(candidate); }
-            // One matching advertisement is enough; keep listening only while none can be chosen yet.
-            if found.len() == 1 { break; }
+            if matches_requested { break; }
         }
     }
     let _ = daemon.shutdown();
@@ -79,7 +79,7 @@ async fn timed<T, E: std::fmt::Display>(stage: Stage, deadline: tokio::time::Ins
 pub async fn connect(udid: &str, pairing_directory: Option<PathBuf>, deadline: tokio::time::Instant) -> Result<Tunnel, Failure> {
     let path = pairing_path(udid, pairing_directory).ok_or((Stage::Pairing, "The Apple TV identifier is not valid.".to_owned()))?;
     let mut pairing = RpPairingFile::read_from_file(&path).await.map_err(|_| (Stage::Pairing, PAIRING_REQUIRED.to_owned()))?;
-    let candidates = timed(Stage::Discovery, deadline, browse(Duration::from_secs(4))).await?;
+    let candidates = timed(Stage::Discovery, deadline, browse(Duration::from_secs(4), udid)).await?;
     let endpoint = select_endpoint(&candidates, udid).map_err(|message| (Stage::Discovery, message))?;
     let address: IpAddr = endpoint.host.parse().map_err(|_| (Stage::Discovery, "The Apple TV advertised an invalid address.".to_owned()))?;
     let stream = timed(Stage::Pairing, deadline, TcpStream::connect((address, endpoint.port))).await?;

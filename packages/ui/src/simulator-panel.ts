@@ -130,11 +130,13 @@ export function createSimulatorPanel(
 
   function isTvOS() { return isTvOSRuntime(selected?.runtime); }
 
+  function remoteReady() { return ready || stream?.degraded === true; }
+
   function deviceButtons() {
     const state = annotations.getSnapshot();
     // A physical iPhone takes touch only; an Apple TV takes remote presses through agent-device.
     const unsupported = selected?.kind === "physical" && selected.platform === "ios" && !isTvOS();
-    const active = ready && stream != null && !unsupported && (!stream.physicalIos || isTvOS()) && !inputBlocked && !busy && toolsAvailable && !state.selecting && !state.draft;
+    const active = remoteReady() && stream != null && !unsupported && (!stream.physicalIos || isTvOS()) && !inputBlocked && !busy && toolsAvailable && !state.selecting && !state.draft;
     const tv = isTvOS();
     element("tv-remote-status").hidden = !(tv && tvRemotePreparing && !unsupported);
     const label = element("platform-label");
@@ -243,7 +245,7 @@ export function createSimulatorPanel(
     const button = press?.button;
     const durationMs = press?.durationMs;
     const deviceId = selected?.udid;
-    if (!button || !deviceId || !isTvOS() || !ready || tvRemotePreparing || inputBlocked || disposed || testRecorder.isAgentRecording(deviceId)) return;
+    if (!button || !deviceId || !isTvOS() || !remoteReady() || tvRemotePreparing || inputBlocked || disposed || testRecorder.isAgentRecording(deviceId)) return;
     if (isRecordingSelected()) { testRecorder.recordPress(button, durationMs); return; }
     tvRemoteQueue = tvRemoteQueue.catch(() => {}).then(async () => {
       try {
@@ -1081,7 +1083,7 @@ export function createSimulatorPanel(
       return;
     }
     if (stream?.physicalIos && !isTvOS()) return;
-    if (!ready || tvRemotePreparing || inputBlocked || busy || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!remoteReady() || tvRemotePreparing || inputBlocked || busy || event.metaKey || event.ctrlKey || event.altKey) return;
     if (isTvOS()) {
       if (/^(Enter|Escape|Arrow(Up|Down|Left|Right))$/.test(event.code)) {
         event.preventDefault(); sendTvRemote(event.code);

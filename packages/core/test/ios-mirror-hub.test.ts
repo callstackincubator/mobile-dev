@@ -24,8 +24,8 @@ function fixture() {
     async close() { closes++; waiting?.({ generation, dropped: 0, frames: [] }); },
   };
   const hub = new IosMirrorHub(async () => { opens++; return capture; });
-  async function frame(key = true, empty = false) {
-    const frames = empty ? [] : [{ key, timestamp: 0, data: Buffer.from([generation]) }];
+  async function frame(key = true, empty = false, bytes = 1) {
+    const frames = empty ? [] : [{ key, timestamp: 0, data: Buffer.alloc(bytes, generation) }];
     const batch: NativeBatch = { generation, dropped: 0, configuration, frames };
     if (waiting) { const deliver = waiting; waiting = undefined; deliver(batch); }
     else queued.push(batch);
@@ -33,6 +33,21 @@ function fixture() {
   }
   return { hub, capture, touches, frame, get opens() { return opens; }, get closes() { return closes; }, get resets() { return resets; } };
 }
+
+test("Apple TV subscribers accept UHD keyframes while iPhone subscribers keep the smaller bound", async t => {
+  process.env.MOBILE_DEV_PHYSICAL_APPLE_TV = "1";
+  t.after(() => { delete process.env.MOBILE_DEV_PHYSICAL_APPLE_TV; });
+  const tv = fixture();
+  const phone = fixture();
+  t.after(() => Promise.all([tv.hub.close(), phone.hub.close()]));
+  const tvReader = await tv.hub.open("tv", "tvos");
+  const phoneReader = await phone.hub.open("phone");
+  const frameBytes = 4 * 1024 * 1024 + 1;
+  await tv.frame(true, false, frameBytes);
+  await phone.frame(true, false, frameBytes);
+  assert.equal((await tvReader.read()).frames[0]?.data.length, Math.ceil(frameBytes / 3) * 4);
+  assert.equal((await phoneReader.read()).frames.length, 0);
+});
 
 test("concurrent subscribers share one native capture and closing one keeps the other running", async t => {
   const f = fixture();
