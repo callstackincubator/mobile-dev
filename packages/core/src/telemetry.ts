@@ -476,3 +476,22 @@ export async function closeServerTelemetry() {
     await closeHttpRuntime();
   }
 }
+
+/**
+ * One Apple TV remote press through the recorder's device session, by OS family and outcome. A bounded
+ * count and timing, never a span per press, and never the button, device or app.
+ */
+export function recordTestingRemotePress(outcome: "success" | "failed", duration: number) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  Sentry.metrics.count("testing.remote.press.samples", 1, { attributes });
+  Sentry.metrics.distribution("testing.remote.press.duration", Math.max(0, duration), { unit: "millisecond", attributes });
+}
+
+/** How an agent recording's `pressUntilFocused` ended: focus arrived, or the bound ran out. Presses are a size, not content. */
+export function recordTestingPressUntilFocused(outcome: "found" | "exhausted", presses: number) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  Sentry.metrics.count("testing.press_until_focused.samples", 1, { attributes });
+  Sentry.metrics.distribution("testing.press_until_focused.presses", presses, { attributes });
+}

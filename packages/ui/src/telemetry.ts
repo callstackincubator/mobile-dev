@@ -23,6 +23,7 @@ let observer: PerformanceObserver | undefined;
 const measurements = new Map<string, MeasurementWindow>();
 const gauges = new Map<string, number>();
 const counts = new Map<string, number>();
+const osCounts = new Map<string, number>();
 const readinessFrames = new Set<number>();
 
 function cancelReadinessFrames() {
@@ -33,10 +34,18 @@ function cancelReadinessFrames() {
 /**
  * `platform` splits one timing into a series per mirrored platform (two values, so still low
  * cardinality): the window is keyed by name and platform and flushed with the attribute.
+ * `os` splits Testing Studio's timings between iPhone/iPad and Apple TV the same way.
  */
-export function recordUiTiming(name: string, duration: number, platform?: "ios" | "android") {
+export type UiOs = "ios" | "tvos";
+
+/** The OS family a measurement is split by: only Apple platforms have one, so Android has none. */
+export function uiOsOf(platform: string | undefined, appleOs?: UiOs): UiOs | undefined {
+  return platform === "ios" ? appleOs ?? "ios" : undefined;
+}
+
+export function recordUiTiming(name: string, duration: number, platform?: "ios" | "android", os?: UiOs) {
   if (running === false || document.visibilityState === "hidden") return;
-  const key = platform ? `${name}\u0000${platform}` : name;
+  const key = platform || os ? `${name}\u0000${platform ?? ""}\u0000${os ?? ""}` : name;
   let window = measurements.get(key);
   if (window === undefined) {
     window = new MeasurementWindow();
@@ -67,6 +76,16 @@ export function countUiEvent(name: string, value = 1, context = attributes) {
   }
   const previous = counts.get(name) ?? 0;
   counts.set(name, previous + value);
+}
+
+/**
+ * A count split by OS family (`ios` | `tvos`). Held in the same bounded window as other counts and
+ * flushed as one aggregate, so frequent events such as remote presses never become a request each.
+ */
+export function countUiOsEvent(name: string, os: UiOs, value = 1) {
+  if (running === false) return;
+  const key = `${name}\u0000${os}`;
+  osCounts.set(key, (osCounts.get(key) ?? 0) + value);
 }
 
 function recordVisibleTime(now: number) {
@@ -110,8 +129,8 @@ export function flushUiMeasurements() {
   for (const [key, window] of measurements) {
     const summary = window.take();
     if (summary === undefined) continue;
-    const [name, platform] = key.split("\u0000");
-    const scoped = platform ? { ...attributes, platform } : attributes;
+    const [name, platform, os] = key.split("\u0000");
+    const scoped = platform || os ? { ...attributes, ...(platform ? { platform } : {}), ...(os ? { os } : {}) } : attributes;
     Sentry.metrics.count(`${name}.samples`, summary.count, { attributes: scoped });
     Sentry.metrics.gauge(`${name}.mean`, summary.mean, { unit: "millisecond", attributes: scoped });
     Sentry.metrics.gauge(`${name}.p95`, summary.p95, { unit: "millisecond", attributes: scoped });
@@ -120,6 +139,11 @@ export function flushUiMeasurements() {
   for (const [name, value] of gauges) Sentry.metrics.gauge(name, value, { attributes });
   for (const [name, value] of counts) Sentry.metrics.count(name, value, { attributes });
   counts.clear();
+  for (const [key, value] of osCounts) {
+    const [name, os] = key.split("\u0000");
+    Sentry.metrics.count(name!, value, { attributes: { ...attributes, os: os! } });
+  }
+  osCounts.clear();
 }
 
 function recordEntries(entries: PerformanceEntry[]) {

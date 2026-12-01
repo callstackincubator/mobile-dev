@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { recordingFixture, recordingWithFramesFixture } from "../../packages/test-support/recording-fixtures.ts";
+import { stepLabel } from "../../packages/shared/src/test-recording.ts";
+import type { RecordedStep } from "../../packages/shared/src/test-recording.ts";
 import type { Theme } from "./profiles.ts";
 
 // Screenshots of the Codex panel with no device attached, in light and dark. The
@@ -64,6 +66,41 @@ for (const theme of themes) test.describe(`${theme}`, { tag: "@visual" }, () => 
     const studio = view.getByRole("region", { name: "Testing Studio", exact: true });
     await expect(studio.getByRole("progressbar")).toBeVisible();
     await expect(studio).toHaveScreenshot(`testing-runtime-${theme}.png`);
+  });
+
+  test("Testing Studio on an Apple TV simulator", async ({ openView, server }) => {
+    // A kept recording made on an Apple TV: a remote press, focus moved to an element, focus asserted.
+    const focusTarget = { kind: "testId", testId: "play-button" } as const;
+    const steps: RecordedStep[] = [
+      { id: "step-press", kind: "press", button: "right", label: "Press right" },
+      { id: "step-focus", kind: "pressUntilFocused", selector: focusTarget, direction: "down", label: stepLabel("pressUntilFocused", focusTarget, "down") },
+      { id: "step-assert", kind: "assertFocused", selector: focusTarget, label: stepLabel("assertFocused", focusTarget) },
+    ];
+    const listed = await server.client.callTool({ name: "mobile_testing_projects", arguments: {} });
+    const studioPath = (listed.structuredContent as { studioPath: string }).studioPath;
+    const saved = await server.client.callTool({ name: "mobile_testing_draft_save", arguments: { projectPath: studioPath, title: "Play a show", origin: "user", steps } });
+    expect(saved.isError, JSON.stringify(saved.content)).not.toBe(true);
+    const kept = await server.client.callTool({ name: "mobile_testing_drafts", arguments: { projectPath: studioPath } });
+    expect(JSON.stringify(kept.structuredContent), `studio ${studioPath}`).toContain("Play a show");
+    const tv = { name: "Apple TV 4K", udid: "5787DB96-A801-46A8-8BFE-0F4F0771D80A", state: "Booted", runtime: "tvOS 27.0" };
+    const { view } = await openView("mobile_open_workspace", { theme, width: 1000, inventory: { ios: [tv], android: [] } });
+    await view.locator("#tool-select").click();
+    await view.getByRole("option", { name: "Testing Studio" }).click();
+    const studio = view.getByRole("region", { name: "Testing Studio", exact: true });
+    // The mirror's toolbar swaps touch for the remote on a tvOS simulator. The buttons are disabled
+    // here, as no stream opens in the host tests, so they are asserted rather than photographed.
+    for (const button of ["TV left", "TV up", "TV down", "TV right", "TV select", "TV menu"]) await expect(view.getByRole("button", { name: button })).toBeVisible();
+    await studio.locator("[data-testing-drafts]").click();
+    await view.locator("[data-testing-draft-option]").first().click();
+    await expect(studio.getByText("Press right", { exact: true })).toBeVisible();
+    await expect.soft(studio).toHaveScreenshot(`testing-apple-tv-steps-${theme}.png`);
+    await studio.locator("[data-testing-step-menu]").nth(1).hover();
+    // Hovering opens the menu; the row's own click opens the commands beside it. The row is
+    // re-rendered while the menu animates in, so the click is dispatched rather than aimed at it.
+    await view.locator("[data-testing-step-commands]").dispatchEvent("click");
+    const commands = view.locator("[data-testing-step-commands-panel]");
+    await expect(commands.getByText("Press until focused")).toBeVisible();
+    await expect.soft(commands).toHaveScreenshot(`testing-apple-tv-offers-${theme}.png`);
   });
 
   test("visible hitch markers on the FPS curve", async ({ openView, server, page }) => {

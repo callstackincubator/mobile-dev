@@ -17,7 +17,7 @@ import type { ScreenComponent, ScreenSize } from "@mobile-dev/shared/screen-anno
 import { TestingDevices } from "./testing-device.ts";
 import { TestDraftStore } from "./testing-drafts.ts";
 import type { TestingDeviceTarget } from "./testing-device.ts";
-import { captureServerError, recordTestingAgentRead } from "./telemetry.ts";
+import { captureServerError, recordTestingAgentRead, recordTestingPressUntilFocused } from "./telemetry.ts";
 import { LAUNCHER_APP } from "./testing-prepare.ts";
 import type { DeviceOps } from "./testing-prepare.ts";
 import { inspectProject, sameProjectPath, storedTestsChangeRevision, studioWorkspacePath, writeTestFile, writeTestTarget } from "./testing-projects.ts";
@@ -592,6 +592,7 @@ export class TestingAgentRecordings {
       throw error;
     }
     const arrived = selectorIsFocused(session.components, step.selector);
+    recordTestingPressUntilFocused(arrived ? "found" : "exhausted", presses);
     return {
       ok: true, index: session.steps.length, label: step.label, source: stepExpression(step), acted: true, presses, arrived,
       focused: focusedNames(session.components),

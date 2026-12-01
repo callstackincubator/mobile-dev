@@ -3,7 +3,7 @@ import { DEFAULT_MAX_FOCUS_PRESSES, agentStepLabel, allStepOffers, anchorSelecto
 import type { AgentParams, AgentStep, AgentStepKind, PinnedStep, PinnedStepKind, RecordedStep, RemoteButton, RemoteStep, StepOffer, StepTarget, SwipeDirection, VisionMode } from "@mobile-dev/shared/test-recording.ts";
 import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
 import type { ScreenBounds, ScreenComponent, ScreenPoint, ScreenSize } from "@mobile-dev/shared/screen-annotations.ts";
-import { countUiEvent, recordUiTiming, setUiGauge } from "./telemetry.ts";
+import { countUiEvent, countUiOsEvent, recordUiTiming, setUiGauge, uiOsOf } from "./telemetry.ts";
 
 /**
  * Reads the screen the recorder is recording against. The simulator panel owns the device
@@ -511,6 +511,8 @@ export class TestRecorder {
     this.pickHandler = undefined;
     this.update({ recordingDeviceId: deviceId, recordingPlatform: platform, error: "", menu: undefined, preparing: true, picking: false, ...(keepSteps ? {} : { steps: [], sourceOverride: undefined, flowId: newFlowId() }) });
     countUiEvent("ui.testing.record_start");
+    const startOs = uiOsOf(platform, this.reader?.appleOs);
+    if (startOs) countUiOsEvent("ui.testing.record_start_os", startOs);
     // The first tree read is what makes an element selectable, and it is the slow part: the
     // session attaches to the app and the tree is projected before anything can be named. Warming
     // it here rather than on the first hover means the wait happens once, while the overlay is
@@ -538,7 +540,7 @@ export class TestRecorder {
       // locked phone) would otherwise just lose its overlay and look like Record did nothing.
       if (this.isRecordingDevice(deviceId, platform)) this.update({ error: error instanceof Error ? error.message : String(error) });
     } finally {
-      recordUiTiming("ui.testing.record_prepare", performance.now() - startedAt, platform);
+      recordUiTiming("ui.testing.record_prepare", performance.now() - startedAt, platform, uiOsOf(platform, this.reader?.appleOs));
       // Only the recording this prepared for: Stop, or a second Record, owns the flag after that.
       if (this.snapshot.preparing && this.isRecordingDevice(deviceId, platform)) this.update({ preparing: false });
     }
@@ -768,7 +770,7 @@ export class TestRecorder {
         this.componentsReadAt = performance.now();
         return components;
       } finally {
-        recordUiTiming("ui.testing.tree_read", performance.now() - startedAt, this.snapshot.recordingPlatform || undefined);
+        recordUiTiming("ui.testing.tree_read", performance.now() - startedAt, this.snapshot.recordingPlatform || undefined, uiOsOf(this.snapshot.recordingPlatform, this.reader?.appleOs));
         this.pending = undefined;
       }
     })();
@@ -982,10 +984,12 @@ export class TestRecorder {
     for (let presses = 0; presses < maxPresses; presses += 1) {
       this.invalidate();
       const components = await this.currentComponents();
-      if (selectorIsFocused(components, step.selector)) return;
+      if (selectorIsFocused(components, step.selector)) { countUiOsEvent("ui.testing.press_until_focused.found", "tvos"); return; }
       this.reader?.perform?.({ kind: "press", button: direction });
+      countUiOsEvent("ui.testing.remote_press", "tvos");
       // The press is queued behind the read on the device's one session, so the next read sees its effect.
     }
+    countUiOsEvent("ui.testing.press_until_focused.exhausted", "tvos");
   }
 
   /**
@@ -1002,6 +1006,7 @@ export class TestRecorder {
     };
     this.update({ steps: [...this.snapshot.steps, step], menu: undefined });
     countUiEvent("ui.testing.step_action");
+    countUiOsEvent("ui.testing.remote_press", "tvos");
     this.reader?.perform?.({ kind: "press", button, ...(durationMs === undefined ? {} : { durationMs }) });
     this.invalidate();
   }

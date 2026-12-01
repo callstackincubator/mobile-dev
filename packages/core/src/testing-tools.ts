@@ -4,7 +4,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import { errorHint, errorMessage } from "@mobile-dev/shared/protocol.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
-import { captureServerError, recordTestingSetupOperation } from "./telemetry.ts";
+import { captureServerError, recordTestingRemotePress, recordTestingSetupOperation } from "./telemetry.ts";
 import type { TestingProjectChoices } from "./testing-projects.ts";
 import { deleteTestFile, discardStagedTestFile, inspectProject, listTestFiles, previewTestFile, readTestFile, readTestTarget, resolveTestRunPaths, saveStagedTestFile, stageTestFile, studioWorkspacePath, writeTestFile, writeTestTarget } from "./testing-projects.ts";
 import { appKeyOf, platformOfAppKey, type AppKey, type AppleOs } from "@mobile-dev/shared/apple-os.ts";
@@ -462,7 +462,11 @@ export function registerTestingTools(server: McpServer, projects: TestingProject
   }, safe(async ({ deviceId, projectPath: selected, bundleId, button, durationMs }: { deviceId: string; projectPath: string; bundleId: string; button: "up" | "down" | "left" | "right" | "select" | "menu" | "home"; durationMs?: number }) => {
     const project = await inspectProject(selected, { platform: "ios", bundleId });
     const runtimeRoot = project.runtimeMode === "bundled" ? await bundledE2eRoot() : project.runtime.root;
-    await devices.perform({ deviceId, platform: "ios", appleOs: "tvos", projectPath: selected, runtimeRoot, bundleId }, { kind: "press", button, ...(durationMs === undefined ? {} : { durationMs }) });
+    const startedAt = performance.now();
+    try {
+      await devices.perform({ deviceId, platform: "ios", appleOs: "tvos", projectPath: selected, runtimeRoot, bundleId }, { kind: "press", button, ...(durationMs === undefined ? {} : { durationMs }) });
+    } catch (error) { recordTestingRemotePress("failed", performance.now() - startedAt); throw error; }
+    recordTestingRemotePress("success", performance.now() - startedAt);
     return dataResult({ ok: true });
   }));
 

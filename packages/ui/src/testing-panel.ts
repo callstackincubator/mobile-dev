@@ -2,7 +2,7 @@ import type { TestingRuntimeProgress } from "@mobile-dev/shared/testing-runtime.
 import type { HostBridge } from "./host-bridge.ts";
 import type { DeviceAppsStore } from "./device-apps.ts";
 import type { SimulatorDevice } from "@mobile-dev/shared/protocol.ts";
-import { captureUiError, countUiEvent, getUiTelemetryAttributes, recordUiTiming } from "./telemetry.ts";
+import { captureUiError, countUiEvent, countUiOsEvent, getUiTelemetryAttributes, recordUiTiming, uiOsOf } from "./telemetry.ts";
 import { testRecorder } from "./test-recorder.ts";
 import type { DevicePlatform } from "./test-recorder.ts";
 import type { RecorderTreeSource } from "./test-recorder.ts";
@@ -1731,6 +1731,7 @@ export class TestingPanel {
     testRecorder.beginRun(untilLine);
     if (untilLine !== undefined) countUiEvent("ui.testing.run_until");
     const startedAt = performance.now(), telemetryContext = getUiTelemetryAttributes();
+    const runOs = uiOsOf(this.runPlatform, runTarget?.appleOs);
     // A saved project test has no recorder steps to supply `emitted.calls`, so map the runner's
     // step indexes against the awaited calls in the source currently shown in the preview.
     const callLines = storedTestCallPlan(source);
@@ -1756,7 +1757,7 @@ export class TestingPanel {
       captureUiError(error, "testing.run", telemetryContext);
     } finally {
       clearInterval(poll);
-      if (getUiTelemetryAttributes() === telemetryContext) recordUiTiming("ui.testing.run", performance.now() - startedAt);
+      if (getUiTelemetryAttributes() === telemetryContext) recordUiTiming("ui.testing.run", performance.now() - startedAt, undefined, runOs);
       this.update({ running: false });
       testRecorder.invalidate();
       if (!stored && runTarget) void this.refreshTests();
@@ -1808,6 +1809,7 @@ export class TestingPanel {
     testRecorder.beginRun(until?.untilLine);
     if (until) countUiEvent("ui.testing.run_until");
     const startedAt = performance.now(), telemetryContext = getUiTelemetryAttributes();
+    const runOs = uiOsOf(this.runPlatform || this.mirroredPlatform, this.target && "appleOs" in this.target ? this.target.appleOs : undefined);
     // The run's own tool call is one request and one response, so progress comes from polling a
     // second tool while it is in flight. See `mobile_testing_run_progress`.
     const callLines = testRecorder.getSnapshot().sourceOverride !== undefined
@@ -1829,7 +1831,7 @@ export class TestingPanel {
       captureUiError(error, "testing.run", telemetryContext);
     } finally {
       clearInterval(poll);
-      if (getUiTelemetryAttributes() === telemetryContext) recordUiTiming("ui.testing.run", performance.now() - startedAt);
+      if (getUiTelemetryAttributes() === telemetryContext) recordUiTiming("ui.testing.run", performance.now() - startedAt, undefined, runOs);
       this.update({ running: false });
       // The run drove the app, so whatever the recorder cached describes a screen that has gone.
       testRecorder.invalidate();
@@ -2116,6 +2118,10 @@ export class TestingPanel {
     testRecorder.beginRun(input.untilLine);
     const startedAt = performance.now(), telemetryContext = getUiTelemetryAttributes();
     countUiEvent("ui.testing.matrix_run");
+    // One count per lane by OS family; the run's timing carries `os` only when every iOS-platform lane shares one.
+    const laneOses = selection.map(device => uiOsOf(device.platform, device.appleOs === "tvos" ? "tvos" : undefined));
+    for (const laneOs of laneOses) if (laneOs) countUiOsEvent("ui.testing.matrix_lane", laneOs);
+    const matrixOs = laneOses.every(laneOs => laneOs === "tvos") ? "tvos" as const : laneOses.every(laneOs => laneOs === "ios") ? "ios" as const : undefined;
     try {
       await this.stageWrite;
       // The mirror's Apple TV remote session and a recorder release in flight both hold a simulator the lanes are about to take.
@@ -2143,13 +2149,17 @@ export class TestingPanel {
       }
       const passed = this.snapshot.matrix?.lanes.every(lane => lane.state === "passed");
       countUiEvent(passed ? "ui.testing.matrix_passed" : "ui.testing.matrix_failed");
+      for (const lane of this.snapshot.matrix?.lanes ?? []) {
+        const laneOs = uiOsOf(lane.platform, lane.appleOs);
+        if (laneOs) countUiOsEvent(lane.state === "passed" ? "ui.testing.matrix_lane_passed" : "ui.testing.matrix_lane_failed", laneOs);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       testRecorder.failRun(message);
       this.update({ error: message });
       captureUiError(error, "testing.run_matrix", telemetryContext);
     } finally {
-      if (getUiTelemetryAttributes() === telemetryContext) recordUiTiming("ui.testing.matrix_run", performance.now() - startedAt);
+      if (getUiTelemetryAttributes() === telemetryContext) recordUiTiming("ui.testing.matrix_run", performance.now() - startedAt, undefined, matrixOs);
       this.update({ running: false });
       testRecorder.invalidate();
     }

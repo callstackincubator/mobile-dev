@@ -49,6 +49,8 @@ const pinnedStepKindSchema = z.enum([
   "tap", "doubleTap", "longPress", "fill", "scrollUntilVisible",
   "assertVisible", "assertNotVisible", "assertText", "assertContainsText", "assertValue",
   "assertEnabled", "assertDisabled", "assertSelected", "swipe",
+  // Apple TV: focus is asserted and walked to with the remote, not tapped.
+  "assertFocused", "pressUntilFocused",
 ]);
 
 const visionSchema = z.union([z.boolean(), z.literal("only")]);
@@ -64,9 +66,17 @@ export const recordedStepSchema = z.union([
     selector: recordedSelectorSchema,
     value: z.string().max(4096).optional(),
     direction: z.enum(["up", "down", "left", "right"]).optional(),
+    /** A `pressUntilFocused` gives up after this many presses. */
+    maxPresses: z.number().int().min(1).max(1000).optional(),
     ambiguous: z.boolean().optional(),
     anchor: recordedSelectorSchema.optional(),
     target: stepTargetSchema.optional(),
+  }).strict(),
+  // One Apple TV remote press; `durationMs` makes it a long press.
+  z.object({
+    id: stepId, label: stepLabel, kind: z.literal("press"),
+    button: z.enum(["up", "down", "left", "right", "select", "menu", "home"]),
+    durationMs: z.number().int().min(1).max(10_000).optional(),
   }).strict(),
   z.object({
     id: stepId, label: stepLabel, kind: z.literal("agentAct"), instruction,

@@ -772,3 +772,50 @@ test("App Intelligence layout measurements carry counts only, never paths", asyn
   contains(encoded, "/Users/", false);
   contains(encoded, ".tsx", false);
 });
+
+test("Testing Studio timings and press counts split by OS family as bounded aggregates", async t => {
+  const built = await build({
+    stdin: { contents: 'export * from "./packages/ui/src/telemetry.ts";', resolveDir: process.cwd(), loader: "ts" },
+    bundle: true, write: false, format: "iife", globalName: "Telemetry", platform: "browser", target: "chrome120",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const html = `<html data-view="workspace"><head><meta name="mobile-dev-environment" content="development">${identityMeta}</head></html>`;
+  const dom = new JSDOM(html, { pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/" });
+  t.after(() => dom.window.close());
+  const window = dom.window;
+  window.Math.random = () => 0;
+  Object.defineProperty(window.performance, "getEntriesByType", { value: () => [] });
+  Object.defineProperty(window.performance, "getEntries", { value: () => [] });
+  const bodies: string[] = [];
+  window.fetch = async (_url, options) => { bodies.push(String(options?.body ?? "")); return new Response("", { status: 200 }); };
+  window.eval(built.outputFiles[0].text);
+  const api = window.Telemetry;
+  api.startUiTelemetry({ async callServerTool() { return { content: [] }; } });
+  assert.equal(api.uiOsOf("ios", "tvos"), "tvos");
+  assert.equal(api.uiOsOf("ios"), "ios");
+  assert.equal(api.uiOsOf("android", "tvos"), undefined, "Android has no OS family");
+  api.recordUiTiming("ui.testing.run", 100, undefined, "tvos");
+  api.recordUiTiming("ui.testing.run", 50, undefined, "ios");
+  api.recordUiTiming("ui.testing.record_prepare", 20, "ios", "tvos");
+  api.recordUiTiming("ui.testing.matrix_run", 300);
+  for (let press = 0; press < 25; press++) api.countUiOsEvent("ui.testing.remote_press", "tvos");
+  api.countUiOsEvent("ui.testing.press_until_focused.found", "tvos");
+  api.countUiOsEvent("ui.testing.press_until_focused.exhausted", "tvos");
+  api.flushUiMeasurements();
+  await api.stopUiTelemetry();
+  const metrics: { name: string; value: number; attributes: Record<string, { value: unknown }> }[] = [];
+  for (const body of bodies) for (const line of body.split("\n")) {
+    if (line.includes('"items"') === false) continue;
+    metrics.push(...JSON.parse(line).items);
+  }
+  const find = (name: string, os?: string) => metrics.filter(metric => metric.name === name && metric.attributes.os?.value === os);
+  assert.equal(find("ui.testing.run.samples", "tvos")[0]?.value, 1);
+  assert.equal(find("ui.testing.run.samples", "ios")[0]?.value, 1);
+  assert.equal(find("ui.testing.record_prepare.samples", "tvos")[0]?.attributes.platform?.value, "ios");
+  assert.equal(find("ui.testing.matrix_run.samples", undefined).length, 1, "a mixed matrix carries no os");
+  const presses = find("ui.testing.remote_press", "tvos");
+  assert.equal(presses.length, 1, "presses are one aggregate, not one metric each");
+  assert.equal(presses[0]?.value, 25);
+  assert.equal(find("ui.testing.press_until_focused.found", "tvos")[0]?.value, 1);
+  assert.equal(find("ui.testing.press_until_focused.exhausted", "tvos")[0]?.value, 1);
+});
