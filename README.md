@@ -184,6 +184,19 @@ on launch and hourly while open. Choose **Download Mac app** in the update banne
 then quit Mobile Dev and replace your copy with the app from the ZIP.
 The app is ad hoc signed and has no Apple notarization.
 
+To install and open the app from a terminal, save
+[`apps/mac/scripts/mobile-dev.sh`](apps/mac/scripts/mobile-dev.sh) as a command on your `PATH`:
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/callstackincubator/mobile-dev/main/apps/mac/scripts/mobile-dev.sh -o ~/.local/bin/mobile-dev
+chmod +x ~/.local/bin/mobile-dev
+```
+
+Running `mobile-dev` downloads the latest release into `/Applications` when the app
+is missing, then opens it. It also downloads a newer release in the background and
+installs it on the next run while the app is closed, so an open session is never quit.
+
 To build from source with Xcode 27, follow [the Mac app guide](CONTRIBUTING.md#mac-app).
 
 ```sh
