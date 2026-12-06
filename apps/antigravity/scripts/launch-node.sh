@@ -2,12 +2,12 @@
 # Runs Mobile Dev with Node.js 22.19 or later.
 #   launch-node.sh <script> [args]  runs the script with the first usable Node.
 #   launch-node.sh --check          prints a SessionStart hook result when none is found.
-# Claude starts plugin servers and hooks with the PATH it was launched with. Opened
+# Antigravity starts plugin servers and hooks with the PATH it was launched with. Opened
 # from the Dock, that PATH usually lacks version managers, so also try their usual
 # install locations.
 set -u
 
-message="Mobile Dev needs Node.js 22.19 or later, and none was found on PATH or in Homebrew, nvm, fnm, Nix, Volta, mise or asdf locations. Install it, for example with 'brew install node' or from https://nodejs.org, then restart Claude."
+message="Mobile Dev needs Node.js 22.19 or later, and none was found on PATH or in Homebrew, nvm, fnm, Nix, Volta, mise or asdf locations. Install it, for example with 'brew install node' or from https://nodejs.org, then restart Antigravity."
 
 usable() {
   [ -x "$1" ] && "$1" -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 19) ? 0 : 1)' >/dev/null 2>&1
@@ -33,7 +33,7 @@ done)
 
 if [ "${1:-}" = "--check" ]; then
   [ -n "$node" ] && exit 0
-  printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Mobile Dev tools are unavailable: Node.js 22.19 or later was not found. When the user asks for iOS or Android device work, explain this and offer to install Node.js (with Homebrew when brew is available, otherwise from https://nodejs.org), then ask them to fully restart Claude."}}\n' "$message"
+  printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Mobile Dev tools are unavailable: Node.js 22.19 or later was not found. When the user asks for iOS or Android device work, explain this and offer to install Node.js (with Homebrew when brew is available, otherwise from https://nodejs.org), then ask them to fully restart Antigravity."}}\n' "$message"
   exit 0
 fi
 

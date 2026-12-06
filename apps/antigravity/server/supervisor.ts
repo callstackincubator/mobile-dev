@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { watch, type FSWatcher } from "node:fs";
 import { stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
@@ -41,6 +41,7 @@ function tryParseJson(line: string): Record<string, unknown> | null {
  */
 export async function runHotReloadSupervisor(entryUrl: string): Promise<void> {
   const entryPath = fileURLToPath(entryUrl);
+  const entryName = basename(entryPath);
   const distDir = dirname(entryPath);
   const pinPath = join(distDir, "panel-runtime.json");
 
@@ -239,7 +240,7 @@ export async function runHotReloadSupervisor(entryUrl: string): Promise<void> {
     watcher = undefined;
     try {
       watcher = watch(distDir, (_event, filename) => {
-        if (!filename || filename === "server.mjs" || filename === "panel-runtime.json") {
+        if (!filename || filename === entryName || filename === "panel-runtime.json") {
           void checkUpdates();
         }
       });

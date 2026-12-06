@@ -391,7 +391,7 @@ test("browserPanel notifies onPage on startup and when a panel tool runs, with c
   const [hostSide, serverSide] = InMemoryTransport.createLinkedPair();
   const shared = new SharedTransport(serverSide);
   const seen: string[] = [];
-  const panel = createPanel({ baguette: new Baguette(fake.url), simulatorInput: fakeSimulatorInput(), inline: false });
+  const panel = createPanel({ baguette: new Baguette(fake.url), simulatorInput: fakeSimulatorInput(), placement: "browser" });
   const feature = browserPanel({
     template: pathToFileURL(page),
     always: true,
