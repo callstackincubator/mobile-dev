@@ -1,12 +1,12 @@
 {
-  "version": "0.2.1",
+  "version": "0.2.15",
   "platform": "darwin-arm64",
-  "url": "https://github.com/tddworks/baguette/releases/download/v0.2.1/baguette_v0.2.1_macOS_arm64.tar.gz",
-  "sha256": "27196ca07dd3aa1f0f96d12100953e75ebd2059a145dfced7c88b229580e4b25",
-  "source": "https://github.com/tddworks/baguette/tree/v0.2.1",
+  "url": "https://github.com/tddworks/baguette/releases/download/v0.2.15/baguette_v0.2.15_macOS_arm64.tar.gz",
+  "sha256": "b8f8e6a1fda09f3cf8580a84e48961472ad444dd528530f099258649af594fb5",
+  "source": "https://github.com/tddworks/baguette/tree/v0.2.15",
   "license": "Apache-2.0",
   "rebuild": {
-    "sourceCommit": "db17446e25059247879dba7941e4de641c2f31e2",
+    "sourceCommit": "fd0eefe55e1e1e3df7878bf05674e01596fdee09",
     "minimumSwiftVersion": "6.4",
     "reason": "The official binary crashes in Swift task allocation on macOS 27. Rebuild the same source with Swift 6.4."
   }

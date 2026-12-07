@@ -1,19 +1,19 @@
 {
   "name": "mobile-dev-ios-logs",
   "target": "darwin-arm64",
-  "sourceSHA256": "013d00837b1356638a17ccc6a0839c52b9676ae4b62c261f0c118a6580826787",
+  "sourceSHA256": "ed8ef651dcc48b2a2f19d9310ce8c2827d082c89baafa86eef636ab49f6ceb24",
   "sources": [
     {
       "name": "libplist",
-      "version": "2.8.0",
-      "url": "https://github.com/libimobiledevice/libplist/releases/download/2.8.0/libplist-2.8.0.tar.bz2",
-      "sha256": "b1f59f7634c58b2481325a23ff4e3bf51574a42d868cbe466d2b39b04550752a"
+      "version": "2.8.1",
+      "url": "https://github.com/libimobiledevice/libplist/releases/download/2.8.1/libplist-2.8.1.tar.bz2",
+      "sha256": "2a1792e5820e1657c173735fde75baeebd6dd967d2ac47be1e3891ddc64ebefa"
     },
     {
       "name": "libimobiledevice-glue",
-      "version": "1.3.2",
-      "url": "https://github.com/libimobiledevice/libimobiledevice-glue/releases/download/1.3.2/libimobiledevice-glue-1.3.2.tar.bz2",
-      "sha256": "6489a3411b874ecd81c87815d863603f518b264a976319725e0ed59935546774"
+      "version": "1.3.3",
+      "url": "https://github.com/libimobiledevice/libimobiledevice-glue/releases/download/1.3.3/libimobiledevice-glue-1.3.3.tar.bz2",
+      "sha256": "920ce01382a32695f49b23292b4979a03f0afd16c58e8755d8b7f41804acc1a9"
     },
     {
       "name": "libusbmuxd",
@@ -23,9 +23,9 @@
     },
     {
       "name": "libtatsu",
-      "version": "1.0.5",
-      "url": "https://github.com/libimobiledevice/libtatsu/releases/download/1.0.5/libtatsu-1.0.5.tar.bz2",
-      "sha256": "536fa228b14f156258e801a7f4d25a3a9dd91bb936bf6344e23171403c57e440"
+      "version": "1.1.1",
+      "url": "https://github.com/libimobiledevice/libtatsu/releases/download/1.1.1/libtatsu-1.1.1.tar.bz2",
+      "sha256": "18f471f131c1d55ccc02fa09565d870030c6ce92f737b89fe1b3849941ebb303"
     },
     {
       "name": "libimobiledevice",
@@ -34,39 +34,39 @@
       "sha256": "23cc0077e221c7d991bd0eb02150a0d49199bcca1ddf059edccee9ffd914939d"
     }
   ],
-  "openssl": "OpenSSL 3.6.3 9 Jun 2026 (Library: OpenSSL 3.6.3 9 Jun 2026)",
+  "openssl": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)",
   "binaries": {
     "mobile-dev-ios-logs": {
-      "sha256": "855f65e1defefb8bce260de978d325e493cd419144f501fa96bd15dccc2c8424",
-      "bytes": 385024
+      "sha256": "bc5e3c25fb13d4f48a22bc56b5f90827d4c97dfce8ae20a5f921b6496252b7c4",
+      "bytes": 385696
     },
     "libimobiledevice-1.0.6.dylib": {
-      "sha256": "4082c0c564cee1479ec0949974a53f1ed07d8bddfef6a7c1403a9062f9837bde",
+      "sha256": "b12f150121bce19aa8ba26e9f282c15e8d53bdf9b0947210661f1b0ed664522e",
       "bytes": 278608
     },
     "libimobiledevice-glue-1.0.0.dylib": {
-      "sha256": "610af90e46cdc13c66ced1bf5fabeb5b561e54e4cb16a2f5f3d9f928671fc110",
+      "sha256": "6b46f540ad39baa407ae90e9e75ae1ef628a0601787547805cdac42ed006a7a7",
       "bytes": 79568
     },
     "libplist-2.0.12.dylib": {
-      "sha256": "36473dae1b80d6cdd3209447278793b97afb512380ddacfe30ebd912ed652150",
-      "bytes": 114976
+      "sha256": "33c911d814d7428dc25b48ef3978fc729a4f126d0f4415ea15f6590ab81df876",
+      "bytes": 114800
     },
     "libtatsu.0.dylib": {
-      "sha256": "7137996c7975a4d5c9d1ec3f72a14764f20c4af0f7430954221b5f9ad9ecad51",
-      "bytes": 55408
+      "sha256": "67f7080a158ccc5270f90711b012c5db8e1fe25a254adfae7768305b636d68e9",
+      "bytes": 55552
     },
     "libusbmuxd-2.0.7.dylib": {
-      "sha256": "08059c8ee01f1ba4fb3458c6251853c85ad48fa2e16c3d5b8df829e545a7d5f3",
+      "sha256": "8c350ccdf5b3c8155f168793ef7565d8c271bdcd573636920269a46b74d667c8",
       "bytes": 71984
     },
     "libssl.3.dylib": {
-      "sha256": "a09223f79eba9e3e6db2988f7f8fb1d09b1ed5957835e26b23c427be367de152",
-      "bytes": 867008
+      "sha256": "aa5592da518730e26b5a1a7a7a258af138512d82d0ad345fd56df2437febb982",
+      "bytes": 883184
     },
     "libcrypto.3.dylib": {
-      "sha256": "5d4e849910477c9830006455fb8a632eceab8ea52eb4985afc1565e3e5a719e6",
-      "bytes": 4828048
+      "sha256": "a04e19cf8931e6fbdb620d36c70966526cfe5442a99e1550af57370a1dcf4337",
+      "bytes": 4692784
     }
   }
 }

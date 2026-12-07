@@ -1,4 +1,4 @@
-// Screen adapter dependencies from Baguette db17446e25059247879dba7941e4de641c2f31e2
+// Screen adapter dependencies from Baguette fd0eefe55e1e1e3df7878bf05674e01596fdee09
 // (Apache-2.0). These fixtures let the real adapter run without SwiftPM downloads.
 import Foundation
 import IOSurface

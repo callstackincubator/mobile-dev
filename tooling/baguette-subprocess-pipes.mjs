@@ -21,7 +21,7 @@ export function stopReadingWithoutClosing(adapter) {
 }
 
 export async function addSubprocessPipes(source) {
-  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Logs/HostSubprocess.swift");
+  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Host/Subprocess/HostSubprocess.swift");
   const adapter = await readFile(adapterPath, "utf8");
   const testPath = join(source, "Tests/BaguetteTests/Logs/MobileDevSubprocessPipeTests.swift");
   await copyFile("packages/native/baguette/SubprocessPipeTests.swift", testPath);

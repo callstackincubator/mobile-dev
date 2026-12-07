@@ -196,18 +196,15 @@ export class StreamSessions {
     if (session.error) throw new Error(session.error);
     this.reconnect(session);
     if (!session.error && (!session.frame || session.frame.sequence <= after)) {
-      await new Promise<void>(resolve => {
-        const done = () => {
-          clearTimeout(timer);
-          signal?.removeEventListener("abort", done);
-          session.waiters.delete(done);
-          resolve();
-        };
-        const timer = setTimeout(done, 1000);
-        session.waiters.add(done);
-        signal?.addEventListener("abort", done, { once: true });
-        if (signal?.aborted) done();
-      });
+      // A socket that just opened can take seconds to bind capture (a foldable reads its
+      // hinge in the guest first), so its first frame is awaited for the whole first-frame
+      // window rather than answering "waiting" after the usual second.
+      const socket = session.socket;
+      const firstFrame = socket?.readyState === WebSocket.OPEN && !session.connecting && session.openedAt !== undefined;
+      const deadline = Math.max(Date.now() + 1000, firstFrame ? session.openedAt! + this.firstFrameTimeout : 0);
+      do await this.wait(session, deadline - Date.now(), signal);
+      while (firstFrame && !signal?.aborted && !session.closed && !session.error && !session.frame
+        && session.socket === socket && socket?.readyState === WebSocket.OPEN && Date.now() < deadline);
     }
     signal?.throwIfAborted();
     if (session.error) throw new Error(session.error);
@@ -222,6 +219,21 @@ export class StreamSessions {
     const serverPreparedAt = epochNow();
     return { serverWaitMs, serverStartedAt, serverPreparedAt,
       frame: { sequence: latest.sequence, data: latest.data, receivedAt: latest.receivedAt, bytes: latest.bytes.length } };
+  }
+
+  private wait(session: Session, timeout: number, signal?: AbortSignal) {
+    return new Promise<void>(resolve => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", done);
+        session.waiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, timeout);
+      session.waiters.add(done);
+      signal?.addEventListener("abort", done, { once: true });
+      if (signal?.aborted) done();
+    });
   }
 
   input(id: string, messages: unknown[]): Promise<number> {

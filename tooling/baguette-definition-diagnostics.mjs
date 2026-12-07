@@ -8,13 +8,13 @@ export async function addDefinitionDiagnostics(source, release) {
   const template = await readFile("packages/native/baguette/DefinitionDiagnostics.swift", "utf8");
   const withVersion = template.replace("__BAGUETTE_VERSION__", release.version);
   const helper = withVersion.replace("__BAGUETTE_SOURCE__", release.rebuild.sourceCommit);
-  const helperPath = join(source, "Sources/Baguette/Infrastructure/Chrome/DefinitionDiagnostics.swift");
+  const helperPath = join(source, "Sources/Baguette/Infrastructure/Host/Chrome/DefinitionDiagnostics.swift");
   await writeFile(helperPath, helper);
   const testPath = join(source, "Tests/BaguetteTests/Chrome/LiveChromesTests.swift");
   const originalTests = await readFile(testPath, "utf8");
   const diagnosticTests = await readFile("packages/native/baguette/DefinitionDiagnosticsTests.swift", "utf8");
   await writeFile(testPath, originalTests + "\n" + diagnosticTests);
-  const chromePath = join(source, "Sources/Baguette/Infrastructure/Chrome/LiveChromes.swift");
+  const chromePath = join(source, "Sources/Baguette/Infrastructure/Host/Chrome/LiveChromes.swift");
   let chrome = await readFile(chromePath, "utf8");
   chrome = replaceOnce(chrome,
     "        guard let profile = resolveProfile(deviceName: deviceName)?.panel(panel) else {",

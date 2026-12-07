@@ -56,12 +56,14 @@ for (const check of checks) {
   } catch (error) {
     result = { status: 1, stdout: String(error?.stack ?? error) };
   }
+  // A freshly booted simulator keeps the Mac busy for minutes, and the later checks
+  // need no device, so it shuts down as soon as the check that streamed it finishes.
+  if (udid) { spawnSync("xcrun", ["simctl", "shutdown", udid]); udid = undefined; }
   writeFileSync(join(output, file), `$ ${command ?? check.name}\n${result.stdout ?? ""}${result.error ? `\n${result.error}` : ""}`);
   const outcome = result.status === 0 ? "passed" : "failed";
   results.set(check.name, { outcome, file, seconds: Math.round((Date.now() - started) / 1000) });
   console.log(`${outcome === "passed" ? "✓" : "✗"} ${check.name}`);
 }
-if (udid) spawnSync("xcrun", ["simctl", "shutdown", udid]);
 
 const icon = { passed: "✅", failed: "❌", skipped: "⏭️" };
 const failed = [...results].filter(([, result]) => result.outcome === "failed");
