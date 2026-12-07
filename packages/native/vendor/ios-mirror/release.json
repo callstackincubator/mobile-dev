@@ -2,6 +2,6 @@
   "name": "mobile-dev-ios-mirror",
   "napi": 8,
   "target": "darwin-arm64",
-  "sourceSHA256": "f1e4ac0eadc55ed67579f2182f329078802ae62ea5b808ba58848bf638fcfed3",
-  "binarySHA256": "51a73b506309c0d2c5634fdfd3baaad6ece950e3393584cebf44aa97c875d16b"
+  "sourceSHA256": "273edcdcb078450b24774c243699697762f9961979741d503acf17667a378096",
+  "binarySHA256": "8eb3637b0d96e7508837b5fb4497590ba9a64e4fa7bf377cbe8840d194b78470"
 }

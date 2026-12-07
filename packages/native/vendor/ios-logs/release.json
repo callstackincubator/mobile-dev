@@ -1,7 +1,7 @@
 {
   "name": "mobile-dev-ios-logs",
   "target": "darwin-arm64",
-  "sourceSHA256": "013d00837b1356638a17ccc6a0839c52b9676ae4b62c261f0c118a6580826787",
+  "sourceSHA256": "82e3c99d27b9fa1b2b5185857a727127b94f7610490b0252809a3d73230e6285",
   "sources": [
     {
       "name": "libplist",
@@ -34,39 +34,39 @@
       "sha256": "23cc0077e221c7d991bd0eb02150a0d49199bcca1ddf059edccee9ffd914939d"
     }
   ],
-  "openssl": "OpenSSL 3.6.3 9 Jun 2026 (Library: OpenSSL 3.6.3 9 Jun 2026)",
+  "openssl": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)",
   "binaries": {
     "mobile-dev-ios-logs": {
-      "sha256": "855f65e1defefb8bce260de978d325e493cd419144f501fa96bd15dccc2c8424",
-      "bytes": 385024
+      "sha256": "6ecc7b6bed32bf4e8c67dfd2d2da6ac62d1caef46fd53f2e7e1326e6c20ffab5",
+      "bytes": 385696
     },
     "libimobiledevice-1.0.6.dylib": {
-      "sha256": "4082c0c564cee1479ec0949974a53f1ed07d8bddfef6a7c1403a9062f9837bde",
+      "sha256": "ccd66ffdb541dfcd471ef13628f4f8d266cc7d9c4bda012e35df92915e41dc21",
       "bytes": 278608
     },
     "libimobiledevice-glue-1.0.0.dylib": {
-      "sha256": "610af90e46cdc13c66ced1bf5fabeb5b561e54e4cb16a2f5f3d9f928671fc110",
+      "sha256": "643e74d74280dbbd5c0947e92d82dbce37dea2ff111e1d959769997c6c6b5a95",
       "bytes": 79568
     },
     "libplist-2.0.12.dylib": {
-      "sha256": "36473dae1b80d6cdd3209447278793b97afb512380ddacfe30ebd912ed652150",
+      "sha256": "eaef2f8bdc244c57cb843c13463526fa111220383897f3062ab1b6e9090fd09a",
       "bytes": 114976
     },
     "libtatsu.0.dylib": {
-      "sha256": "7137996c7975a4d5c9d1ec3f72a14764f20c4af0f7430954221b5f9ad9ecad51",
+      "sha256": "32a8630da3f8e932e6c3d01ddc1d9de0e6597089b4f191f16ee15c13f125377c",
       "bytes": 55408
     },
     "libusbmuxd-2.0.7.dylib": {
-      "sha256": "08059c8ee01f1ba4fb3458c6251853c85ad48fa2e16c3d5b8df829e545a7d5f3",
+      "sha256": "729a3e1cbfc9c583b4ccc67d42ca7bb5b7f1542aca71ae98a9ba8db3e45bc3be",
       "bytes": 71984
     },
     "libssl.3.dylib": {
-      "sha256": "a09223f79eba9e3e6db2988f7f8fb1d09b1ed5957835e26b23c427be367de152",
-      "bytes": 867008
+      "sha256": "aa5592da518730e26b5a1a7a7a258af138512d82d0ad345fd56df2437febb982",
+      "bytes": 883184
     },
     "libcrypto.3.dylib": {
-      "sha256": "5d4e849910477c9830006455fb8a632eceab8ea52eb4985afc1565e3e5a719e6",
-      "bytes": 4828048
+      "sha256": "a04e19cf8931e6fbdb620d36c70966526cfe5442a99e1550af57370a1dcf4337",
+      "bytes": 4692784
     }
   }
 }
