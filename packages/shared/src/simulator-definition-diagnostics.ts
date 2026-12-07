@@ -1,7 +1,7 @@
 import { z } from "zod";
 // The pinned Baguette build, copied from packages/native/vendor/baguette-release.json so
 // shared code stays free of vendored files; a test keeps the two equal.
-export const BAGUETTE_PIN = { version: "0.2.1", sourceCommit: "db17446e25059247879dba7941e4de641c2f31e2" };
+export const BAGUETTE_PIN = { version: "0.2.15", sourceCommit: "fd0eefe55e1e1e3df7878bf05674e01596fdee09" };
 
 const stages = z.enum(["simulator_lookup", "profile_read", "profile_parse", "profile_chrome_identifier", "panel_lookup", "chrome_lookup", "chrome_read",
   "chrome_parse", "composite_read", "composite_layout", "composite_rasterize", "screen_geometry",

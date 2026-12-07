@@ -78,14 +78,16 @@ async function addForegroundDetection(source) {
   await copyFile("packages/native/baguette/ForegroundCommand.swift", commandPath);
   const failurePath = join(source, "Sources/Baguette/App/Commands/ForegroundFailure.swift");
   await copyFile("packages/native/baguette/ForegroundFailure.swift", failurePath);
-  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Accessibility/AXPTranslatorAccessibility.swift");
+  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Simulator/Accessibility/AXPTranslatorAccessibility.swift");
   const adapter = await readFile(adapterPath, "utf8");
   const adapterMarker = "    // MARK: - Accessibility";
   if (adapter.includes(adapterMarker) === false) throw new Error("The pinned Baguette accessibility adapter changed.");
   const method = await readFile("packages/native/baguette/foreground-method.swift", "utf8");
-  const withTimeoutDiagnostics = addForegroundTimeoutDiagnostics(adapter);
-  const withForeground = withTimeoutDiagnostics.replace(adapterMarker, method + adapterMarker);
+  const withForeground = adapter.replace(adapterMarker, method + adapterMarker);
   await writeFile(adapterPath, withForeground);
+  const bridgePath = join(source, "Sources/Baguette/Infrastructure/Host/Accessibility/AXPTranslatorBridge.swift");
+  const bridge = await readFile(bridgePath, "utf8");
+  await writeFile(bridgePath, addForegroundTimeoutDiagnostics(bridge));
 }
 
 export async function rebuildBaguette(sourceDirectory) {

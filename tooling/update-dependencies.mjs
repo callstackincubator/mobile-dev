@@ -140,6 +140,11 @@ if (wants("baguette")) {
     const commit = gh(`repos/tddworks/baguette/commits/v${version}`).sha;
     writeJson(path, { ...release, version, url, sha256: await sha256(url), source: `https://github.com/tddworks/baguette/tree/v${version}`,
       ...(release.rebuild ? { rebuild: { ...release.rebuild, sourceCommit: commit } } : {}) });
+    // The shared pin names the same build in definition diagnostics.
+    const pinPath = "packages/shared/src/simulator-definition-diagnostics.ts";
+    const pin = readFileSync(pinPath, "utf8").replace(/BAGUETTE_PIN = \{ version: "[^"]+", sourceCommit: "[0-9a-f]+" \}/,
+      `BAGUETTE_PIN = { version: "${version}", sourceCommit: "${commit}" }`);
+    writeFileSync(pinPath, pin);
   }
 }
 
