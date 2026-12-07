@@ -1,19 +1,19 @@
 {
   "name": "mobile-dev-ios-logs",
   "target": "darwin-arm64",
-  "sourceSHA256": "82e3c99d27b9fa1b2b5185857a727127b94f7610490b0252809a3d73230e6285",
+  "sourceSHA256": "ed8ef651dcc48b2a2f19d9310ce8c2827d082c89baafa86eef636ab49f6ceb24",
   "sources": [
     {
       "name": "libplist",
-      "version": "2.8.0",
-      "url": "https://github.com/libimobiledevice/libplist/releases/download/2.8.0/libplist-2.8.0.tar.bz2",
-      "sha256": "b1f59f7634c58b2481325a23ff4e3bf51574a42d868cbe466d2b39b04550752a"
+      "version": "2.8.1",
+      "url": "https://github.com/libimobiledevice/libplist/releases/download/2.8.1/libplist-2.8.1.tar.bz2",
+      "sha256": "2a1792e5820e1657c173735fde75baeebd6dd967d2ac47be1e3891ddc64ebefa"
     },
     {
       "name": "libimobiledevice-glue",
-      "version": "1.3.2",
-      "url": "https://github.com/libimobiledevice/libimobiledevice-glue/releases/download/1.3.2/libimobiledevice-glue-1.3.2.tar.bz2",
-      "sha256": "6489a3411b874ecd81c87815d863603f518b264a976319725e0ed59935546774"
+      "version": "1.3.3",
+      "url": "https://github.com/libimobiledevice/libimobiledevice-glue/releases/download/1.3.3/libimobiledevice-glue-1.3.3.tar.bz2",
+      "sha256": "920ce01382a32695f49b23292b4979a03f0afd16c58e8755d8b7f41804acc1a9"
     },
     {
       "name": "libusbmuxd",
@@ -23,9 +23,9 @@
     },
     {
       "name": "libtatsu",
-      "version": "1.0.5",
-      "url": "https://github.com/libimobiledevice/libtatsu/releases/download/1.0.5/libtatsu-1.0.5.tar.bz2",
-      "sha256": "536fa228b14f156258e801a7f4d25a3a9dd91bb936bf6344e23171403c57e440"
+      "version": "1.1.1",
+      "url": "https://github.com/libimobiledevice/libtatsu/releases/download/1.1.1/libtatsu-1.1.1.tar.bz2",
+      "sha256": "18f471f131c1d55ccc02fa09565d870030c6ce92f737b89fe1b3849941ebb303"
     },
     {
       "name": "libimobiledevice",
@@ -37,27 +37,27 @@
   "openssl": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)",
   "binaries": {
     "mobile-dev-ios-logs": {
-      "sha256": "6ecc7b6bed32bf4e8c67dfd2d2da6ac62d1caef46fd53f2e7e1326e6c20ffab5",
+      "sha256": "bc5e3c25fb13d4f48a22bc56b5f90827d4c97dfce8ae20a5f921b6496252b7c4",
       "bytes": 385696
     },
     "libimobiledevice-1.0.6.dylib": {
-      "sha256": "ccd66ffdb541dfcd471ef13628f4f8d266cc7d9c4bda012e35df92915e41dc21",
+      "sha256": "b12f150121bce19aa8ba26e9f282c15e8d53bdf9b0947210661f1b0ed664522e",
       "bytes": 278608
     },
     "libimobiledevice-glue-1.0.0.dylib": {
-      "sha256": "643e74d74280dbbd5c0947e92d82dbce37dea2ff111e1d959769997c6c6b5a95",
+      "sha256": "6b46f540ad39baa407ae90e9e75ae1ef628a0601787547805cdac42ed006a7a7",
       "bytes": 79568
     },
     "libplist-2.0.12.dylib": {
-      "sha256": "eaef2f8bdc244c57cb843c13463526fa111220383897f3062ab1b6e9090fd09a",
-      "bytes": 114976
+      "sha256": "33c911d814d7428dc25b48ef3978fc729a4f126d0f4415ea15f6590ab81df876",
+      "bytes": 114800
     },
     "libtatsu.0.dylib": {
-      "sha256": "32a8630da3f8e932e6c3d01ddc1d9de0e6597089b4f191f16ee15c13f125377c",
-      "bytes": 55408
+      "sha256": "67f7080a158ccc5270f90711b012c5db8e1fe25a254adfae7768305b636d68e9",
+      "bytes": 55552
     },
     "libusbmuxd-2.0.7.dylib": {
-      "sha256": "729a3e1cbfc9c583b4ccc67d42ca7bb5b7f1542aca71ae98a9ba8db3e45bc3be",
+      "sha256": "8c350ccdf5b3c8155f168793ef7565d8c271bdcd573636920269a46b74d667c8",
       "bytes": 71984
     },
     "libssl.3.dylib": {
