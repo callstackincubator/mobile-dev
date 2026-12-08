@@ -10,6 +10,7 @@ export function ContextAttachments({ context }: { context: PanelContext }) {
   const [error, setError] = useState("");
   const [addedNotes, setAddedNotes] = useState<typeof notes>();
   if (context.usesHostAttachments || !count) return null;
+  const directSend = context.sendsMessagesDirectly;
   return <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1" aria-label="Chat attachments">
     {!!notes.length && <details className="min-w-0 max-w-full text-sm">
       <summary className="cursor-pointer">{notes.length} {notes.length === 1 ? "note" : "notes"}</summary>
@@ -28,17 +29,17 @@ export function ContextAttachments({ context }: { context: PanelContext }) {
     </details>}
     {!!notes.length && context.canSendMessage && <Button size="sm" disabled={!!busy} onClick={async () => {
       setBusy("add"); setError(""); setAddedNotes(undefined);
-      try { await context.sendAnnotationsToChat(); setAddedNotes(notes); }
-      catch (error) { setError(error instanceof Error ? error.message : "Could not add notes to chat."); }
+      try { await context.sendAnnotationsToChat(); if (!directSend) setAddedNotes(notes); }
+      catch (error) { setError(error instanceof Error ? error.message : directSend ? "Could not send notes to chat." : "Could not add notes to chat."); }
       finally { setBusy(undefined); }
-    }}>{busy === "add" ? "Adding…" : "Add notes to chat"}</Button>}
+    }}>{busy === "add" ? (directSend ? "Sending…" : "Adding…") : (directSend ? "Send notes to chat" : "Add notes to chat")}</Button>}
     <Button variant="outline" size="sm" disabled={!!busy} onClick={async () => {
       setBusy("clear"); setError("");
       try { await context.clearAttachments(); setAddedNotes(undefined); }
       catch (error) { setError("Could not clear attachments. Try again."); captureUiError(error, "context.clear"); }
       finally { setBusy(undefined); }
     }}>Clear attachments ({count})</Button>
-    {addedNotes === notes && <span role="status" className="text-sm text-muted-foreground">Added to chat input. Review and send there before clearing these notes.</span>}
+    {!directSend && addedNotes === notes && <span role="status" className="text-sm text-muted-foreground">Added to chat input. Review and send there before clearing these notes.</span>}
     {error && <span role="alert" className="text-sm">{error}</span>}
   </div>;
 }

@@ -1,12 +1,17 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readFile, unlink } from "node:fs/promises";
 import http from "node:http";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
+const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || 0);
 const TOKEN = process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || process.env.ANTIGRAVITY_SIDECAR_TOKEN || "";
+const AGENTAPI_EXE = process.env.ANTIGRAVITY_AGENTAPI_EXE || "";
+const CAN_SEND_MESSAGE = Boolean(AGENTAPI_EXE || (process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN));
+const DEFAULT_CONVERSATION_ID = process.env.ANTIGRAVITY_CONVERSATION_ID || "";
 const PLUGIN_ROOT = process.env.PLUGIN_ROOT || resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE_DIR = join(homedir(), "Library", "Caches", "mobile-dev");
 const PANEL_STATE_FILE = join(CACHE_DIR, "antigravity-panel.json");
@@ -16,8 +21,59 @@ let standaloneChild = null;
 let startingBackend = null;
 const deadUrls = new Set();
 const activeSessions = new Map();
+const projectIdCache = new Map();
 const MAX_BROWSER_UNSEEN_MS = 10 * 60_000;
 const MAX_CONCURRENT_SESSIONS = 8;
+const MAX_SEND_MESSAGE_BYTES = 256 * 1024;
+const CONVERSATION_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+
+function escapeHtmlAttr(value) {
+  return value.replace(/[&"<>]/g, c => ({ "&": "&amp;", "\"": "&quot;", "<": "&lt;", ">": "&gt;" })[c]);
+}
+
+function validConversationId(value) {
+  return typeof value === "string" && CONVERSATION_ID_RE.test(value) ? value : "";
+}
+
+async function execAgentApi(args, { projectId, timeout = 8_000 } = {}) {
+  const env = { ...process.env };
+  if (projectId) env.ANTIGRAVITY_PROJECT_ID = projectId;
+  const file = AGENTAPI_EXE || "agentapi";
+  const execArgs = AGENTAPI_EXE ? ["agentapi", ...args] : args;
+  const { stdout } = await execFileAsync(file, execArgs, {
+    encoding: "utf8",
+    env,
+    timeout,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  const trimmed = stdout.trim();
+  if (!trimmed) return {};
+  try { return JSON.parse(trimmed); } catch { return { raw: trimmed }; }
+}
+
+async function resolveProjectId(conversationId) {
+  if (!CAN_SEND_MESSAGE || !validConversationId(conversationId)) return "";
+  if (projectIdCache.has(conversationId)) return projectIdCache.get(conversationId);
+  const pending = (async () => {
+    try {
+      const data = await execAgentApi(["get-conversation-metadata", conversationId], { timeout: 2_000 });
+      if (data?.error) return "";
+      const metaEvent = data?.response?.conversationMetadata || data?.response?.conversation_metadata;
+      const meta = metaEvent?.metadata;
+      return typeof meta?.projectId === "string" ? meta.projectId : typeof meta?.project_id === "string" ? meta.project_id : "";
+    } catch {
+      return "";
+    }
+  })();
+  if (projectIdCache.size >= 64) {
+    const oldest = projectIdCache.keys().next().value;
+    if (oldest !== undefined) projectIdCache.delete(oldest);
+  }
+  projectIdCache.set(conversationId, pending);
+  const resolved = await pending;
+  if (!resolved) projectIdCache.delete(conversationId);
+  return resolved;
+}
 
 function closeBackendSession(sessionId, backendUrl) {
   activeSessions.delete(sessionId);
@@ -165,10 +221,14 @@ function verifyRequestToken(req, urlObj) {
   return { valid: false, fromQuery: false };
 }
 
-async function readRequestBuffer(req) {
+async function readRequestBuffer(req, maxBytes = Infinity) {
   const chunks = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.byteLength;
+    if (total > maxBytes) return null;
+    chunks.push(buf);
   }
   return Buffer.concat(chunks);
 }
@@ -290,13 +350,21 @@ function proxyHttpRequest(req, res, body, state, urlObj, setCookie, canRetry = t
         return;
       }
       const isRootGet = !isHeadRoot && req.method === "GET" && (urlObj.pathname === "/" || urlObj.pathname === "/index.html");
-      if (isRootGet && TOKEN && (proxyRes.statusCode || 200) === 200) {
+      const convId = validConversationId(urlObj.searchParams.get("conversationId") || urlObj.searchParams.get("conversation_id") || DEFAULT_CONVERSATION_ID);
+      if (isRootGet && convId && CAN_SEND_MESSAGE) {
+        void resolveProjectId(convId);
+      }
+      const metaTags = [];
+      if (TOKEN) metaTags.push(`<meta name="mobile-dev-sidecar-token" content="${escapeHtmlAttr(TOKEN)}">`);
+      if (CAN_SEND_MESSAGE) metaTags.push(`<meta name="mobile-dev-sidecar-can-send" content="1">`);
+      if (convId) metaTags.push(`<meta name="mobile-dev-sidecar-conversation-id" content="${escapeHtmlAttr(convId)}">`);
+      if (isRootGet && metaTags.length > 0 && (proxyRes.statusCode || 200) === 200) {
         const chunks = [];
         proxyRes.on("data", chunk => chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk));
         proxyRes.on("end", () => {
           const rawHtml = Buffer.concat(chunks).toString("utf8");
-          const escapedToken = TOKEN.replace(/[&"<>]/g, c => ({ "&": "&amp;", "\"": "&quot;", "<": "&lt;", ">": "&gt;" })[c]);
-          const html = rawHtml.replace("<head>", `<head>\n  <meta name="mobile-dev-sidecar-token" content="${escapedToken}">`);
+          const injected = metaTags.map(tag => `  ${tag}`).join("\n");
+          const html = rawHtml.replace("<head>", `<head>\n${injected}`);
           delete resHeaders["content-length"];
           delete resHeaders["transfer-encoding"];
           res.writeHead(200, resHeaders);
@@ -397,7 +465,63 @@ const server = http.createServer(async (req, res) => {
         updatedAt: state?.updatedAt ?? null,
         tool,
         target,
+        canSendMessage: CAN_SEND_MESSAGE,
       }));
+      return;
+    }
+
+    if (urlObj.pathname === "/api/send-message") {
+      if (req.method !== "POST") {
+        res.writeHead(405, { Allow: "POST", "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ error: "Method Not Allowed" }));
+        return;
+      }
+      if (!CAN_SEND_MESSAGE) {
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ error: "Antigravity agent API is unavailable." }));
+        return;
+      }
+      const rawBody = await readRequestBuffer(req, MAX_SEND_MESSAGE_BYTES);
+      if (rawBody === null) {
+        res.writeHead(413, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ error: "Message is too large." }));
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(rawBody.toString("utf8"));
+      } catch {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ error: "Invalid JSON body." }));
+        return;
+      }
+      const conversationId = validConversationId(parsed?.conversationId || DEFAULT_CONVERSATION_ID);
+      const message = typeof parsed?.message === "string" ? parsed.message.trim() : "";
+      const title = typeof parsed?.title === "string" ? parsed.title.trim().slice(0, 200) : "";
+      if (!conversationId || !message) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ error: !conversationId ? "Missing or invalid conversationId." : "Message cannot be empty." }));
+        return;
+      }
+      try {
+        const projectId = await resolveProjectId(conversationId);
+        const args = ["send-message"];
+        if (title) args.push("--title", title);
+        args.push(conversationId, message);
+        const result = await execAgentApi(args, { projectId, timeout: 8_000 });
+        if (result && typeof result.error === "string" && result.error) {
+          res.writeHead(502, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify({ error: result.error }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ ok: true, result }));
+      } catch (err) {
+        const stderr = typeof err?.stderr === "string" ? err.stderr.trim() : "";
+        const detail = (stderr || err?.message || "Failed to send message via agentapi.").slice(0, 400);
+        res.writeHead(502, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ error: detail }));
+      }
       return;
     }
 

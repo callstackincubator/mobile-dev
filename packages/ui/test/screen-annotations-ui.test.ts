@@ -135,6 +135,27 @@ test("the simulator toolbar opens notes, saves blue markers, and lets users edit
   assert.equal(standard.attachmentCount, 0);
   assert.equal(top.textContent, "");
   assert.equal(dom.window.document.querySelector('.annotation-marker'), null);
+  // Direct-send hosts (such as Antigravity's sidecar) deliver immediately and clear sent notes.
+  const directMessages: Parameters<App["sendMessage"]>[0][] = [];
+  const direct = new PanelContext({
+    getHostCapabilities: () => ({ updateModelContext: { text: {} }, message: { text: {} }, experimental: { "mobile-dev/directMessage": {} } }),
+    async updateModelContext() { return {}; },
+    async sendMessage(message) { directMessages.push(message); return {}; },
+  } as App, () => undefined);
+  await act(async () => {
+    topRoot.render(createElement(ContextAttachments, { context: direct }));
+    store.connect(direct);
+    store.select({ x: 50, y: 40 }); store.setText("Send directly to chat");
+  });
+  await act(async () => { await store.save(); });
+  const sendDirect = Array.from(top.querySelectorAll("button")).find(button => button.textContent === "Send notes to chat")!;
+  assert.ok(sendDirect);
+  await act(async () => { sendDirect.click(); });
+  assert.equal(directMessages.length, 1);
+  assert.equal(direct.screenAnnotations.length, 0);
+  assert.equal(direct.attachmentCount, 0);
+  assert.equal(top.textContent, "");
+  assert.equal(dom.window.document.querySelector(".annotation-marker"), null);
   await act(async () => { selectButton.click(); store.dispose(); });
   assert.equal(dom.window.document.querySelector("canvas"), canvas);
 });

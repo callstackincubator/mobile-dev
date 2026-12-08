@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -187,4 +187,185 @@ test("sidecar proxy replaces superseded sessions and closes sessions on beacon",
     body: "{}",
   });
   assert.equal(tokenlessPost.status, 403);
+});
+
+test("sidecar forwards /api/send-message through agentapi with resolved projectId", async t => {
+  const fakeHome = await mkdtemp(join(tmpdir(), "mobile-dev-sidecar-send-test-"));
+  t.after(() => rm(fakeHome, { recursive: true, force: true }));
+  const cacheDir = join(fakeHome, "Library", "Caches", "mobile-dev");
+  await mkdir(cacheDir, { recursive: true });
+  const statePath = join(cacheDir, "antigravity-panel.json");
+  const logPath = join(fakeHome, "agentapi-calls.jsonl");
+  const fakeExe = join(fakeHome, "fake-agentapi.mjs");
+  await writeFile(
+    fakeExe,
+    `#!${process.execPath}
+import { appendFileSync } from "node:fs";
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ args, projectId: process.env.ANTIGRAVITY_PROJECT_ID ?? "" }) + "\\n");
+if (args[0] !== "agentapi") {
+  console.error("missing agentapi subcommand");
+  process.exit(2);
+}
+if (args[1] === "get-conversation-metadata") {
+  console.log(JSON.stringify({ response: { conversationMetadata: { metadata: { projectId: "proj-from-meta" } } } }));
+  process.exit(0);
+}
+if (args[1] === "send-message") {
+  const message = args[3] ?? "";
+  if (message.includes("FAIL_ME")) {
+    console.error("simulated send failure");
+    process.exit(1);
+  }
+  if (message.includes("ERROR_JSON")) {
+    console.log(JSON.stringify({ error: "rejected by host" }));
+    process.exit(0);
+  }
+  console.log(JSON.stringify({ ok: true, delivered: true }));
+  process.exit(0);
+}
+console.error("unexpected subcommand");
+process.exit(2);
+`,
+  );
+  await chmod(fakeExe, 0o755);
+
+  const server = new McpServer({ name: "mobile-dev-send-test", version: "1.0.0" });
+  const [hostSide, serverSide] = InMemoryTransport.createLinkedPair();
+  const connections = new SharedTransport(serverSide);
+  const template = new URL("../../../packages/mcp-app/src/browser-panel.html", import.meta.url);
+  let stateReady!: () => void;
+  const waited = new Promise<void>(r => { stateReady = r; });
+  const stopPanel = browserPanel({
+    always: true,
+    template,
+    onPage: async url => {
+      const tmpPath = `${statePath}.${process.pid}.tmp`;
+      await writeFile(tmpPath, JSON.stringify({ pid: process.pid, url, updatedAt: Date.now() }) + "\n");
+      await rename(tmpPath, statePath);
+      stateReady();
+    },
+  })(server, {
+    connections,
+    onPanelOpen: () => {},
+  });
+  t.after(async () => {
+    await stopPanel?.();
+    await server.close();
+  });
+  await server.connect(connections);
+  const hostClient = new Client({ name: "antigravity-test", version: "1.0.0" });
+  await hostClient.connect(hostSide);
+  t.after(() => hostClient.close());
+  await waited;
+
+  const token = "test-send-secret";
+  const sidecar = spawn(process.execPath, [resolve("apps/antigravity/sidecars/launch.mjs")], {
+    env: {
+      ...process.env,
+      HOME: fakeHome,
+      ANTIGRAVITY_SIDECAR_WEB_PORT: "0",
+      ANTIGRAVITY_SIDECAR_UI_TOKEN: token,
+      ANTIGRAVITY_AGENTAPI_EXE: fakeExe,
+      ANTIGRAVITY_PROJECT_ID: "initial-project",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => { sidecar.kill("SIGTERM"); });
+
+  const port = await new Promise<number>((resolvePort, reject) => {
+    let stderr = "";
+    sidecar.stderr.on("data", chunk => {
+      stderr += chunk.toString();
+      const match = stderr.match(/Listening on http:\/\/127\.0\.0\.1:(\d+)/);
+      if (match) resolvePort(Number(match[1]));
+    });
+    sidecar.once("exit", code => reject(new Error(`Sidecar exited early: ${code}\n${stderr}`)));
+  });
+
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const rootRes = await fetch(`${baseUrl}/?conversationId=conv-123`);
+  assert.equal(rootRes.status, 200);
+  const rootHtml = await rootRes.text();
+  assert.match(rootHtml, /<meta name="mobile-dev-sidecar-can-send" content="1">/);
+  assert.match(rootHtml, /<meta name="mobile-dev-sidecar-conversation-id" content="conv-123">/);
+
+  const statusRes = await fetch(`${baseUrl}/api/status`, { headers: { "x-sidecar-token": token } });
+  const statusJson = await statusRes.json() as { canSendMessage: boolean };
+  assert.equal(statusJson.canSendMessage, true);
+
+  const noAuth = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ conversationId: "conv-123", message: "hello" }),
+  });
+  assert.equal(noAuth.status, 403);
+
+  const wrongMethod = await fetch(`${baseUrl}/api/send-message`, { headers: { "x-sidecar-token": token } });
+  assert.equal(wrongMethod.status, 405);
+
+  const badConv = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "--flag-injection", message: "hello" }),
+  });
+  assert.equal(badConv.status, 400);
+
+  const emptyMsg = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "conv-123", message: "   " }),
+  });
+  assert.equal(emptyMsg.status, 400);
+
+  const okSend1 = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "conv-123", message: "Apply these notes." }),
+  });
+  assert.equal(okSend1.status, 200);
+  const okJson1 = await okSend1.json() as { ok: boolean };
+  assert.equal(okJson1.ok, true);
+
+  const okSend2 = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "conv-123", message: "Second message." }),
+  });
+  assert.equal(okSend2.status, 200);
+
+  const failedSend = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "conv-123", message: "FAIL_ME" }),
+  });
+  assert.equal(failedSend.status, 502);
+  assert.match((await failedSend.json() as { error: string }).error, /simulated send failure/);
+
+  const errorJsonSend = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "conv-123", message: "ERROR_JSON" }),
+  });
+  assert.equal(errorJsonSend.status, 502);
+  assert.equal((await errorJsonSend.json() as { error: string }).error, "rejected by host");
+
+  const oversized = await fetch(`${baseUrl}/api/send-message`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-sidecar-token": token },
+    body: JSON.stringify({ conversationId: "conv-123", message: "x".repeat(300 * 1024) }),
+  });
+  assert.equal(oversized.status, 413);
+
+  const calls = (await readFile(logPath, "utf8"))
+    .trim()
+    .split("\n")
+    .map(line => JSON.parse(line) as { args: string[]; projectId: string });
+  const metaCalls = calls.filter(c => c.args[1] === "get-conversation-metadata");
+  const sendCalls = calls.filter(c => c.args[1] === "send-message");
+  assert.equal(metaCalls.length, 1, "projectId metadata should be cached per conversationId");
+  assert.deepEqual(sendCalls[0].args, ["agentapi", "send-message", "conv-123", "Apply these notes."]);
+  assert.equal(sendCalls[0].projectId, "proj-from-meta");
+  assert.deepEqual(sendCalls[1].args, ["agentapi", "send-message", "conv-123", "Second message."]);
+  assert.equal(sendCalls[1].projectId, "proj-from-meta");
 });
