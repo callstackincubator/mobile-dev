@@ -43,10 +43,31 @@ function notice(text: string, reloadable = false) {
 
 /** A small MCP Apps host for the same shared panel the chat would otherwise render. */
 async function open() {
-  const query = new URLSearchParams(location.search);
-  const sidecarToken = query.get("token") ?? document.querySelector('meta[name="mobile-dev-sidecar-token"]')?.getAttribute("content") ?? null;
+  const sidecarGlobal = globalThis as {
+    __ANTIGRAVITY_SIDECAR_CONFIG__?: { token?: unknown; conversationId?: unknown };
+    __ANTIGRAVITY_SIDECAR_SEARCH__?: unknown;
+  };
+  const rawSearch = typeof sidecarGlobal.__ANTIGRAVITY_SIDECAR_SEARCH__ === "string" && sidecarGlobal.__ANTIGRAVITY_SIDECAR_SEARCH__
+    ? sidecarGlobal.__ANTIGRAVITY_SIDECAR_SEARCH__
+    : location.search;
+  const query = new URLSearchParams(rawSearch.startsWith("?") || !rawSearch ? rawSearch : `?${rawSearch}`);
+  const injectedToken = typeof sidecarGlobal.__ANTIGRAVITY_SIDECAR_CONFIG__?.token === "string"
+    ? sidecarGlobal.__ANTIGRAVITY_SIDECAR_CONFIG__.token
+    : null;
+  const injectedConversationId = typeof sidecarGlobal.__ANTIGRAVITY_SIDECAR_CONFIG__?.conversationId === "string"
+    ? sidecarGlobal.__ANTIGRAVITY_SIDECAR_CONFIG__.conversationId
+    : null;
+  const sidecarToken = injectedToken ?? query.get("token") ?? document.querySelector('meta[name="mobile-dev-sidecar-token"]')?.getAttribute("content") ?? null;
   const isSidecar = sidecarToken !== null || location.protocol === "plugin:" || location.pathname === "/" || location.pathname === "/index.html";
   const sidecarHeaders: Record<string, string> = sidecarToken ? { "x-sidecar-token": sidecarToken } : {};
+  const sidecarConversationId = injectedConversationId
+    ?? query.get("conversationId")
+    ?? query.get("conversation_id")
+    ?? document.querySelector('meta[name="mobile-dev-sidecar-conversation-id"]')?.getAttribute("content")
+    ?? null;
+  const sidecarCanSend = isSidecar
+    && document.querySelector('meta[name="mobile-dev-sidecar-can-send"]')?.getAttribute("content") === "1"
+    && Boolean(sidecarConversationId);
   let toolName = query.get("tool") ?? "mobile_open_simulator";
   const target: Record<string, string> = {};
   for (const key of ["platform", "kind", "deviceId", "workspaceTool", "appIntelScreen"]) {
@@ -178,8 +199,41 @@ async function open() {
     // Advertise only capabilities this browser can fulfill. Chat messages need a
     // host-owned bridge; model context goes to the server, where the agent reads it.
     const hostContext = context();
-    const capabilities = { serverTools: {}, serverResources: {}, openLinks: {}, updateModelContext: { text: {}, image: {} } };
+    const capabilities = {
+      serverTools: {},
+      serverResources: {},
+      openLinks: {},
+      updateModelContext: { text: {}, image: {} },
+      ...(sidecarCanSend ? {
+        message: { text: {} },
+        experimental: { "mobile-dev/directMessage": {} },
+      } : {}),
+    };
     bridge = new AppBridge(client, { name: host, version: PLUGIN_VERSION }, capabilities, { hostContext });
+    if (sidecarCanSend && sidecarConversationId) {
+      bridge.onmessage = async ({ content }) => {
+        const text = content
+          .filter((item): item is { type: "text"; text: string } => item.type === "text" && typeof item.text === "string")
+          .map(item => item.text)
+          .join("\n\n")
+          .trim();
+        if (!text) return { isError: true };
+        const response = await fetch(new URL("api/send-message", location.href), {
+          method: "POST",
+          headers: { "content-type": "application/json", ...sidecarHeaders },
+          body: JSON.stringify({ conversationId: sidecarConversationId, message: text }),
+        });
+        if (!response.ok) {
+          let detail = "";
+          try {
+            const payload = await response.json() as { error?: unknown };
+            if (typeof payload.error === "string") detail = payload.error;
+          } catch {}
+          throw new Error(detail || `Mobile Dev could not send this message to chat (${response.status}).`);
+        }
+        return {};
+      };
+    }
     bridge.onupdatemodelcontext = async ({ content }) => {
       const sessionId = transport.sessionId;
       if (sessionId === undefined) throw new Error("Mobile Dev's browser connection is not ready.");
