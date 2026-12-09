@@ -8,7 +8,7 @@ The Codex plugin uses Codex's bundled Node runtime. Local iOS simulators need an
 
 Physical iOS discovery requires Xcode 27 or later. It reads device metadata and pairing state from `xcrun devicectl` and checks current USB and Wi-Fi connections through macOS's `usbmuxd`. A connected phone is listed before opening a developer tunnel. Pair the phone with Xcode and enable wireless connectivity there to discover it over Wi-Fi.
 
-Discovery preserves remembered disconnected and unavailable devices. Their `transportType` is omitted when Xcode reports no transport; this does not prevent listing other devices. Malformed responses identify the failing JSON field. The Xcode version requirement is shown only when the JSON version is too old.
+Discovery preserves remembered disconnected and unavailable devices. Their `transportType` is omitted when Xcode reports no transport; this does not prevent listing other devices. Malformed responses identify the failing JSON field. When the selected Xcode's `devicectl` predates Xcode 27, it rejects the discovery options or reports a JSON version below 5. Discovery then returns no physical devices with the Xcode requirement in `unavailable` instead of failing, so the iOS panel keeps working with simulators on Xcode 26. An Intel Mac is reported the same way. Tools that target a physical device still fail with the requirement.
 
 The native panel targets Codex desktop, iOS simulators, and Android emulators or attached devices. The active Mobile Dev MCP server also works through stdio in a local MCP client. Use the selected UDID for iOS tools and the selected running serial for Android tools. This plugin does not build the user's app. Codex's permission and confirmation rules still apply to tool calls.
 

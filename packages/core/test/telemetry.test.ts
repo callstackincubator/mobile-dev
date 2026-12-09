@@ -716,9 +716,13 @@ test("physical iOS discovery accepts an unreported transport and reports malform
   const payload = { info: { jsonVersion: 5, outcome: "success" }, result: { devices: [source] } };
   const server = new McpServer({ name: "ios-discovery-telemetry", version: "1" });
   instrumentMcpServer(server);
+  let olderXcode = false;
   registerIosDeviceTools(server, async () => {
     const stdout = JSON.stringify(payload);
-    const run = async () => ({ stdout });
+    const run = async () => {
+      if (olderXcode) throw Object.assign(new Error("Command failed"), { code: 64, stdout: "", stderr: "Error: Unknown option '--omit-deprecated-fields-in-json'\n" });
+      return { stdout };
+    };
     return listIosDevices(undefined, run, async () => []);
   });
   const client = new Client({ name: "test", version: "1" });
@@ -730,6 +734,10 @@ test("physical iOS discovery accepts an unreported transport and reports malform
   const request = { name: "mobile_list_ios_devices", arguments: {} };
   const unavailable = await client.callTool(request);
   assert.equal(unavailable.isError, undefined);
+  olderXcode = true;
+  const older = await client.callTool(request);
+  assert.equal(older.isError, undefined);
+  olderXcode = false;
   await Sentry.flush();
   const beforeItems = envelopes.flatMap(envelope => envelope[1]);
   const beforeEvents = beforeItems.filter(item => item[0].type === "event");

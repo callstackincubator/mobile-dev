@@ -143,6 +143,12 @@ the episode. Diagnostics identify schema fields without including device values.
 Discovery sampling exclusions, UI timings and surface attribution retain their
 existing boundaries. No new collector or native telemetry is added.
 
+Since 0.1.202, discovery on a host without physical iOS support, such as a
+`devicectl` older than Xcode 27, returns no devices with an `unavailable` reason.
+It counts as the expected `unsupported_platform` outcome of
+`ios.devices.discovery` in `server.error.outcome` and no longer sends a handled
+error. Other discovery failures keep their reporting.
+
 Since 0.1.170, the server waits Baguette's standard 10 seconds for the simulator list
 instead of 2, because CoreSimulator can take seconds to answer while a device boots.
 `Cannot reach Baguette at [url]. The operation was aborted due to timeout` errors now
