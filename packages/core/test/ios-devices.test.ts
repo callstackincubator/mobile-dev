@@ -7,6 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { listIosDevices, registerIosDeviceTools } from "../src/ios-devices.ts";
 import type { NativeIosConnection } from "../src/ios-native-capture.ts";
 import { physicalIosDeviceSchema, physicalConnectionLabel } from "../../shared/src/ios-devices.ts";
+import { ExpectedOperationError, expectedOutcome } from "../../shared/src/error-reporting.ts";
 
 const coreDeviceId = "11111111-1111-4111-8111-111111111111";
 const udid = "00008110-000A0B1C2D3E4000";
@@ -107,7 +108,11 @@ test("discovery exposes command failures and rejects unsupported or malformed ou
   await assert.rejects(failed, failure);
   const old = response([], 3);
   const unsupported = listIosDevices(undefined, async () => old);
-  await assert.rejects(unsupported, /requires Xcode 27/);
+  await assert.rejects(unsupported, error => {
+    assert.equal(expectedOutcome(error), "unsupported_platform");
+    assert.match(String(error), /requires Xcode 27/);
+    return true;
+  });
   const missingName = device();
   Reflect.deleteProperty(missingName.properties.state, "name");
   const malformed = response([missingName]);
@@ -131,6 +136,24 @@ test("discovery exposes command failures and rejects unsupported or malformed ou
   const connectionFailure = new Error("Could not list physical iOS connections.");
   const missingConnections = listIosDevices(undefined, async () => payload, async () => { throw connectionFailure; });
   await assert.rejects(missingConnections, connectionFailure);
+});
+
+test("discovery reports an older Xcode's devicectl as unsupported instead of a command failure", async () => {
+  // devicectl before Xcode 27 rejects the discovery options with its argument parser's usage error and exit status 64.
+  const stderr = "Error: Unknown option '--omit-deprecated-fields-in-json'\nUsage: devicectl list devices [--quiet] [--timeout <seconds>] [--json-output <path>]\n";
+  const rejected = Object.assign(new Error(`Command failed: /usr/bin/xcrun devicectl list devices\n${stderr}`), { code: 64, stdout: "", stderr });
+  const older = listIosDevices(undefined, async () => { throw rejected; });
+  await assert.rejects(older, error => {
+    assert.ok(error instanceof ExpectedOperationError);
+    assert.equal(error.outcome, "unsupported_platform");
+    assert.match(error.message, /requires Xcode 27 or later/);
+    assert.match(error.message, /simulators still work/);
+    assert.doesNotMatch(error.message, /Command failed/);
+    return true;
+  });
+  const failure = Object.assign(new Error("Command failed: /usr/bin/xcrun devicectl list devices"), { code: 1, stdout: "", stderr: "ERROR: The operation couldn't be completed." });
+  const failed = listIosDevices(undefined, async () => { throw failure; });
+  await assert.rejects(failed, failure);
 });
 
 test("discovery cancels its pending command and rejects an already cancelled request", { timeout: 2000 }, async t => {
@@ -164,14 +187,16 @@ test("discovery cancels its pending command and rejects an already cancelled req
   assert.equal(commands, 0);
 });
 
-test("physical discovery is a read-only MCP tool and reports failure instead of an empty list", async t => {
+test("physical discovery is a read-only MCP tool that reports failures but lists no devices without physical iOS support", async t => {
   const server = new McpServer({ name: "ios-discovery-test", version: "1" });
   const source = device("localNetwork");
   const unavailable = unavailableDevice();
   const payload = response([source, unavailable]);
   const devices = await listIosDevices(undefined, async () => payload, async () => [{ udid, transportType: "localNetwork" }]);
   let fail = false;
+  let unsupported = false;
   registerIosDeviceTools(server, async () => {
+    if (unsupported) throw new ExpectedOperationError("unsupported_platform", "Physical iOS discovery requires Xcode 27 or later.");
     if (fail) throw new Error("Discovery unavailable");
     return devices;
   });
@@ -191,6 +216,13 @@ test("physical discovery is a read-only MCP tool and reports failure instead of 
   assert.equal(failed.isError, true);
   assert.equal(failed.structuredContent, undefined);
   assert.deepEqual(failed.content, [{ type: "text", text: "Discovery unavailable" }]);
+  // Panels poll discovery beside simulators; a host without physical iOS support lists no devices instead of failing.
+  unsupported = true;
+  const older = await client.callTool({ name: "mobile_list_ios_devices", arguments: {} });
+  assert.notEqual(older.isError, true);
+  const reason = "Physical iOS discovery requires Xcode 27 or later.";
+  assert.deepEqual(older.structuredContent, { physicalDevices: [], unavailable: reason });
+  assert.deepEqual(older.content, [{ type: "text", text: reason }]);
 });
 
 const appleTvListing = () => JSON.stringify({ info: { jsonVersion: 5, outcome: "success" }, result: { devices: [{ identifier: "33333333-3333-4333-8333-333333333333", properties: {
