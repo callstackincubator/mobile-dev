@@ -94,15 +94,11 @@ export function createSimulatorPanel(
   // Set while an Apple TV is mirrored from screenshots, so later notice() calls keep saying why.
   let degradedMessage = "";
 
-  // A message is an error unless it says what the panel is doing ("status"), which stays muted.
-  function notice(message = "", tone: "error" | "status" = "error") {
-    if (screenshotAttachmentError) { message = screenshotAttachmentError; tone = "error"; }
-    else if (message.length === 0) {
-      if (inputRepairMessage) { message = inputRepairMessage; tone = "status"; }
-      else if (inputBlocked) { message = "Simulator input is blocked. Ask Codex to repair it."; tone = "error"; }
-      else if (degradedMessage) { message = degradedMessage; tone = "status"; }
-      else { message = inventory.error; tone = "error"; }
-    }
+  function notice(message = "", tone: "error" | "status" = "status") {
+    const fallback = message.length === 0;
+    if (screenshotAttachmentError) message = screenshotAttachmentError;
+    else if (fallback) message = inputRepairMessage || (inputBlocked ? "Simulator input is blocked. Ask Codex to repair it." : degradedMessage || inventory.error);
+    if (screenshotAttachmentError || fallback && !inputRepairMessage && (inputBlocked || !degradedMessage)) tone = "error";
     element("notice-message").textContent = message;
     element("notice").title = message;
     element("notice").dataset.tone = tone;
@@ -263,7 +259,7 @@ export function createSimulatorPanel(
         finally { recordUiTiming("ui.device_input.round_trip", performance.now() - inputStarted); }
         notice();
       } catch (error) {
-        notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.");
+        notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.", "error");
         captureUiError(error, "ui.tv_remote.input");
       }
     });
@@ -286,7 +282,7 @@ export function createSimulatorPanel(
         if (error instanceof Error && "inputBusy" in error && error.inputBusy === true) {
           session.input?.clear();
           cancelPointer();
-          notice(error.message, "status");
+          notice(error.message);
           return;
         }
         throw error;
@@ -301,8 +297,7 @@ export function createSimulatorPanel(
       if (failure.inputBlocked) inputBlocked = true;
       ready = false; cancelTvWarmup();
       cancelPointer();
-      if (failure.streamDisconnected) notice("Reconnecting…", "status");
-      else notice(failure.message ?? "Simulator input failed.");
+      notice(failure.streamDisconnected ? "Reconnecting…" : failure.message ?? "Simulator input failed.", failure.streamDisconnected ? "status" : "error");
       controls();
       session.reader?.fail(error);
       session.controller.abort(error);
@@ -438,7 +433,7 @@ export function createSimulatorPanel(
       | { kind: "press"; button: RemoteButton; durationMs?: number }) => {
       if (action.kind === "press") {
         if (selected) void testRecorder.pressTree(selected.udid, action.button, action.durationMs)
-          .catch(error => notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed."));
+          .catch(error => notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.", "error"));
       }
       else if (action.kind === "tap") send({ type: "tap", x: action.point.x, y: action.point.y, ...points });
       // The stream carries a swipe of its own, so a recorded `swipe` is taken as the gesture it
@@ -453,8 +448,8 @@ export function createSimulatorPanel(
       // already has text leaves the app showing something the test will not produce — the step is
       // still right, the screen behind it is not. Non-ASCII is refused by the input schema.
       else if (selected?.kind === "physical" && selected.platform === "ios" || isTvOS()) {
-        if (!action.nodeId) notice("The text field could not be identified. Read the screen and record the step again.");
-        else void testRecorder.fillTree(selected!.udid, action.nodeId, action.text, isTvOS() ? "tvos" : undefined).catch(error => notice(error instanceof Error ? error.message : String(error)));
+        if (!action.nodeId) notice("The text field could not be identified. Read the screen and record the step again.", "error");
+        else void testRecorder.fillTree(selected!.udid, action.nodeId, action.text, isTvOS() ? "tvos" : undefined).catch(error => notice(error instanceof Error ? error.message : String(error), "error"));
       }
       else if (action.text) send({ type: "type", text: action.text });
     },
@@ -513,7 +508,7 @@ export function createSimulatorPanel(
     if (busy || disposed) return;
     screenshotAttachmentError = "";
     busy = true; controls(); notice();
-    try { await callback(); } catch (error) { notice(error instanceof Error ? error.message : String(error)); }
+    try { await callback(); } catch (error) { notice(error instanceof Error ? error.message : String(error), "error"); }
     finally {
       busy = false;
       controls();
@@ -691,7 +686,7 @@ export function createSimulatorPanel(
       ready = false; cancelTvWarmup();
       const message = error instanceof Error ? error.message : String(error);
       if (selected?.kind === "physical" && selected.platform === "ios") empty("Screen unavailable", message);
-      notice(message);
+      notice(message, "error");
       controls();
     };
     reconnect.start(signal => openAndReceive(udid, sessionEpoch, signal), showStreamError, showStreamError);
@@ -797,7 +792,7 @@ export function createSimulatorPanel(
       session.input?.clear();
       session.reader?.clearFrames();
       releasePointer(); ready = false; cancelTvWarmup();
-      notice("Recovering iOS video…", "status"); controls();
+      notice("Recovering iOS video…"); controls();
       await flushInput(session);
       if (signal.aborted || session.epoch !== epoch) return;
       await call("mobile_stream_reset", { sessionId: session.id }, { signal, timeout: 5000 });
@@ -816,7 +811,7 @@ export function createSimulatorPanel(
         if (result.connectionState === "reconnecting") {
           reader.clearFrames();
           ready = false; cancelTvWarmup(); cancelPointer(); session.input?.clear();
-          notice("Reconnecting…", "status"); controls();
+          notice("Reconnecting…"); controls();
         }
         return { ...result, browserArrivedAt };
       },
@@ -883,7 +878,7 @@ export function createSimulatorPanel(
       session.input?.clear();
       cancelPointer();
       ready = false; cancelTvWarmup();
-      notice("Recovering physical device video…", "status");
+      notice("Recovering physical device video…");
       controls();
       void call("mobile_ios_mirror_reset", { sessionId: session.id }, { timeout: 5000 }).catch(error => {
         console.warn("[mobile-dev] Physical iOS keyframe request failed", error);
@@ -923,7 +918,7 @@ export function createSimulatorPanel(
       if (signal.aborted || session.epoch !== epoch) return;
       session.input?.clear();
       releasePointer(); ready = false; cancelTvWarmup();
-      notice("Recovering Android video…", "status"); controls();
+      notice("Recovering Android video…"); controls();
     });
     const uri = new URL(session.frameUri);
     let after = 0;
@@ -966,7 +961,7 @@ export function createSimulatorPanel(
       await disconnect();
       await inventory.power(device, false);
     } catch (error) {
-      notice(error instanceof Error ? error.message : String(error));
+      notice(error instanceof Error ? error.message : String(error), "error");
       await inventory.refresh();
       if (selectedDeviceConnected()) await connect();
       throw error;
@@ -1112,7 +1107,7 @@ export function createSimulatorPanel(
     if (text.length === 0) return;
     const message = inputSchema.safeParse({ type: "type", text });
     if (message.success === false) {
-      notice("Paste supports up to 4,096 printable US-ASCII characters. Line breaks and other characters are not supported.");
+      notice("Paste supports up to 4,096 printable US-ASCII characters. Line breaks and other characters are not supported.", "error");
       return;
     }
     notice();

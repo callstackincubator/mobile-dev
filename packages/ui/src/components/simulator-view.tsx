@@ -51,8 +51,6 @@ export const SimulatorView = memo(function SimulatorView({ workspace, paneKey, d
       <ScreenAnnotationOverlay store={annotations} />
       <TestRecorderOverlay store={annotations} deviceId={deviceId} platform={platform} />
     </section>
-    {/* The notice wraps: a cut-off error hides the step that fixes it. Over the stage, the footer
-        spans its width so the notice wraps there, and lets touches through to the screen around it. */}
     <footer className={sidebar ? "pointer-events-none absolute inset-x-2 bottom-2 z-30 flex items-end justify-end gap-x-1 text-[10px] text-muted-foreground *:pointer-events-auto" : "flex min-h-11 shrink-0 items-center gap-x-3 border-t px-2 py-1.5 text-[10px] text-muted-foreground"}>
       <span data-element="notice" className={`${sidebar ? "max-w-80" : "flex-1"} min-w-0 rounded bg-background/90 px-1 text-xs leading-snug break-words data-[tone=error]:text-destructive`} role="status" hidden><span data-element="notice-message" /></span>
       <span data-element="screenshot-status" className="sr-only" hidden />
