@@ -94,12 +94,18 @@ export function createSimulatorPanel(
   // Set while an Apple TV is mirrored from screenshots, so later notice() calls keep saying why.
   let degradedMessage = "";
 
-  function notice(message = "") {
-    if (screenshotAttachmentError) message = screenshotAttachmentError;
-    else if (message.length === 0) message = inputRepairMessage || (inputBlocked ? "Simulator input is blocked. Ask Codex to repair it." : degradedMessage || inventory.error);
+  // A message is an error unless it says what the panel is doing ("status"), which stays muted.
+  function notice(message = "", tone: "error" | "status" = "error") {
+    if (screenshotAttachmentError) { message = screenshotAttachmentError; tone = "error"; }
+    else if (message.length === 0) {
+      if (inputRepairMessage) { message = inputRepairMessage; tone = "status"; }
+      else if (inputBlocked) { message = "Simulator input is blocked. Ask Codex to repair it."; tone = "error"; }
+      else if (degradedMessage) { message = degradedMessage; tone = "status"; }
+      else { message = inventory.error; tone = "error"; }
+    }
     element("notice-message").textContent = message;
     element("notice").title = message;
-    element("notice").classList?.toggle("text-destructive", inputBlocked);
+    element("notice").dataset.tone = tone;
     element("notice").hidden = !message;
   }
 
@@ -280,7 +286,7 @@ export function createSimulatorPanel(
         if (error instanceof Error && "inputBusy" in error && error.inputBusy === true) {
           session.input?.clear();
           cancelPointer();
-          notice(error.message);
+          notice(error.message, "status");
           return;
         }
         throw error;
@@ -295,7 +301,8 @@ export function createSimulatorPanel(
       if (failure.inputBlocked) inputBlocked = true;
       ready = false; cancelTvWarmup();
       cancelPointer();
-      notice(failure.streamDisconnected ? "Reconnecting…" : failure.message ?? "Simulator input failed.");
+      if (failure.streamDisconnected) notice("Reconnecting…", "status");
+      else notice(failure.message ?? "Simulator input failed.");
       controls();
       session.reader?.fail(error);
       session.controller.abort(error);
@@ -790,7 +797,7 @@ export function createSimulatorPanel(
       session.input?.clear();
       session.reader?.clearFrames();
       releasePointer(); ready = false; cancelTvWarmup();
-      notice("Recovering iOS video…"); controls();
+      notice("Recovering iOS video…", "status"); controls();
       await flushInput(session);
       if (signal.aborted || session.epoch !== epoch) return;
       await call("mobile_stream_reset", { sessionId: session.id }, { signal, timeout: 5000 });
@@ -809,7 +816,7 @@ export function createSimulatorPanel(
         if (result.connectionState === "reconnecting") {
           reader.clearFrames();
           ready = false; cancelTvWarmup(); cancelPointer(); session.input?.clear();
-          notice("Reconnecting…"); controls();
+          notice("Reconnecting…", "status"); controls();
         }
         return { ...result, browserArrivedAt };
       },
@@ -876,7 +883,7 @@ export function createSimulatorPanel(
       session.input?.clear();
       cancelPointer();
       ready = false; cancelTvWarmup();
-      notice("Recovering physical device video…");
+      notice("Recovering physical device video…", "status");
       controls();
       void call("mobile_ios_mirror_reset", { sessionId: session.id }, { timeout: 5000 }).catch(error => {
         console.warn("[mobile-dev] Physical iOS keyframe request failed", error);
@@ -916,7 +923,7 @@ export function createSimulatorPanel(
       if (signal.aborted || session.epoch !== epoch) return;
       session.input?.clear();
       releasePointer(); ready = false; cancelTvWarmup();
-      notice("Recovering Android video…"); controls();
+      notice("Recovering Android video…", "status"); controls();
     });
     const uri = new URL(session.frameUri);
     let after = 0;
