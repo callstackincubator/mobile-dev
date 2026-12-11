@@ -94,12 +94,14 @@ export function createSimulatorPanel(
   // Set while an Apple TV is mirrored from screenshots, so later notice() calls keep saying why.
   let degradedMessage = "";
 
-  function notice(message = "") {
+  function notice(message = "", tone: "error" | "status" = "status") {
+    const fallback = message.length === 0;
     if (screenshotAttachmentError) message = screenshotAttachmentError;
-    else if (message.length === 0) message = inputRepairMessage || (inputBlocked ? "Simulator input is blocked. Ask Codex to repair it." : degradedMessage || inventory.error);
+    else if (fallback) message = inputRepairMessage || (inputBlocked ? "Simulator input is blocked. Ask Codex to repair it." : degradedMessage || inventory.error);
+    if (screenshotAttachmentError || fallback && !inputRepairMessage && (inputBlocked || !degradedMessage)) tone = "error";
     element("notice-message").textContent = message;
     element("notice").title = message;
-    element("notice").classList?.toggle("text-destructive", inputBlocked);
+    element("notice").dataset.tone = tone;
     element("notice").hidden = !message;
   }
 
@@ -257,7 +259,7 @@ export function createSimulatorPanel(
         finally { recordUiTiming("ui.device_input.round_trip", performance.now() - inputStarted); }
         notice();
       } catch (error) {
-        notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.");
+        notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.", "error");
         captureUiError(error, "ui.tv_remote.input");
       }
     });
@@ -295,7 +297,7 @@ export function createSimulatorPanel(
       if (failure.inputBlocked) inputBlocked = true;
       ready = false; cancelTvWarmup();
       cancelPointer();
-      notice(failure.streamDisconnected ? "Reconnecting…" : failure.message ?? "Simulator input failed.");
+      notice(failure.streamDisconnected ? "Reconnecting…" : failure.message ?? "Simulator input failed.", failure.streamDisconnected ? "status" : "error");
       controls();
       session.reader?.fail(error);
       session.controller.abort(error);
@@ -431,7 +433,7 @@ export function createSimulatorPanel(
       | { kind: "press"; button: RemoteButton; durationMs?: number }) => {
       if (action.kind === "press") {
         if (selected) void testRecorder.pressTree(selected.udid, action.button, action.durationMs)
-          .catch(error => notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed."));
+          .catch(error => notice(error instanceof Error ? `TV remote: ${error.message}` : "TV remote failed.", "error"));
       }
       else if (action.kind === "tap") send({ type: "tap", x: action.point.x, y: action.point.y, ...points });
       // The stream carries a swipe of its own, so a recorded `swipe` is taken as the gesture it
@@ -446,8 +448,8 @@ export function createSimulatorPanel(
       // already has text leaves the app showing something the test will not produce — the step is
       // still right, the screen behind it is not. Non-ASCII is refused by the input schema.
       else if (selected?.kind === "physical" && selected.platform === "ios" || isTvOS()) {
-        if (!action.nodeId) notice("The text field could not be identified. Read the screen and record the step again.");
-        else void testRecorder.fillTree(selected!.udid, action.nodeId, action.text, isTvOS() ? "tvos" : undefined).catch(error => notice(error instanceof Error ? error.message : String(error)));
+        if (!action.nodeId) notice("The text field could not be identified. Read the screen and record the step again.", "error");
+        else void testRecorder.fillTree(selected!.udid, action.nodeId, action.text, isTvOS() ? "tvos" : undefined).catch(error => notice(error instanceof Error ? error.message : String(error), "error"));
       }
       else if (action.text) send({ type: "type", text: action.text });
     },
@@ -506,7 +508,7 @@ export function createSimulatorPanel(
     if (busy || disposed) return;
     screenshotAttachmentError = "";
     busy = true; controls(); notice();
-    try { await callback(); } catch (error) { notice(error instanceof Error ? error.message : String(error)); }
+    try { await callback(); } catch (error) { notice(error instanceof Error ? error.message : String(error), "error"); }
     finally {
       busy = false;
       controls();
@@ -684,7 +686,7 @@ export function createSimulatorPanel(
       ready = false; cancelTvWarmup();
       const message = error instanceof Error ? error.message : String(error);
       if (selected?.kind === "physical" && selected.platform === "ios") empty("Screen unavailable", message);
-      notice(message);
+      notice(message, "error");
       controls();
     };
     reconnect.start(signal => openAndReceive(udid, sessionEpoch, signal), showStreamError, showStreamError);
@@ -959,7 +961,7 @@ export function createSimulatorPanel(
       await disconnect();
       await inventory.power(device, false);
     } catch (error) {
-      notice(error instanceof Error ? error.message : String(error));
+      notice(error instanceof Error ? error.message : String(error), "error");
       await inventory.refresh();
       if (selectedDeviceConnected()) await connect();
       throw error;
@@ -1105,7 +1107,7 @@ export function createSimulatorPanel(
     if (text.length === 0) return;
     const message = inputSchema.safeParse({ type: "type", text });
     if (message.success === false) {
-      notice("Paste supports up to 4,096 printable US-ASCII characters. Line breaks and other characters are not supported.");
+      notice("Paste supports up to 4,096 printable US-ASCII characters. Line breaks and other characters are not supported.", "error");
       return;
     }
     notice();

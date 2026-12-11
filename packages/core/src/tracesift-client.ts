@@ -8,6 +8,7 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { traceSiftAnalysisSchema, traceSiftHandoffSchema, traceSiftRnTargetsSchema, type TraceSiftAnalysis, type TraceSiftCapture, type TraceSiftProfileType, type TraceSiftReactHandoff, type TraceSiftSetupReason, type TraceSiftRnTargets, type TraceSiftTaskHandoff } from "@mobile-dev/shared/tracesift.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
+import { nodeExecutable } from "./node-runtime.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 10 * 60_000;
@@ -899,7 +900,7 @@ export class TraceSiftClient {
     const args = ["profile", "build", "--platform", options.platform, ...(options.device ? ["--device", options.device] : [])];
     try {
       // Desktop hosts often launch without the login shell's CocoaPods/Ruby paths.
-      const iosPath = options.platform === "ios" ? [dirname(process.execPath), join(homedir(), ".rbenv/shims"), join(homedir(), ".rbenv/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? ""].join(delimiter) : process.env.PATH;
+      const iosPath = options.platform === "ios" ? [dirname(nodeExecutable()), join(homedir(), ".rbenv/shims"), join(homedir(), ".rbenv/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? ""].join(delimiter) : process.env.PATH;
       if (options.platform === "ios") {
         const profiler = await stat(join(cwd, "node_modules", "@callstack", "tracesift-profiler")).catch(() => undefined);
         const podfile = await stat(join(cwd, "ios", "Podfile")).catch(() => undefined);

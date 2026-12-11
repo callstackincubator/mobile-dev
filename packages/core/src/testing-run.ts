@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { APP_FLOW_DIRECTORY } from "./app-flow-host.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
 import type { AppleOs } from "@mobile-dev/shared/apple-os.ts";
+import { nodeExecutable } from "./node-runtime.ts";
 
 /**
  * Runs one recorded test with the project's own `e2e` CLI, live per-step, and turns its report into
@@ -809,7 +810,7 @@ async function runBundledTest(request: TestRunRequest, deps: TestRunDeps): Promi
     if (deps.onProgress) await writeFile(progressConfig, progressConfigSource(config), { mode: 0o600 });
     await symlink(join(request.runtime.root, "node_modules"), join(workspace, "node_modules"), "dir");
     return await spawnRun({
-      command: process.execPath,
+      command: nodeExecutable(),
       commandArgs: [join(request.runtime.root, "node_modules/e2e/dist/cli/bin.js")],
       cwd: await runnerCwd(deps), runPath, configName: deps.onProgress ? progressConfig : config,
       // Reports and artifacts go beside the run's own config, so concurrent lanes never share a directory
@@ -828,7 +829,7 @@ async function spawnRun(input: { command: string; commandArgs?: string[]; cwd: s
   // Project runners are JavaScript entry points on Windows: invoking the .cmd shim needs a shell,
   // which would reinterpret user-selected paths and targets. Run the entry point with this Node.
   const wrapsProjectRunner = process.platform === "win32" && !input.commandArgs;
-  const child = input.spawner(wrapsProjectRunner ? process.execPath : input.command, [
+  const child = input.spawner(wrapsProjectRunner ? nodeExecutable() : input.command, [
     ...(wrapsProjectRunner ? [input.command] : input.commandArgs ?? []), "run", input.runPath, "--reporter", "json",
     ...(input.output ? ["--output", input.output] : []),
     ...(input.target ? ["--target", input.target] : []), ...(input.configName ? ["--config", input.configName] : []),
@@ -880,7 +881,7 @@ async function runOnce(request: TestRunRequest, deps: TestRunDeps): Promise<Test
     if (generated) void rm(generated, { force: true });
     if (partial) void rm(partial, { force: true });
   };
-  const child = spawner(process.platform === "win32" ? process.execPath : bin, [
+  const child = spawner(process.platform === "win32" ? nodeExecutable() : bin, [
     ...(process.platform === "win32" ? [bin] : []),
     "run", runPath, "--reporter", "json",
     ...(request.target ? ["--target", request.target] : []),

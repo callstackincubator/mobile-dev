@@ -98,7 +98,10 @@ Regular Claude Desktop chats do not load Claude Code plugins. For them, download
 from the [latest release](https://github.com/callstackincubator/mobile-dev/releases/latest),
 open **Settings > Extensions > Advanced settings**, and under **Extension Developer**
 click **Install Extension…** and select the file, or open it with Claude Desktop.
-Claude supplies Node for the bundle. Install a newer `.mcpb` to update. Use either
+The bundle needs Node.js 22.19 or later installed: in the same **Advanced settings**,
+turn off **Use built-in Node.js for MCP**, then fully quit and reopen Claude. Claude's
+built-in Node.js cannot start Mobile Dev's device streaming and control runtimes.
+Install a newer `.mcpb` to update. Use either
 the plugin or bundle, or the [local development connection](CONTRIBUTING.md#claude-desktop-local-development),
 to avoid duplicate Mobile Dev servers.
 

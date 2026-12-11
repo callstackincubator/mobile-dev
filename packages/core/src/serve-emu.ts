@@ -19,6 +19,7 @@ import type { AndroidStartupContext, AndroidStartupFailure, AndroidStartupSummar
 import { androidToolPath, missingAdbMessage, sdkToolPath } from "./android-sdk.ts";
 import { panelRuntimePath } from "./panel-runtime.ts";
 import type { ResourceSaving } from "./resource-saving.ts";
+import { nodeExecutable } from "./node-runtime.ts";
 
 const execute = promisify(execFile);
 export const androidIdSchema = z.string().min(1).max(256).regex(/^[A-Za-z0-9_.:\[\]%-]+$/);
@@ -314,7 +315,7 @@ export class ServeEmu {
     for (const backend of this.backends.values()) if (backend.child) context.activeBackends++;
     recordAndroidStartupContext(context);
     const adb = await adbPath();
-    const child = spawn(process.execPath, [cli, "--host", "127.0.0.1", "--port", url.port, "--serial", id, "--max-fps", "30"], {
+    const child = spawn(nodeExecutable(), [cli, "--host", "127.0.0.1", "--port", url.port, "--serial", id, "--max-fps", "30"], {
       stdio: ["ignore", "pipe", "pipe", "ipc"], shell: false, windowsHide: true,
       env: { ...process.env, PATH: androidToolPath([adb, await sdkToolPath("emulator")]), SERVE_EMU_UPDATE_CHECK: "0" },
     });
