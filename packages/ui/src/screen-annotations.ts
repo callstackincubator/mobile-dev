@@ -42,7 +42,10 @@ export class ScreenAnnotationsStore {
   }
   private savedStatus() {
     if (this.context?.annotationsPending) return "Note saved. It will attach when this chat reconnects.";
-    return this.context?.usesHostAttachments ? "Attached to your next chat message." : "Note saved. Use Add notes to chat above to prepare your message.";
+    if (this.context?.usesHostAttachments) return "Attached to your next chat message.";
+    return this.context?.sendsMessagesDirectly
+      ? "Note saved. Use Send notes to chat above to send it."
+      : "Note saved. Use Add notes to chat above to prepare your message.";
   }
   private sync() {
     const annotations = this.context?.screenAnnotations.filter(item => item.simulator.udid === this.simulator?.udid) ?? [];
@@ -224,7 +227,7 @@ export class ScreenAnnotationsStore {
     if (!this.simulator || !this.context || this.state.busy || !this.state.annotations.length) return;
     const simulatorId = this.simulator.udid;
     this.update({ busy: true, sending: true, error: "", sendError: "" });
-    try { await this.context.sendAnnotationsToChat(simulatorId); if (simulatorId === this.simulator?.udid) this.update({ status: this.context.usesHostAttachments ? "Annotations sent to chat." : "Added to chat input. Review and send there." }); }
+    try { await this.context.sendAnnotationsToChat(simulatorId); if (simulatorId === this.simulator?.udid) this.update({ status: this.context.usesHostAttachments || this.context.sendsMessagesDirectly ? "Annotations sent to chat." : "Added to chat input. Review and send there." }); }
     catch (error) { if (simulatorId === this.simulator?.udid) { const message = error instanceof Error ? error.message : String(error); this.update({ error: message, sendError: message }); } }
     // Stream readiness can change the selection revision while chat is sending.
     finally { this.update({ busy: false, sending: false }); }

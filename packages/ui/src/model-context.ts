@@ -66,6 +66,7 @@ export class PanelContext {
   get canAttach() { return this.usesHostAttachments || !!this.app.getHostCapabilities()?.updateModelContext?.text; }
   get attachmentCount() { return Number(!!this.attached) + this.screenshots.length + this.annotations.length; }
   get canSendMessage() { return !!this.app.getHostCapabilities()?.message?.text; }
+  get sendsMessagesDirectly() { return !!this.app.getHostCapabilities()?.experimental?.["mobile-dev/directMessage"]; }
   get canAttachScreenshots() { return this.canAttach && !!this.app.getHostCapabilities()?.updateModelContext?.image; }
   get attachedKey() { return this.attached ? logKey(this.attached) : undefined; }
   get screenAnnotations() { return this.annotations; }
@@ -127,11 +128,13 @@ export class PanelContext {
       if (result.isError) throw new Error("Could not send these annotations to chat.");
       // Standard hosts can acknowledge a composer draft before the user sends
       // it. Keep its context and local notes until explicit removal/clearing.
-      if (hostAttachments) {
+      // Direct-send hosts deliver immediately, so clear sent notes at once.
+      if (hostAttachments || this.sendsMessagesDirectly) {
         const sent = new Set(annotations.map(item => item.id));
         this.annotations = this.annotations.filter(item => !sent.has(item.id));
         for (const id of sent) this.pendingAnnotations.delete(id);
         this.revision++; this.changed();
+        if (!hostAttachments) await this.clearSentContext();
       }
       countUiEvent("ui.annotations.send_success");
       // Batch size shows how often edits arrive together; buckets keep the attribute low cardinality.
