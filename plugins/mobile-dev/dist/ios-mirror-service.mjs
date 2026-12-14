@@ -1,5 +1,5 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="90cac8ba-e52c-589e-8a05-b8d774be3806")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="4bab9ff1-472f-54fe-a8e1-5434642ece6c")}catch(e){}}();
 ;(function(){var g=globalThis.__SENTRY_ORCHESTRION__=globalThis.__SENTRY_ORCHESTRION__||{};g.bundler=g.bundler||new Set();})();import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -62157,7 +62157,7 @@ var nodeRuntimeMetricsIntegration = defineIntegration((options = {}) => {
 });
 
 // packages/shared/src/version.ts
-var PLUGIN_VERSION = "0.1.201";
+var PLUGIN_VERSION = "0.1.202";
 
 // packages/shared/src/telemetry-identity.ts
 function isAnonymousUserId(value) {
@@ -62254,6 +62254,7 @@ var frequentTools = /* @__PURE__ */ new Set([
   "mobile_performance_sources",
   "mobile_read_performance_recording",
   "mobile_testing_runtime_progress",
+  "mobile_testing_press",
   "mobile_appflow_status",
   "mobile_appflow_next_decision",
   "mobile_appflow_result",
@@ -62564,17 +62565,29 @@ import { chmod, unlink } from "node:fs/promises";
 import { promisify as promisify2 } from "node:util";
 
 // packages/shared/src/ios-mirror-errors.ts
+var APPLE_TV_NO_TOUCH = "An Apple TV has no touchscreen. Use remote presses instead of touch.";
 var IosMirrorInputBusyError = class extends ExpectedOperationError {
   constructor() {
     super("invalid_input", "Another panel is currently touching this iPhone.");
   }
 };
 
+// packages/core/src/physical-apple-tv.ts
+var PHYSICAL_APPLE_TV_ENV = "MOBILE_DEV_PHYSICAL_APPLE_TV";
+var PHYSICAL_APPLE_TV_DISABLED = `Physical Apple TV support is disabled. It is unverified; set ${PHYSICAL_APPLE_TV_ENV}=1 to enable it.`;
+function physicalAppleTvEnabled(env2 = process.env) {
+  return env2[PHYSICAL_APPLE_TV_ENV] === "1";
+}
+function assertPhysicalAppleTvEnabled(env2 = process.env) {
+  if (!physicalAppleTvEnabled(env2)) throw new ExpectedOperationError("unsupported_platform", PHYSICAL_APPLE_TV_DISABLED);
+}
+
 // packages/core/src/ios-mirror-hub.ts
 var IosMirrorHub = class {
   devices = /* @__PURE__ */ new Map();
   operations = /* @__PURE__ */ new Map();
   openNative;
+  configured;
   changed;
   failed;
   disposed = false;
@@ -62582,8 +62595,10 @@ var IosMirrorHub = class {
   dropped = 0;
   constructor(open2, changed = (_state) => {
   }, failed = (_error) => {
+  }, configured = (_appleOs, _streamClass) => {
   }) {
     this.openNative = open2;
+    this.configured = configured;
     this.changed = changed;
     this.failed = failed;
   }
@@ -62601,11 +62616,10 @@ var IosMirrorHub = class {
     }
   }
   report() {
-    let subscribers = 0;
-    for (const device of this.devices.values()) subscribers += device.subscribers.size;
-    this.changed({ captures: this.devices.size, subscribers, dropped: this.dropped });
+    this.changed(this.snapshot());
   }
-  async open(udid) {
+  async open(udid, appleOs = "ios") {
+    if (appleOs === "tvos") assertPhysicalAppleTvEnabled();
     return this.exclusive(udid, async () => {
       if (this.disposed) throw new Error("The shared iOS capture service has closed.");
       let device = this.devices.get(udid);
@@ -62614,7 +62628,7 @@ var IosMirrorHub = class {
         this.opening++;
         let capture;
         try {
-          capture = await this.openNative(udid);
+          capture = await this.openNative(udid, appleOs);
         } finally {
           this.opening--;
         }
@@ -62622,7 +62636,7 @@ var IosMirrorHub = class {
           await capture.close();
           throw new Error("The shared iOS capture service has closed.");
         }
-        device = { capture, subscribers: /* @__PURE__ */ new Set(), sequence: 0, dropped: 0, closed: false, keyRequested: false, input: Promise.resolve() };
+        device = { capture, appleOs, subscribers: /* @__PURE__ */ new Set(), sequence: 0, dropped: 0, closed: false, keyRequested: false, input: Promise.resolve() };
         this.devices.set(udid, device);
       }
       if (device.failure) throw device.failure;
@@ -62675,6 +62689,7 @@ var IosMirrorHub = class {
     return releasing;
   }
   async pump(device) {
+    const maxBytes = device.appleOs === "tvos" ? 16 * 1024 * 1024 : 4 * 1024 * 1024;
     try {
       while (device.closed === false) {
         const batch = await device.capture.read();
@@ -62688,6 +62703,7 @@ var IosMirrorHub = class {
           const { description, ...configuration } = batch.configuration;
           const encoded2 = description.toString("base64");
           device.configuration = { ...configuration, description: encoded2 };
+          if (configuration.streamClass !== void 0) this.configured(device.appleOs, configuration.streamClass);
         }
         const nativeDropped = Math.max(0, batch.dropped - device.dropped);
         device.dropped = batch.dropped;
@@ -62697,7 +62713,7 @@ var IosMirrorHub = class {
           const encoded2 = frame.data.toString("base64");
           const delivered = { sequence: ++device.sequence, timestamp: frame.timestamp, key: frame.key, data: encoded2 };
           for (const subscriber of device.subscribers) {
-            if (subscriber.frames.length >= 8 || subscriber.bytes + frame.data.length > 4 * 1024 * 1024) {
+            if (subscriber.frames.length >= 8 || subscriber.bytes + frame.data.length > maxBytes) {
               const dropped = subscriber.frames.length + 1;
               subscriber.dropped += dropped;
               this.dropped += dropped;
@@ -62707,7 +62723,7 @@ var IosMirrorHub = class {
               });
             }
             if (subscriber.waitingKey && frame.key === false) continue;
-            if (frame.data.length > 4 * 1024 * 1024) continue;
+            if (frame.data.length > maxBytes) continue;
             subscriber.waitingKey = false;
             subscriber.frames.push(delivered);
             subscriber.bytes += frame.data.length;
@@ -62753,6 +62769,7 @@ var IosMirrorHub = class {
   touch(device, subscriber, samples, generation) {
     const result = device.input.then(async () => {
       this.check(device, subscriber);
+      if (device.appleOs === "tvos") throw new ExpectedOperationError("invalid_input", APPLE_TV_NO_TOUCH);
       if (subscriber.delivered !== generation || device.generation === void 0) throw new Error("Wait for a fresh physical iOS screen before sending input.");
       if (device.pointer && device.pointer.owner !== subscriber) throw new IosMirrorInputBusyError();
       const nativeGeneration = device.generation;
@@ -62797,8 +62814,12 @@ var IosMirrorHub = class {
   }
   snapshot() {
     let subscribers = 0;
-    for (const device of this.devices.values()) subscribers += device.subscribers.size;
-    return { captures: this.devices.size, subscribers, dropped: this.dropped };
+    let appleTvCaptures = 0;
+    for (const device of this.devices.values()) {
+      subscribers += device.subscribers.size;
+      if (device.appleOs === "tvos") appleTvCaptures++;
+    }
+    return { captures: this.devices.size, subscribers, dropped: this.dropped, appleTvCaptures };
   }
 };
 
@@ -62821,10 +62842,10 @@ function nativeAddon() {
   }
   return addon;
 }
-async function openNativeIosCapture(udid) {
+async function openNativeIosCapture(udid, appleOs = "ios") {
   const loaded2 = nativeAddon();
   loaded2.initializeTelemetry();
-  return loaded2.openDevice(udid);
+  return loaded2.openDevice(udid, { appleOs, ...process.env.MOBILE_DEV_TVOS_PAIRING_DIR ? { pairingDirectory: process.env.MOBILE_DEV_TVOS_PAIRING_DIR } : {} });
 }
 
 // packages/core/src/ios-mirror-server.ts
@@ -82500,6 +82521,7 @@ function date4(params) {
 
 // packages/shared/src/ios-video.ts
 var encoded = external_exports.string().max(8 * 1024 * 1024);
+var streamClassSchema = external_exports.enum(["uhd-10bit", "uhd-8bit", "hd-10bit", "hd-8bit", "sd-10bit", "sd-8bit"]);
 var iosVideoBatchSchema = external_exports.object({
   generation: external_exports.number().int().nonnegative(),
   sequence: external_exports.number().int().nonnegative(),
@@ -82509,7 +82531,11 @@ var iosVideoBatchSchema = external_exports.object({
     width: external_exports.number().int().min(1).max(8192),
     height: external_exports.number().int().min(1).max(8192),
     codec: external_exports.string().regex(/^hvc1\.[ABC]?\d+\.[A-F0-9]+\.[LH]\d+(?:\.[A-F0-9]+)*$/),
-    description: encoded
+    description: encoded,
+    // 8 for SDR, 10 for the Main10 stream of a 4K HDR Apple TV; absent from older plugin servers.
+    bitDepth: external_exports.number().int().min(8).max(16).optional(),
+    // A bounded resolution and depth label, for example `uhd-10bit`.
+    streamClass: streamClassSchema.optional()
   }).optional(),
   frames: external_exports.array(external_exports.object({ sequence: external_exports.number().int().positive(), data: encoded, timestamp: external_exports.number().finite().nonnegative(), key: external_exports.boolean() })).max(8)
 });
@@ -82517,7 +82543,7 @@ var iosVideoBatchSchema = external_exports.object({
 // packages/core/src/ios-mirror-rpc.ts
 var id = external_exports.number().int().positive();
 var mirrorRequestSchema = external_exports.discriminatedUnion("method", [
-  external_exports.object({ id, method: external_exports.literal("open"), udid: external_exports.string().min(1).max(64) }),
+  external_exports.object({ id, method: external_exports.literal("open"), udid: external_exports.string().min(1).max(64), appleOs: external_exports.enum(["ios", "tvos"]).optional() }),
   external_exports.object({ id, method: external_exports.literal("read") }),
   external_exports.object({ id, method: external_exports.literal("reset") }),
   external_exports.object({ id, method: external_exports.literal("close") }),
@@ -82551,7 +82577,7 @@ function createIosMirrorServer(hub2, idle2, active2) {
       if (closing) throw new Error("The shared physical iOS connection closed.");
       if (request2.method === "open") {
         if (capture || opening) throw new Error("This connection already has a physical iOS subscription.");
-        opening = hub2.open(request2.udid);
+        opening = hub2.open(request2.udid, request2.appleOs);
         try {
           capture = await opening;
         } finally {
@@ -82838,12 +82864,18 @@ function androidStartupDiagnosticTags(error63) {
 }
 
 // packages/core/src/telemetry.ts
-function recordIosMirrorSharing(captures, subscribers, dropped) {
+function recordIosMirrorSharing(captures, subscribers, dropped, appleTvCaptures = 0) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical" };
   public_api_exports.gauge("ios.mirror.shared.captures", captures, { attributes });
   public_api_exports.gauge("ios.mirror.shared.subscribers", subscribers, { attributes });
+  public_api_exports.gauge("ios.mirror.shared.apple_tv_captures", appleTvCaptures, { attributes });
   if (dropped > 0) public_api_exports.count("ios.mirror.shared.queue_dropped", dropped, { attributes });
+}
+function recordIosMirrorStream(appleOs, streamClass) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "ios-mirror-service", surface: "simulator", device_platform: "ios", device_kind: "physical", device_os: appleOs, stream_class: streamClass };
+  public_api_exports.count("ios.mirror.stream_configured", 1, { attributes });
 }
 function captureServerError(error63, operation, options) {
   const outcome = options?.signal?.aborted ? "cancelled" : expectedOutcome(error63);
@@ -82885,12 +82917,12 @@ var idleTimer;
 var metricsTimer;
 var previousDropped = 0;
 var hub = new IosMirrorHub(openNativeIosCapture, () => {
-}, (error63) => captureServerError(error63, "ios-mirror.shared-capture"));
+}, (error63) => captureServerError(error63, "ios-mirror.shared-capture"), recordIosMirrorStream);
 function metrics() {
   const state = hub.snapshot();
   const dropped = state.dropped - previousDropped;
   previousDropped = state.dropped;
-  recordIosMirrorSharing(state.captures, state.subscribers, dropped);
+  recordIosMirrorSharing(state.captures, state.subscribers, dropped, state.appleTvCaptures);
 }
 function idle() {
   clearTimeout(idleTimer);
@@ -82963,4 +82995,4 @@ undici/lib/web/websocket/frame.js:
   (*! ws. MIT License. Einar Otto Stangvik <einaros@gmail.com> *)
 */
 
-//# debugId=90cac8ba-e52c-589e-8a05-b8d774be3806
+//# debugId=4bab9ff1-472f-54fe-a8e1-5434642ece6c
