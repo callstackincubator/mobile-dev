@@ -1,5 +1,5 @@
 
-!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="ea6e0023-1123-575b-a951-f1f420f8c783")}catch(e){}}();
+!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="e2f1e1ca-6e42-5f2b-b203-640676367563")}catch(e){}}();
 import { createRequire as mobileDevBundleRequire } from 'node:module'; import { fileURLToPath as mobileDevFileURLToPath } from 'node:url'; import { dirname as mobileDevPathDirname } from 'node:path'; const require = mobileDevBundleRequire(import.meta.url); const __filename = mobileDevFileURLToPath(import.meta.url); const __dirname = mobileDevPathDirname(__filename);
 import {
   ExpectedOperationError,
@@ -27,7 +27,7 @@ import {
   telemetryHost,
   withIsolationScope,
   wrapMcpServerWithSentry
-} from "./chunk-ZW5FOXHB.mjs";
+} from "./chunk-N6LABDMT.mjs";
 import {
   external_exports
 } from "./chunk-BNXJFHSV.mjs";
@@ -4369,6 +4369,11 @@ function recordResourceSaving(platform2, enabled, outcome, duration2) {
   public_api_exports.count("resource_saving.apply", 1, { attributes });
   public_api_exports.distribution("resource_saving.duration", duration2, { unit: "millisecond", attributes });
 }
+function recordSimulatorBoot(phase, runtime2, duration2) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "simulator", device_platform: "ios", device_kind: "simulator", runtime: runtime2, phase };
+  public_api_exports.distribution("simulator.boot.duration", duration2, { unit: "millisecond", attributes });
+}
 function recordBrowserPanelSessions(active) {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
   public_api_exports.gauge("browser_panel.sessions", active, { attributes: { component: "server" } });
@@ -4745,6 +4750,18 @@ async function closeServerTelemetry() {
     await closeHttpRuntime();
   }
 }
+function recordTestingRemotePress(outcome, duration2) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  public_api_exports.count("testing.remote.press.samples", 1, { attributes });
+  public_api_exports.distribution("testing.remote.press.duration", Math.max(0, duration2), { unit: "millisecond", attributes });
+}
+function recordTestingPressUntilFocused(outcome, presses) {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "testing", platform: "ios", os: "tvos", outcome };
+  public_api_exports.count("testing.press_until_focused.samples", 1, { attributes });
+  public_api_exports.distribution("testing.press_until_focused.presses", presses, { attributes });
+}
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -4780,6 +4797,7 @@ export {
   setAndroidStartupDiagnostic,
   androidDeviceState,
   recordResourceSaving,
+  recordSimulatorBoot,
   recordBrowserPanelSessions,
   recordBrowserPanelContext,
   recordPanelRuntime,
@@ -4812,10 +4830,12 @@ export {
   setServerTelemetryHost,
   installTracePropagation,
   closeServerTelemetry,
+  recordTestingRemotePress,
+  recordTestingPressUntilFocused,
   normalizeAppFlowScreenLimit,
   resolveAppFlowStart,
   requiresDecisionProvider,
   import_websocket
 };
 
-//# debugId=ea6e0023-1123-575b-a951-f1f420f8c783
+//# debugId=e2f1e1ca-6e42-5f2b-b203-640676367563
