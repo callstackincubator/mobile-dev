@@ -9,6 +9,7 @@ import { mirrorReplySchema, mirrorSocketPath, maximumReplyBytes } from "./ios-mi
 import type { MirrorCommand, MirrorReply } from "./ios-mirror-rpc.ts";
 import type { IosCapture } from "./ios-native-capture.ts";
 import { panelRuntimePath } from "./panel-runtime.ts";
+import { nodeExecutable } from "./node-runtime.ts";
 
 async function connect(path: string): Promise<Socket> {
   return new Promise((resolve, reject) => {
@@ -30,7 +31,7 @@ async function startService() {
     // Bundled, the service is one of the panel's parts, beside the server or downloaded.
     const bundled = import.meta.url.endsWith(".mjs");
     const path = bundled ? await panelRuntimePath("ios-mirror-service.mjs") : fileURLToPath(new URL("./ios-mirror-service.ts", import.meta.url));
-    const child = spawn(process.execPath, [path], { detached: true, stdio: "ignore", env: process.env });
+    const child = spawn(nodeExecutable(), [path], { detached: true, stdio: "ignore", env: process.env });
     let failure: Error | undefined;
     child.on("error", error => { failure = error; });
     child.unref();

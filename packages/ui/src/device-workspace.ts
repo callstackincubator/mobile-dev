@@ -252,7 +252,7 @@ export class DeviceWorkspace {
 
   notice(message: string) {
     this.update({ message });
-    for (const panel of this.panels.values()) panel.notice(message);
+    for (const panel of this.panels.values()) panel.notice(message, "error");
   }
   refit() { for (const panel of this.panels.values()) { panel.fitScreen(); panel.controls(); } }
 

@@ -1034,6 +1034,7 @@ test("physical discovery failure stays visible while simulator discovery remains
   await waitFor(() => f.ios.element("screen").draws > 0);
   const notice = f.ios.element("notice-message");
   assert.match(notice.textContent, /Physical discovery requires Xcode 27/);
+  assert.equal(f.ios.element("notice").dataset.tone, "error", "a failure shows as an error");
   f.failDiscovery("");
   await picker.refresh();
   assert.equal(notice.textContent, "");
@@ -1362,6 +1363,7 @@ test("blocked iOS input leaves Android controls working", async t => {
   await waitFor(() => f.ios.element("screen").draws > 0 && f.android.element("screen").draws > 0);
   assert.equal(f.ios.root.buttons[1].disabled, true);
   assert.match(f.ios.element("notice-message").textContent, /input is blocked/);
+  assert.equal(f.ios.element("notice").dataset.tone, "error");
   assert.equal(f.android.root.buttons[1].disabled, false);
   assert.equal(f.android.element("notice").hidden, true);
 });
@@ -1560,6 +1562,7 @@ test("an Apple TV that refuses a video stream degrades to bounded screenshots wi
   await waitFor(() => f.ios.element("screen").draws > 0);
   assert.match(f.ios.element("notice-message").textContent, /Live video is unavailable from this Apple TV.*screenshots/);
   assert.match(f.ios.element("notice-message").textContent, /declined the screen stream/);
+  assert.equal(f.ios.element("notice").dataset.tone, "status", "a working fallback is not shown as an error");
   assert.equal(f.ios.element("screenshot").disabled, true, "the live-mirror screenshot tool has no session in degraded mode");
   await waitFor(() => f.ios.root.tvButtons.every(button => !button.disabled));
   dispatch(f.ios.element("screen"), "keydown", { key: "Enter", code: "Enter" });

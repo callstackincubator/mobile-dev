@@ -71,14 +71,15 @@ Or let your agent do the setup:
 
 ### Claude Desktop
 
-For regular chats in the Claude desktop app, download `mobile-dev-<version>-claude-desktop-darwin-arm64.mcpb` from the [latest release](https://github.com/callstackincubator/mobile-dev/releases/latest).
+For regular chats in the Claude desktop app, install Node.js 22.19 or later (for example with `brew install node`), then download `mobile-dev-<version>-claude-desktop-darwin-arm64.mcpb` from the [latest release](https://github.com/callstackincubator/mobile-dev/releases/latest).
 
 1. Open **Settings → Desktop app** and choose **Manage** beside **Extensions**.
 2. Open **Advanced settings**. Under **Extension Developer**, choose **Install Extension…** and select the `.mcpb` file. You can also open the bundle with Claude Desktop.
-3. Fully quit and reopen Claude, start a new conversation, and ask **“Open Mobile Dev.”**
-4. Approve the connector when prompted. Choose **Expand** for the larger view when available.
+3. In the same **Advanced settings**, turn off **Use built-in Node.js for MCP**. Claude's built-in Node.js cannot start Mobile Dev's device streaming and control runtimes, so the device view stays on **Connecting…** with it on.
+4. Fully quit and reopen Claude, start a new conversation, and ask **“Open Mobile Dev.”**
+5. Approve the connector when prompted. Choose **Expand** for the larger view when available.
 
-The bundle includes the server and native helpers; Claude supplies Node. Install a newer bundle to update. Mobile Dev does not add a permanent Claude sidebar entry.
+The bundle includes the server and native helpers and runs on your installed Node.js. Install a newer bundle to update. Mobile Dev does not add a permanent Claude sidebar entry.
 
 See [Claude's desktop extension instructions](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) for the current custom-extension installation flow.
 

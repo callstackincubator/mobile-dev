@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 import { SIGNING_ENV_KEYS } from "./ios-signing.ts";
 import { startStorageMetrics } from "./storage-metrics.ts";
 import { captureServerError } from "./telemetry.ts";
+import { nodeExecutable } from "./node-runtime.ts";
 
 const run = promisify(execFile);
 
@@ -106,7 +107,7 @@ export class AgentDeviceRuntime {
     const startedAt = performance.now();
     const { directory } = this.state ??= await this.createState();
     const client = new Client({ name: "mobile-dev-agent-device", version: "1" });
-    const transport = new StdioClientTransport({ command: process.execPath, args: [this.cli, "mcp"], cwd: directory, env: this.environment(directory), stderr: "inherit" });
+    const transport = new StdioClientTransport({ command: nodeExecutable(), args: [this.cli, "mcp"], cwd: directory, env: this.environment(directory), stderr: "inherit" });
     // A start that fails closes its client too; connect reports that instead.
     client.onclose = () => {
       if (this.closing || this.client !== client) return;
@@ -136,7 +137,7 @@ export class AgentDeviceRuntime {
   private async stopDaemon(directory: string) {
     try {
       // The CLI checks the daemon's PID identity and releases only its own runner leases.
-      await run(process.execPath, [this.cli, "daemon", "stop", "--state-dir", directory, "--clean"], {
+      await run(nodeExecutable(), [this.cli, "daemon", "stop", "--state-dir", directory, "--clean"], {
         cwd: directory, env: this.environment(directory), timeout: 10000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024,
       });
     } catch (error) {

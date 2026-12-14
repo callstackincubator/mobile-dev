@@ -11,6 +11,7 @@ import type { ExplorationMode } from "@mobile-dev/shared/app-flow.ts";
 import { AppFlowRunStore, type SharedAppFlowRun } from "./app-flow-run-store.ts";
 import { captureServerError } from "./telemetry.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
+import { nodeExecutable } from "./node-runtime.ts";
 
 const DEFAULT_INACTIVITY_MS = 15 * 60_000;
 const MAX_HISTORY_ITEMS = 6;
@@ -636,9 +637,6 @@ export async function createAppFlowHost(options: {
     promptRelays.set(run.runId, timer);
   };
   const agentDeviceRoot = vendoredAgentDeviceRoot();
-  const agentDeviceCli = agentDeviceRoot
-    ? `${JSON.stringify(process.execPath)} ${JSON.stringify(join(agentDeviceRoot, "bin/agent-device.mjs"))}`
-    : undefined;
   const getProjectId = (selectedProjectPath: string): string =>
     createHash("sha256").update(selectedProjectPath).digest("hex").slice(0, 16);
   const getProjectDir = (selectedProjectId: string): string => join(dataDir, "app-flows", selectedProjectId);
@@ -669,7 +667,12 @@ export async function createAppFlowHost(options: {
       for (const listener of listeners) listener({ ...(runId ? { runId } : {}), seq, event });
     },
     loadAgentDevice: options.loadAgentDevice ?? loadVendoredAgentDevice,
-    agentDeviceCli,
+    // Resolved on use: in Claude's built-in Node.js it fails with the setup instructions.
+    get agentDeviceCli() {
+      return agentDeviceRoot
+        ? `${JSON.stringify(nodeExecutable())} ${JSON.stringify(join(agentDeviceRoot, "bin/agent-device.mjs"))}`
+        : undefined;
+    },
     screenshotUri(project, slug) {
       return `appflow-image://mobile-dev/${project}/${Buffer.from(slug).toString("base64url")}`;
     },
