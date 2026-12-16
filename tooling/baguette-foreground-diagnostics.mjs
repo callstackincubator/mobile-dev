@@ -2,7 +2,7 @@ import { sourcePatch } from "./baguette-source-patch.mjs";
 
 const replaceOnce = sourcePatch("foreground timeout");
 
-export function addForegroundTimeoutDiagnostics(adapter) {
+export function addForegroundTimeoutDiagnostics(bridge) {
   const edits = [
     ["    private var deadlineForToken: [String: Date] = [:]", "    private var deadlineForToken: [String: Date] = [:]\n    private var timedOutTokens = Set<String>()"],
     ["        deadlineForToken.removeValue(forKey: token)", "        deadlineForToken.removeValue(forKey: token)\n        timedOutTokens.remove(token)"],
@@ -18,10 +18,10 @@ export function addForegroundTimeoutDiagnostics(adapter) {
 
     private func lookup(token: String)`],
     ["            if remaining <= 0 { return TokenDispatcher.emptyResponse() }", "            if remaining <= 0 {\n                self.markTimedOut(token: key)\n                return TokenDispatcher.emptyResponse()\n            }"],
-    ["                request, to: device, timeout: timeout", "                request, to: device, timeout: timeout, token: key"],
-    ["        _ request: AnyObject, to device: NSObject, timeout: Double", "        _ request: AnyObject, to device: NSObject, timeout: Double, token: String"],
-    ["        if group.wait(timeout: .now() + timeout) == .timedOut {", "        if group.wait(timeout: .now() + timeout) == .timedOut {\n            markTimedOut(token: token)"],
+    ["                request, to: device, timeout: timeout\n", "                request, to: device, timeout: timeout, token: key\n"],
+    ["        _ request: AnyObject, to device: NSObject, timeout: Double\n", "        _ request: AnyObject, to device: NSObject, timeout: Double, token: String? = nil\n"],
+    ["        if group.wait(timeout: .now() + timeout) == .timedOut {", "        if group.wait(timeout: .now() + timeout) == .timedOut {\n            if let token { markTimedOut(token: token) }"],
   ];
-  for (const [before, after] of edits) adapter = replaceOnce(adapter, before, after);
-  return adapter;
+  for (const [before, after] of edits) bridge = replaceOnce(bridge, before, after);
+  return bridge;
 }

@@ -6,83 +6,81 @@ const replaceOnce = sourcePatch("accessibility queue");
 
 // AXPTranslator caches translations in nonatomic mutable dictionaries and processes simulator
 // notifications on the main queue, so concurrent tree reads from server threads corrupt them.
-// Setup, the tree walk and each hit-test probe take the main queue separately, so gestures
-// queued there wait for one step rather than a whole read.
+// Display geometry, the guest frontmost query and the application lookup stay off the main
+// queue; root setup, the tree walk, each hit-test probe and a press take it separately, so
+// gestures queued there wait for one step rather than a whole read.
 export function confineAccessibilityToMainQueue(adapter) {
   adapter = replaceOnce(adapter,
-    `        guard let device = resolveDevice() else {
-            logErr("[ax] device not found: \\(udid)")
+    `        guard let translator = AXPTranslatorBridge.translator else { return nil }
+
+        Self.stamp(token: token, on: translation)
+
+        guard let frontmostRoot = AXPTranslatorBridge.macPlatformElement(
+            translator: translator, translation: translation
+        ) else {
+            log("[ax] no mac platform element from translation")
             return nil
         }
-
-        let token = UUID().uuidString
-        let deadline = Date().addingTimeInterval(Self.xpcTimeoutSeconds)
-        Self.sharedDispatcher.register(device: device, token: token, deadline: deadline)
-        defer { Self.sharedDispatcher.unregister(token: token) }
-
-        guard let translator = Self.sharedTranslator else { return nil }
 `,
-    `        guard let device = resolveDevice() else {
-            logErr("[ax] device not found: \\(udid)")
+    `        guard let translator = AXPTranslatorBridge.translator else { return nil }
+
+        let root = Self.onTranslatorQueue { () -> NSObject? in
+            Self.stamp(token: token, on: translation)
+            return AXPTranslatorBridge.macPlatformElement(translator: translator, translation: translation)
+        }
+        guard let frontmostRoot = root else {
+            log("[ax] no mac platform element from translation")
             return nil
         }
-        // Resolving a foldable's lit panel runs simctl and devicectl; keep it off the main queue.
-        let panelPointSize = litPanelPointSize()
-
-        let token = UUID().uuidString
-        let deadline = Date().addingTimeInterval(Self.xpcTimeoutSeconds)
-        Self.sharedDispatcher.register(device: device, token: token, deadline: deadline)
-        defer { Self.sharedDispatcher.unregister(token: token) }
-
-        let context = Self.onTranslatorQueue {
-            translatorContext(device: device, panelPointSize: panelPointSize, token: token, deadline: deadline)
-        }
-        guard let context else { return nil }
-        return try body(context)
-    }
-
-    private func translatorContext(
-        device: NSObject, panelPointSize: CGSize?, token: String, deadline: Date
-    ) -> AXPContext? {
-        guard let translator = Self.sharedTranslator else { return nil }
 `);
   adapter = replaceOnce(adapter,
-    "        let pointSize = litPanelPointSize() ?? Self.devicePointSize(for: device)",
-    "        let pointSize = panelPointSize ?? Self.devicePointSize(for: device)");
+    `        _ = try withAXPContext(known: (geometry, pid)) { ctx in
+            Self.stampElementTranslation(token: ctx.token, on: ctx.frontmostRoot)`,
+    `        _ = try withAXPContext(known: (geometry, pid)) { ctx in Self.onTranslatorQueue {
+            Self.stampElementTranslation(token: ctx.token, on: ctx.frontmostRoot)`);
   adapter = replaceOnce(adapter,
-    `        return try body(AXPContext(
-            translator: translator,
-            token: token,
-            frontmostRoot: frontmostRoot,
-            transform: transform,
-            deadline: deadline
-        ))`,
-    `        return AXPContext(
-            translator: translator,
-            token: token,
-            frontmostRoot: frontmostRoot,
-            transform: transform,
-            deadline: deadline
-        )`);
+    `                pressed = Self.performPress(on: element)
+            }
+            return nil
+        }`,
+    `                pressed = Self.performPress(on: element)
+            }
+            return nil
+        } }`);
   adapter = replaceOnce(adapter,
-    `            Self.stampElementTranslation(token: ctx.token, on: ctx.frontmostRoot)
+    `    private func walkFrontmost(_ ctx: AXPContext) -> AXNode {
+        Self.stampElementTranslation(token: ctx.token, on: ctx.frontmostRoot)
+        Self.stampSubtree(ctx.frontmostRoot, token: ctx.token, depthCap: Self.maxDepth)
+        return AXNode.walk(
+            from: ctx.frontmostRoot,
+            transform: ctx.transform,
+            depthCap: Self.maxDepth,
+            deadline: ctx.deadline
+        )
+    }`,
+    `    private func walkFrontmost(_ ctx: AXPContext) -> AXNode {
+        Self.onTranslatorQueue {
+            Self.stampElementTranslation(token: ctx.token, on: ctx.frontmostRoot)
             Self.stampSubtree(ctx.frontmostRoot, token: ctx.token, depthCap: Self.maxDepth)
-            let base = AXNode.walk(
+            return AXNode.walk(
                 from: ctx.frontmostRoot,
                 transform: ctx.transform,
                 depthCap: Self.maxDepth,
                 deadline: ctx.deadline
-            )`,
-    `            let base = Self.onTranslatorQueue {
-                Self.stampElementTranslation(token: ctx.token, on: ctx.frontmostRoot)
-                Self.stampSubtree(ctx.frontmostRoot, token: ctx.token, depthCap: Self.maxDepth)
-                return AXNode.walk(
-                    from: ctx.frontmostRoot,
-                    transform: ctx.transform,
-                    depthCap: Self.maxDepth,
-                    deadline: ctx.deadline
-                )
-            }`);
+            )
+        }
+    }`);
+  adapter = replaceOnce(adapter,
+    `        guard let translation = unsafeBitCast(imp, to: Fn.self)(translator, frontmost, 0, token as NSString) as? NSObject,
+            translation.responds(to: NSSelectorFromString("pid"))
+        else { return nil }
+        return (translation.value(forKey: "pid") as? NSNumber)?.int32Value`,
+    `        return onTranslatorQueue {
+            guard let translation = unsafeBitCast(imp, to: Fn.self)(translator, frontmost, 0, token as NSString) as? NSObject,
+                translation.responds(to: NSSelectorFromString("pid"))
+            else { return nil }
+            return (translation.value(forKey: "pid") as? NSNumber)?.int32Value
+        }`);
   adapter = replaceOnce(adapter,
     "    private func discover(at point: Point, ctx: AXPContext, depthCap: Int) -> AXNode? {\n",
     `    private func discover(at point: Point, ctx: AXPContext, depthCap: Int) -> AXNode? {
@@ -92,8 +90,8 @@ export function confineAccessibilityToMainQueue(adapter) {
     private func discoverOnTranslatorQueue(at point: Point, ctx: AXPContext, depthCap: Int) -> AXNode? {
 `);
   return replaceOnce(adapter,
-    "    nonisolated(unsafe) static let sharedDispatcher = TokenDispatcher()\n",
-    `    nonisolated(unsafe) static let sharedDispatcher = TokenDispatcher()
+    "    // MARK: - shared framework + dispatcher (process-wide)\n",
+    `    // MARK: - shared framework + dispatcher (process-wide)
 
     /// Runs translator work on the main queue, where AXPTranslator handles notifications.
     static func onTranslatorQueue<T>(_ operation: () throws -> T) rethrows -> T {
@@ -104,7 +102,7 @@ export function confineAccessibilityToMainQueue(adapter) {
 }
 
 export async function addAccessibilityQueue(source) {
-  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Accessibility/AXPTranslatorAccessibility.swift");
+  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Simulator/Accessibility/AXPTranslatorAccessibility.swift");
   const adapter = await readFile(adapterPath, "utf8");
   await writeFile(adapterPath, confineAccessibilityToMainQueue(adapter));
 }
