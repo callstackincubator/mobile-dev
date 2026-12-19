@@ -103,6 +103,7 @@ jobs:
           npm run build:release
           npm run package:release
           npm run package:claude -- --release
+          npm run package:opencode -- --release
 
       - name: Build and verify the standalone Mac app ZIP
         env:
@@ -246,8 +247,8 @@ jobs:
             --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md" --title "Mobile Dev $RELEASE_VERSION"
 
   # Each host installs its plugin from a branch of this repository: Codex as a Git
-  # marketplace on release/latest, Claude Code as a marketplace on release/claude.
-  # Test deployments stay off both branches.
+  # marketplace on release/latest, Claude Code on release/claude, and OpenCode as
+  # a Git package on release/opencode. Test deployments stay off these branches.
   publish:
     if: ${{ !contains(needs.build.outputs.version, '-') }}
     needs: [build, release]
@@ -267,6 +268,10 @@ jobs:
             branch: claude
             package: claude-plugin-darwin-arm64.zip
             script: apps/claude/tooling/publish-release.mjs
+          - host: opencode
+            branch: opencode
+            package: opencode-darwin-arm64.zip
+            script: apps/opencode/tooling/publish-release.mjs
     concurrency:
       group: release-${{ matrix.branch }}
       cancel-in-progress: false
@@ -285,7 +290,7 @@ jobs:
           name: mobile-dev-${{ needs.build.outputs.version }}
           path: release
 
-      - name: Publish the ${{ matrix.host }} marketplace on release/${{ matrix.branch }}
+      - name: Publish the ${{ matrix.host }} package on release/${{ matrix.branch }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.build.outputs.tag }}

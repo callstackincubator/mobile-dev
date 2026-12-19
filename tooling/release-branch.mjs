@@ -94,7 +94,8 @@ export async function publishFromCommandLine(scriptUrl, publish) {
   console.log(JSON.stringify(result));
 }
 
-async function publishBranch({ branch, version, remote, token, catalogPath, name, write }) {
+/** Advance a release branch from a prepared package without replacing a newer version. */
+export async function publishBranch({ branch, version, remote, token, catalogPath, name, write }) {
   const ref = `refs/heads/${branch}`;
   const env = gitEnvironment(remote, token);
   const directory = await mkdtemp(join(tmpdir(), "mobile-dev-publish-"));
@@ -117,7 +118,7 @@ async function publishBranch({ branch, version, remote, token, catalogPath, name
       git(["fetch", "--depth=1", "origin", ref]);
       git(["checkout", "--detach", "FETCH_HEAD"]);
       const previousCatalog = JSON.parse(await readFile(`${directory}/${catalogPath}`, "utf8"));
-      if (previousCatalog.name !== name) throw new Error(`${branch} must contain the ${name} marketplace.`);
+      if (previousCatalog.name !== name) throw new Error(`${branch} must contain the ${name} manifest.`);
       const subject = git(["log", "-1", "--format=%s"]).trim();
       const previousRelease = subject.match(/ (\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?)$/);
       if (previousRelease === null) throw new Error(`${branch} must point to a Mobile Dev release commit.`);

@@ -1,0 +1,8 @@
+{
+  "name": "@mobile-dev/opencode",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@opencode/plugin": "2.4.2"
+  }
+}

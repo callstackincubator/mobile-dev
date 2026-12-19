@@ -4,6 +4,7 @@ import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontex
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { PLUGIN_VERSION } from "@mobile-dev/shared/version.ts";
 import { PANEL_PAGE_META } from "@mobile-dev/shared/panel-target.ts";
+import { browserCardTools } from "@mobile-dev/shared/browser-cards.ts";
 
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const DISCONNECTED = "Mobile Dev disconnected from its chat session. Ask the agent to open Mobile Dev again.";
@@ -19,8 +20,17 @@ function notice(text: string) {
 /** A small MCP Apps host for the same shared panel the chat would otherwise render. */
 async function open() {
   const query = new URLSearchParams(location.search);
-  const toolName = query.get("tool") ?? "mobile_open_simulator";
-  if (toolName !== "mobile_open_simulator" && toolName !== "mobile_open_workspace" && toolName !== "mobile_open_app_intel") {
+  const cardId = query.get("card");
+  let card: { tool: string; structuredContent: Record<string, unknown> } | undefined;
+  if (cardId !== null) {
+    if (!/^[a-f0-9-]{36}$/.test(cardId)) throw new Error("This link does not open a Mobile Dev card.");
+    const response = await fetch(new URL(`cards/${cardId}`, location.href));
+    if (!response.ok) throw new Error("This Mobile Dev card expired. Ask the agent to show it again.");
+    card = await response.json();
+  }
+  const toolName = card?.tool ?? query.get("tool") ?? "mobile_open_simulator";
+  if (card ? !browserCardTools.has(toolName)
+    : toolName !== "mobile_open_simulator" && toolName !== "mobile_open_workspace" && toolName !== "mobile_open_app_intel") {
     throw new Error("This link does not open a Mobile Dev panel.");
   }
   const target: Record<string, string> = {};
@@ -98,11 +108,14 @@ async function open() {
       theme: dark.matches ? "dark" : "light", displayMode: "inline", availableDisplayModes: ["inline"],
       platform: "desktop", locale: navigator.language, toolInfo: { tool },
     });
-    const host = document.documentElement.dataset.telemetryHost ?? "other";
-    // Advertise only capabilities this browser can fulfill. Chat messages need a
-    // host-owned bridge; model context goes to the server, where the agent reads it.
+    const { telemetryHost: host = "other", chatMessages } = document.documentElement.dataset;
+    // Model context goes to the server for the agent to read. Only hosts which
+    // connect the browser bridge to their chat can accept explicit messages.
     const hostContext = context();
-    const capabilities = { serverTools: {}, serverResources: {}, openLinks: {}, updateModelContext: { text: {}, image: {} } };
+    const capabilities = {
+      serverTools: {}, serverResources: {}, openLinks: {}, updateModelContext: { text: {}, image: {} },
+      ...(chatMessages !== undefined && { message: { text: {} } }),
+    };
     bridge = new AppBridge(client, { name: host, version: PLUGIN_VERSION }, capabilities, { hostContext });
     bridge.onupdatemodelcontext = async ({ content }) => {
       const sessionId = transport.sessionId;
@@ -113,6 +126,17 @@ async function open() {
       });
       if (response.status === 404) stopped(EXPIRED);
       if (response.ok === false) throw new Error(`Mobile Dev could not share this with the chat (${response.status}).`);
+      return {};
+    };
+    if (chatMessages !== undefined) bridge.onmessage = async ({ content }) => {
+      const sessionId = transport.sessionId;
+      if (!sessionId) throw new Error("Mobile Dev's browser connection is not ready.");
+      const text = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
+      const response = await fetch(new URL("message", location.href), {
+        method: "POST", headers: { "content-type": "application/json", "mcp-session-id": sessionId },
+        body: JSON.stringify({ text }),
+      });
+      if (!response.ok) return { isError: true };
       return {};
     };
     bridge.onopenlink = async ({ url }) => {
@@ -142,7 +166,10 @@ async function open() {
     frame.srcdoc = content.text;
     await initialized;
     await bridge.sendToolInput({ arguments: target });
-    const result = await client.callTool({ name: toolName, arguments: target });
+    // Findings were already computed by the agent's call. Reloading must not
+    // run a profile analysis a second time or replace its saved reference.
+    const result = card ? { content: [], structuredContent: card.structuredContent }
+      : await client.callTool({ name: toolName, arguments: target });
     await bridge.sendToolResult(result as CallToolResult);
   } catch (error) {
     if (disposed === false) {

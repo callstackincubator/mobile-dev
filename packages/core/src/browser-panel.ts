@@ -4,9 +4,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { getUiCapability } from "@modelcontextprotocol/ext-apps/server";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { ImageContent, TextContent } from "@modelcontextprotocol/sdk/types.js";
+import type { ImageContent, Result, TextContent } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { PanelTarget } from "@mobile-dev/shared/panel-target.ts";
+import { BROWSER_CARDS_CAPABILITY, BROWSER_CARD_URL, browserCardTools } from "@mobile-dev/shared/browser-cards.ts";
+import { BROWSER_MESSAGE_CAPABILITY, BrowserMessageRequestSchema, BrowserMessageResultSchema } from "@mobile-dev/shared/browser-message.ts";
 import { telemetryHost, type TelemetryHost } from "@mobile-dev/shared/telemetry.ts";
 import type { ServerFeature } from "./server-feature.ts";
 import type { SharedTransport } from "./shared-transport.ts";
@@ -23,8 +25,15 @@ const REOPEN = "Mobile Dev's panel is already open in a browser tab.";
 export const CONTEXT_PANE = "If your host's browser or preview pane is hidden, show it now, such as with a show_pane tool for its preview pane, so the user sees the panel.";
 
 type PanelContent = TextContent | ImageContent;
+type SendMessage = (params: { text: string }) => Promise<unknown>;
 type BrowserSession = { transport: StreamableHTTPServerTransport; touched: number; requests: number; context?: { content: PanelContent[]; updated: number } };
-type PanelPage = { url(tool: string, target: PanelTarget): string; context(): PanelContent[]; connected(): boolean; close(): Promise<void> };
+type PanelPage = {
+  url(tool: string, target: PanelTarget): string;
+  card(tool: string, result: Result): string | undefined;
+  context(): PanelContent[];
+  connected(): boolean;
+  close(): Promise<void>;
+};
 
 // What a panel would otherwise give an MCP Apps host's model context. Hosts mark
 // audience and other annotations; the agent reads only text and images.
@@ -48,17 +57,36 @@ export type BrowserPanelOptions = {
 export function browserPanel({ template = PAGE, always = false }: BrowserPanelOptions = {}): ServerFeature {
   return (server, { connections, onPanelOpen }) => {
     let page: Promise<PanelPage> | undefined;
+    const start = () => {
+      if (!connections) throw new Error("Mobile Dev is not connected.");
+      const capabilities = server.server.getClientCapabilities()?.experimental;
+      const sendMessage: SendMessage | undefined = capabilities?.[BROWSER_MESSAGE_CAPABILITY]
+        ? params => server.server.request({ method: "mobile-dev/browser-message", params }, BrowserMessageResultSchema, { timeout: 4000 })
+        : undefined;
+      page ??= startPanelPage(connections, telemetryHost(server.server.getClientVersion()?.name), template, sendMessage)
+        .catch(error => { page = undefined; throw error; });
+      return page;
+    };
     onPanelOpen(async ({ tool, target }) => {
       const capabilities = server.server.getClientCapabilities();
       if (connections === undefined || (always === false && getUiCapability(capabilities))) return;
-      const clientInfo = server.server.getClientVersion();
-      const host = telemetryHost(clientInfo?.name);
-      page ??= startPanelPage(connections, host, template);
-      const opened = await page;
+      const opened = await start();
       const url = opened.url(tool, target);
       const instructions = openingInstructions(url, opened.connected());
       return { url, instructions };
     });
+    if (connections) connections.onHostToolResult = async (tool, result) => {
+      const capabilities = server.server.getClientCapabilities();
+      if (!capabilities?.experimental?.[BROWSER_CARDS_CAPABILITY] ||
+          !browserCardTools.has(tool) || result.isError || !result.structuredContent) return result;
+      try {
+        const url = (await start()).card(tool, result);
+        return url ? { ...result, _meta: { ...result._meta, [BROWSER_CARD_URL]: url } } : result;
+      } catch (error) {
+        captureServerError(error, "browser_panel.card");
+        return result;
+      }
+    };
     // A browser has no model context of its own, so the agent asks the server for it.
     server.registerTool("mobile_read_panel_context", {
       title: "Read Mobile Dev panel context",
@@ -68,6 +96,7 @@ export function browserPanel({ template = PAGE, always = false }: BrowserPanelOp
       const opened = await page?.catch(() => undefined);
       const content = opened?.context() ?? [];
       if (content.length === 0) return { content: [{ type: "text", text: NO_CONTEXT }] };
+      if (server.server.getClientCapabilities()?.experimental?.[BROWSER_CARDS_CAPABILITY]) return { content };
       // Agents read context before device work, so a pane hidden since the panel opened is shown then.
       return { content: [...content, { type: "text", text: CONTEXT_PANE }] };
     });
@@ -85,13 +114,14 @@ function openingInstructions(url: string, connected: boolean) {
   return `${open} Use your host's own browser or preview tool, and load it first if it is deferred. Never open the page with a computer-use tool that drives the screen. ${SHOW_PANE} A host can also show the page as a floating preview and report it as not visible. That still counts as shown, so do not open it again. Leave the tab open after you reply. Reuse a tab that already shows Mobile Dev. Open no other address for it, such as the backend's baseUrl. If you cannot open pages, give the user the link. The page shares the user's devices and what they add to chat through mobile_read_panel_context; read it before device work.`;
 }
 
-export async function startPanelPage(connections: SharedTransport, host: TelemetryHost, page: URL = PAGE): Promise<PanelPage> {
+export async function startPanelPage(connections: SharedTransport, host: TelemetryHost, page: URL = PAGE, sendMessage?: SendMessage): Promise<PanelPage> {
   const template = await readFile(page, "utf8");
-  const html = template.replace("<html", `<html data-telemetry-host="${host}"`);
+  const html = template.replace("<html", `<html data-telemetry-host="${host}"${sendMessage ? " data-chat-messages" : ""}`);
   const entropy = randomBytes(24);
   const token = entropy.toString("base64url");
   const base = `/${token}/`;
   const sessions = new Map<string, BrowserSession>();
+  const cards = new Map<string, string>();
   let closing = false;
   const http = createServer((request, response) => {
     handle(request, response).catch(error => {
@@ -133,7 +163,35 @@ export async function startPanelPage(connections: SharedTransport, host: Telemet
     }
     if (path === `${base}mcp`) return mcp(request, response);
     if (path === `${base}context`) return context(request, response);
+    if (path === `${base}message` && sendMessage) return message(request, response, sendMessage);
+    if (request.method === "GET" && path.startsWith(`${base}cards/`)) {
+      const card = cards.get(path.slice(`${base}cards/`.length));
+      if (card === undefined) return reply(response, 404);
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(card);
+      return;
+    }
     reply(response, 404);
+  }
+
+  async function message(request: IncomingMessage, response: ServerResponse, send: SendMessage) {
+    if (request.method !== "POST") return reply(response, 405, { allow: "POST" });
+    const session = request.headers["mcp-session-id"];
+    if (typeof session !== "string" || !sessions.has(session)) return reply(response, 404);
+    if (request.headers["content-type"]?.startsWith("application/json") !== true) return reply(response, 415);
+    const body = await readBody(request, 768_000);
+    if (!body) return reply(response, 413, { connection: "close" });
+    let parsed;
+    try { parsed = BrowserMessageRequestSchema.shape.params.safeParse(JSON.parse(body.toString("utf8"))); }
+    catch { return reply(response, 400); }
+    if (!parsed.success) return reply(response, 400);
+    try {
+      await send(parsed.data);
+      reply(response, 204);
+    } catch (error) {
+      captureServerError(error, "browser_panel.message");
+      reply(response, 502);
+    }
   }
 
   // The page replaces its tab's context, as ui/update-model-context does in a chat host.
@@ -202,6 +260,14 @@ export async function startPanelPage(connections: SharedTransport, host: Telemet
       }
       return `${origins[0]}${base}?${query}`;
     },
+    card(tool, result) {
+      const body = JSON.stringify({ tool, structuredContent: result.structuredContent });
+      if (Buffer.byteLength(body) > 1024 * 1024) return;
+      if (cards.size >= 16) cards.delete(cards.keys().next().value!);
+      const id = randomUUID();
+      cards.set(id, body);
+      return `${origins[0]}${base}?card=${id}`;
+    },
     connected: () => sessions.size > 0,
     context() {
       // The most recently updated tab comes first; each open tab keeps its own.
@@ -216,6 +282,7 @@ export async function startPanelPage(connections: SharedTransport, host: Telemet
     async close() {
       closing = true;
       clearInterval(expiry);
+      cards.clear();
       const stopped = new Promise<void>(resolve => http.close(() => resolve()));
       const connectionsClosing = Array.from(sessions.values(), session => session.transport.close());
       await Promise.allSettled(connectionsClosing);
