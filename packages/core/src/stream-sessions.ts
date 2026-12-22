@@ -196,18 +196,29 @@ export class StreamSessions {
     if (session.error) throw new Error(session.error);
     this.reconnect(session);
     if (!session.error && (!session.frame || session.frame.sequence <= after)) {
-      await new Promise<void>(resolve => {
-        const done = () => {
-          clearTimeout(timer);
-          signal?.removeEventListener("abort", done);
-          session.waiters.delete(done);
-          resolve();
-        };
-        const timer = setTimeout(done, 1000);
-        session.waiters.add(done);
-        signal?.addEventListener("abort", done, { once: true });
-        if (signal?.aborted) done();
-      });
+      // A new connection's first frame can take seconds: Baguette resolves a foldable's lit panel
+      // before it streams. Hold the read for that frame, not for the first message of any kind.
+      const socket = session.socket;
+      const firstFrame = socket?.readyState === WebSocket.OPEN && !session.connecting && !session.frame;
+      const deadline = firstFrame
+        ? Math.min(Date.now() + 5000, Math.max(Date.now() + 1000, (session.openedAt ?? 0) + this.firstFrameTimeout))
+        : Date.now() + 1000;
+      const waiting = () => !session.error && !session.closed && !signal?.aborted && Date.now() < deadline
+        && session.socket === socket && socket?.readyState === WebSocket.OPEN && !session.frame;
+      do {
+        await new Promise<void>(resolve => {
+          const done = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", done);
+            session.waiters.delete(done);
+            resolve();
+          };
+          const timer = setTimeout(done, Math.max(0, deadline - Date.now()));
+          session.waiters.add(done);
+          signal?.addEventListener("abort", done, { once: true });
+          if (signal?.aborted) done();
+        });
+      } while (firstFrame && waiting());
     }
     signal?.throwIfAborted();
     if (session.error) throw new Error(session.error);

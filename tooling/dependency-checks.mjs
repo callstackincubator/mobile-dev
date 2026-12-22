@@ -29,6 +29,10 @@ function simulator() {
 }
 
 let udid;
+function shutdown() {
+  if (udid) spawnSync("xcrun", ["simctl", "shutdown", udid]);
+  udid = undefined;
+}
 const checks = [
   { name: "Unit tests", command: "npm test" },
   { name: "Telemetry types", command: "npm run typecheck:telemetry" },
@@ -36,7 +40,8 @@ const checks = [
   { name: "Package", command: "npm run package", needs: "Build" },
   { name: "Packaged server starts Baguette", command: "npm run test:package", needs: "Package" },
   { name: "Claude packages", command: "npm run package:claude && npm run test:claude", needs: "Build" },
-  { name: "Simulator stream and Baguette restart", command: () => `npm run test:reconnect -- ${udid ??= simulator()}`, needs: "Package" },
+  // Shut the simulator down after its check: a booted simulator slows the later browser tests on a small runner.
+  { name: "Simulator stream and Baguette restart", command: () => `npm run test:reconnect -- ${udid ??= simulator()}`, needs: "Package", after: shutdown },
   { name: "Codex host regression", command: "npm run build:hosts -- codex && npx playwright install chromium && npx playwright test -c tooling/hosts --project codex --grep-invert @visual" },
 ];
 
@@ -60,8 +65,9 @@ for (const check of checks) {
   const outcome = result.status === 0 ? "passed" : "failed";
   results.set(check.name, { outcome, file, seconds: Math.round((Date.now() - started) / 1000) });
   console.log(`${outcome === "passed" ? "✓" : "✗"} ${check.name}`);
+  check.after?.();
 }
-if (udid) spawnSync("xcrun", ["simctl", "shutdown", udid]);
+shutdown();
 
 const icon = { passed: "✅", failed: "❌", skipped: "⏭️" };
 const failed = [...results].filter(([, result]) => result.outcome === "failed");

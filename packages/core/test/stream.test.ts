@@ -204,6 +204,22 @@ test("an open socket with no initial frame retries capture even when it answers 
   assert.equal(fake.requests.some(request => request.path.endsWith("/boot")), false);
 });
 
+test("the first read waits past text messages for a new connection's slow first frame", async t => {
+  const fake = await fakeBaguette();
+  fake.setFrames(false);
+  const streams = new StreamSessions(new Baguette(fake.url));
+  t.after(async () => { streams.close(); await fake.close(); });
+  const id = await streams.open(UDID, 30);
+  const send = (data: string | Buffer, delay: number) => setTimeout(() => { for (const socket of fake.websocket.clients) socket.send(data); }, delay);
+  send(JSON.stringify({ type: "hinge", angleDegrees: 0 }), 200);
+  send(PNG, 1300);
+  const started = Date.now();
+  const first = await frame(streams, id, 0);
+  assert.equal(first?.sequence, 1);
+  assert.ok(Date.now() - started >= 1000);
+  assert.equal(streams.connectionState(id), "connected");
+});
+
 async function waitFor(condition: () => boolean) {
   const deadline = Date.now() + 2000;
   while (!condition()) {
