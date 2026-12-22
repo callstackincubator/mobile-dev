@@ -4,6 +4,7 @@ import { removeBaguetteToolchainRpaths } from "./baguette-rpaths.mjs";
 import { addScreenLifecycle } from "./baguette-screen-lifecycle.mjs";
 import { addAccessibilityQueue } from "./baguette-accessibility-queue.mjs";
 import { addSubprocessPipes } from "./baguette-subprocess-pipes.mjs";
+import { addMediaStreamWeakLinking } from "./baguette-media-stream-link.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
@@ -19,7 +20,7 @@ const execute = promisify(execFile);
 export const baguetteBuildScripts = [
   "rebuild-baguette.mjs", "baguette-source-patch.mjs", "baguette-definition-diagnostics.mjs",
   "baguette-foreground-diagnostics.mjs", "baguette-rpaths.mjs", "baguette-screen-lifecycle.mjs",
-  "baguette-accessibility-queue.mjs", "baguette-subprocess-pipes.mjs",
+  "baguette-accessibility-queue.mjs", "baguette-subprocess-pipes.mjs", "baguette-media-stream-link.mjs",
 ];
 
 export async function baguetteTelemetrySourceHash() {
@@ -78,13 +79,15 @@ async function addForegroundDetection(source) {
   await copyFile("packages/native/baguette/ForegroundCommand.swift", commandPath);
   const failurePath = join(source, "Sources/Baguette/App/Commands/ForegroundFailure.swift");
   await copyFile("packages/native/baguette/ForegroundFailure.swift", failurePath);
-  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Accessibility/AXPTranslatorAccessibility.swift");
+  const bridgePath = join(source, "Sources/Baguette/Infrastructure/Host/Accessibility/AXPTranslatorBridge.swift");
+  const bridge = await readFile(bridgePath, "utf8");
+  await writeFile(bridgePath, addForegroundTimeoutDiagnostics(bridge));
+  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Simulator/Accessibility/AXPTranslatorAccessibility.swift");
   const adapter = await readFile(adapterPath, "utf8");
   const adapterMarker = "    // MARK: - Accessibility";
   if (adapter.includes(adapterMarker) === false) throw new Error("The pinned Baguette accessibility adapter changed.");
   const method = await readFile("packages/native/baguette/foreground-method.swift", "utf8");
-  const withTimeoutDiagnostics = addForegroundTimeoutDiagnostics(adapter);
-  const withForeground = withTimeoutDiagnostics.replace(adapterMarker, method + adapterMarker);
+  const withForeground = adapter.replace(adapterMarker, method + adapterMarker);
   await writeFile(adapterPath, withForeground);
 }
 
@@ -117,6 +120,7 @@ export async function rebuildBaguette(sourceDirectory) {
     await addScreenLifecycle(source);
     await addAccessibilityQueue(source);
     await addSubprocessPipes(source);
+    await addMediaStreamWeakLinking(source);
     console.log(`Rebuilding Baguette ${release.version} with ${swift.trim().split("\n")[0]}…`);
     try {
       await execute("xcrun", ["swift", "build", "-c", "release", "--product", "Baguette"], {
