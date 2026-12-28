@@ -91,7 +91,7 @@ export function serializeScreenLifecycle(adapter) {
 }
 
 export async function addScreenLifecycle(source) {
-  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Screen/SimulatorKitScreen.swift");
+  const adapterPath = join(source, "Sources/Baguette/Infrastructure/Simulator/Screen/SimulatorKitScreen.swift");
   const adapter = await readFile(adapterPath, "utf8");
   const updated = serializeScreenLifecycle(adapter);
   const testPath = join(source, "Tests/BaguetteTests/Screen/MobileDevScreenLifecycleTests.swift");

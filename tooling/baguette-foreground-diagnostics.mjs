@@ -19,8 +19,8 @@ export function addForegroundTimeoutDiagnostics(adapter) {
     private func lookup(token: String)`],
     ["            if remaining <= 0 { return TokenDispatcher.emptyResponse() }", "            if remaining <= 0 {\n                self.markTimedOut(token: key)\n                return TokenDispatcher.emptyResponse()\n            }"],
     ["                request, to: device, timeout: timeout", "                request, to: device, timeout: timeout, token: key"],
-    ["        _ request: AnyObject, to device: NSObject, timeout: Double", "        _ request: AnyObject, to device: NSObject, timeout: Double, token: String"],
-    ["        if group.wait(timeout: .now() + timeout) == .timedOut {", "        if group.wait(timeout: .now() + timeout) == .timedOut {\n            markTimedOut(token: token)"],
+    ["        _ request: AnyObject, to device: NSObject, timeout: Double", "        _ request: AnyObject, to device: NSObject, timeout: Double, token: String? = nil"],
+    ["        if group.wait(timeout: .now() + timeout) == .timedOut {", "        if group.wait(timeout: .now() + timeout) == .timedOut {\n            if let token { markTimedOut(token: token) }"],
   ];
   for (const [before, after] of edits) adapter = replaceOnce(adapter, before, after);
   return adapter;

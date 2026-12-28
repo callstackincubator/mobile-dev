@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { promisify } from "node:util";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -220,12 +220,16 @@ test("the native decoder handles missing labels, escapes arbitrary messages, and
   const temporary = await mkdtemp(join(tmpdir(), "mobile-dev-ios-log-decoder-"));
   t.after(() => rm(temporary, { recursive: true, force: true }));
   const root = resolve("packages/native/vendor/ios-logs");
-  for (const name of ["libplist-2.8.0", "libimobiledevice-1.4.0"]) {
+  const dependencies: { name: string; version: string }[] = JSON.parse(await readFile("packages/native/ios-logs/dependencies.json", "utf8"));
+  const source = (name: string) => `${name}-${dependencies.find(dependency => dependency.name === name)?.version}`;
+  const libplist = source("libplist");
+  const libimobiledevice = source("libimobiledevice");
+  for (const name of [libplist, libimobiledevice]) {
     await execute("tar", ["-xjf", `${root}/sources/${name}.tar.bz2`, "-C", temporary]);
   }
   const binary = join(temporary, "decoder-test");
-  await execute("clang", ["-std=c11", "-Wall", "-Wextra", "-Werror", `-I${temporary}/libplist-2.8.0/include`,
-    `-I${temporary}/libimobiledevice-1.4.0/include`, "packages/test-support/fixtures/ios-log-decoder.c", `${root}/libimobiledevice-1.0.6.dylib`,
+  await execute("clang", ["-std=c11", "-Wall", "-Wextra", "-Werror", `-I${temporary}/${libplist}/include`,
+    `-I${temporary}/${libimobiledevice}/include`, "packages/test-support/fixtures/ios-log-decoder.c", `${root}/libimobiledevice-1.0.6.dylib`,
     `${root}/libplist-2.0.12.dylib`, "-o", binary]);
   const result = await execute(binary, [], { env: { ...process.env, DYLD_LIBRARY_PATH: root } });
   const lines = result.stdout.trim().split("\n");
