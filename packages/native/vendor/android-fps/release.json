@@ -1,23 +1,23 @@
 {
   "api": 31,
   "perfettoVersion": "25.0",
-  "sourceSHA256": "6fb3d90f9e0104c8affcd4d30470187cac3e7e290b78202472b74a61875dc576",
+  "sourceSHA256": "e8969552b2027ab5774c4229516c0f93ca18eb5f7c3fc60081328925ef730cf0",
   "binaries": {
     "arm64-v8a": {
-      "sha256": "043c5b0a7c7d0e2925d076157fedd488570bd691af57d44c1d702a4de6e8f074",
-      "bytes": 3169072
+      "sha256": "720ffc6769ae12fff1ba1c97919fc966ea6039676187818b9b270a84bc134250",
+      "bytes": 3178176
     },
     "armeabi-v7a": {
-      "sha256": "94a3da11df1dd739e3bfafcc3ab06e485f8e88438971672736de5aca2849c246",
-      "bytes": 2373080
+      "sha256": "4a4a9206ecc2e75250ccc9a50577afd0d74ca6e85116716569e80582b26d39e8",
+      "bytes": 2380416
     },
     "x86": {
-      "sha256": "0c12204acaae7e923b57ee88bc7fe02f59eb5294f263a000e23eae307e0e6fc9",
-      "bytes": 3716568
+      "sha256": "2773bd279a565abf964aeb4ee4996153a0096b568f8b61a1e855787dcd68e422",
+      "bytes": 3727200
     },
     "x86_64": {
-      "sha256": "6a4c457e549e796d1fe601d076597511c8aed91352294bc17390446838d0f559",
-      "bytes": 3192344
+      "sha256": "ec12d4f368360321258276554d5c1abbe5e9bea373c8a0250a16397606c1f6eb",
+      "bytes": 3202120
     }
   }
 }

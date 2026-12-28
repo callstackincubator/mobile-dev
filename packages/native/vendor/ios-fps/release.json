@@ -1,7 +1,7 @@
 {
   "target": "darwin-arm64",
-  "sourceSHA256": "dfcf98430974e2f8a63d62a8050b3a1fdad0fcae17dec067c92152e64ac486fb",
-  "binarySHA256": "f3d9932cc050fa7504430b0029a77139109b5c1035d1079db57222ea1c0dc958",
-  "bytes": 2584384,
+  "sourceSHA256": "ce3740f6ab400d6ca65b3f9b891898ab8307390d4fcec154bf976680dc12b137",
+  "binarySHA256": "54d1d968e23937f889cb56314e23aafa690b50a641bdf16292fd066660de74db",
+  "bytes": 2601040,
   "ideviceCommit": "a64b8867815b3da17b5c927531bdba877e8456ef"
 }
