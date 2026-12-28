@@ -24,9 +24,14 @@ try {
   assert.equal(opened.isError, undefined, JSON.stringify(opened.content));
   const sessionId = opened._meta.sessionId;
   const uri = new URL(opened._meta.frameUri);
-  const first = await client.readResource({ uri: uri.href });
+  // Each read long-polls for 1 s, and Baguette binds the display before its first capture.
+  // Poll like the panel does, within the server's 10 s first-frame bound.
+  const firstDeadline = Date.now() + 10000;
+  let first;
+  do first = await client.readResource({ uri: uri.href });
+  while (first.contents[0].mimeType !== "image/jpeg" && Date.now() < firstDeadline);
+  assert.equal(first.contents[0].mimeType, "image/jpeg", `No first frame.\n${diagnostics}`);
   const sequence = first.contents[0]._meta.sequence;
-  assert.equal(first.contents[0].mimeType, "image/jpeg");
   const status = await client.callTool({ name: "mobile_list_simulators", arguments: {} });
   const baseUrl = status.structuredContent.baseUrl;
   const port = new URL(baseUrl).port;
