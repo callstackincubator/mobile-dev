@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore, type DragEvent } from "react";
 import { CheckCircle2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleDotIcon, FileJson2Icon, FolderOpenIcon, HardDriveIcon, LoaderCircleIcon, MonitorSmartphoneIcon, PlayIcon, RocketIcon, SmartphoneIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import type { TraceSiftPanel } from "../tracesift-panel.ts";
-import type { TraceSiftController, TraceSiftRunTarget } from "../tracesift-controller.ts";
-import type { TraceSiftProfileType, TraceSiftRnTarget } from "@mobile-dev/shared/tracesift.ts";
+import { traceSiftFrameworkName, type TraceSiftController, type TraceSiftRunTarget } from "../tracesift-controller.ts";
+import type { TraceSiftFramework, TraceSiftProfileType, TraceSiftRnTarget } from "@mobile-dev/shared/tracesift.ts";
 import { NITRO_UPDATE_REQUIRED_MESSAGE, TRACESIFT_VERSION } from "@mobile-dev/shared/tracesift-version.ts";
 import { TraceSiftCards } from "./tracesift-cards.tsx";
+import { Alert, AlertDescription } from "./ui/alert.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tabs, TabsList, TabsTrigger } from "./ui/base-tabs.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
@@ -26,6 +27,13 @@ const modes: { value: WorkMode; title: string; detail: string }[] = [
 ];
 
 type CaptureState = ReturnType<TraceSiftController["getSnapshot"]>["capture"];
+
+const FrameworkBadge = ({ framework }: { framework: TraceSiftFramework | undefined }) =>
+  framework ? <span className="tracesift-rn-badge">{traceSiftFrameworkName(framework)}</span> : null;
+
+function Warning({ children }: { children: string }) {
+  return <Alert className="border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100"><AlertDescription className="text-xs wrap-anywhere text-inherit">{children}</AlertDescription></Alert>;
+}
 
 // A dropped file arrives without a path and the local service reads from disk, so the pane asks the host for its own dialog.
 function UploadPane({ controller, profileType, busy }: { controller: TraceSiftController; profileType: TraceSiftProfileType; busy: boolean }) {
@@ -84,8 +92,11 @@ function deviceTitle(target: TraceSiftRnTarget) {
 }
 
 /** The app on that device, and which build it is: a release build and a Metro one record differently. */
-function appLine(target: TraceSiftRnTarget, metro: string) {
-  const build = target.transport === "release"
+function appLine(target: TraceSiftRnTarget, metro: string, framework: TraceSiftFramework | undefined) {
+  // NitroUI has no Metro, and its debug runs dial in the same way release builds do.
+  const build = framework === "nitro"
+    ? target.port ? `profiler port ${target.port}` : "profiler"
+    : target.transport === "release"
     ? target.port ? `release build on port ${target.port}` : "release build"
     : metro ? `Metro on ${metro}` : "Metro";
   return [target.appId ?? target.title, build].filter(Boolean).join(" · ");
@@ -107,7 +118,7 @@ function targetWhere(target: TraceSiftRnTarget | undefined, metro: string) {
  * handles preparing and launching a profiling build when none is connected.
  */
 function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftController; capture: CaptureState; busy: boolean }) {
-  const { step, targets, targetId, metro, loadingTargets } = capture;
+  const { step, targets, targetId, metro, loadingTargets, framework, profilerPort } = capture;
   const recording = step === "recording" || step === "stopping";
   const working = step === "starting" || step === "stopping";
   const selected = targets.find(target => target.id === targetId) ?? targets[0];
@@ -128,7 +139,9 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
       <p className="capture-status" role="status">
         {loadingTargets
           ? "Looking for running apps…"
-          : "Follow the steps above to prepare and run a profiling app, then refresh."}
+          : framework === "nitro"
+            ? `No NitroUI app dialled in on profiler port ${profilerPort ?? 8089}. Check that the app's entry imports @callstack/tracesift-profiler-nitro, then refresh.`
+            : "Follow the steps above to prepare and run a profiling app, then refresh."}
       </p>
       <button type="button" className="capture-close" disabled={busy || loadingTargets} onClick={() => void controller.loadReactNativeTargets()}>
         {loadingTargets ? "Looking…" : "Refresh"}
@@ -155,7 +168,7 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
           <span className="capture-device-mark" aria-hidden="true" />
           <span className="capture-device-text">
             <strong>{deviceTitle(target)}</strong>
-            <small>{appLine(target, metro)}</small>
+            <small>{appLine(target, metro, framework)}</small>
           </span>
         </button>;
       })}
@@ -196,6 +209,7 @@ function CapturePane({ controller, busy }: { controller: TraceSiftController; bu
         </button>
       </div>
       : <ReactNativePane controller={controller} capture={capture} busy={busy} />}
+    {capture.note && (step === "recording" || step === "stopping") && <Warning>{capture.note}</Warning>}
     {capture.error && <p className="tracesift-error" role="alert">{capture.error}</p>}
   </div>;
 }
@@ -217,15 +231,17 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
   return <div className="tracesift-run-steps">
     <div className="tracesift-run-step">
       <span className="tracesift-step-index">1</span>
-      <div className="tracesift-run-step-content"><strong>Select project</strong><small>Choose the React Native app to profile.</small></div>
+      <div className="tracesift-run-step-content"><strong>Select project</strong><small>{setup?.framework ? `Choose the ${traceSiftFrameworkName(setup.framework)} app to profile.` : "Choose a React Native or NitroUI app to profile."}</small></div>
+      <FrameworkBadge framework={setup?.framework} />
       <Button type="button" variant="outline" size="sm" className="min-w-0 max-w-56 gap-1.5" data-project-picker
-        aria-label="TraceSift project" title={run.projectPath || "Choose a React Native project"}
+        aria-label="TraceSift project" title={run.projectPath || "Choose a React Native or NitroUI project"}
         disabled={busy || working || Boolean(run.building)} onClick={() => void controller.pickRunProject()}>
         {run.pickingProject ? <LoaderCircleIcon className="tracesift-command-spinner" /> : <FolderOpenIcon />}
         <span className="min-w-0 truncate">{run.projectPath ? folderName(run.projectPath) : "Choose project"}</span>
       </Button>
     </div>
     {run.checking && <p className="tracesift-run-progress" role="status"><LoaderCircleIcon className="tracesift-command-spinner" /> Checking the project…</p>}
+    {setup?.entryImported === false && <Warning>The app's entry does not import @callstack/tracesift-profiler-nitro. Add that import before building.</Warning>}
     {setup && (!setup.installed || setup.outdated) && <div className="tracesift-run-step">
       <span className="tracesift-step-index">2</span>
       <div className="tracesift-run-step-content"><strong>{setup.installed ? "Update TraceSift profiler" : "Install TraceSift profiler"}</strong><small>{setup.installed && "The installed package is older than the TraceSift CLI. "}<code>{setup.command}</code></small></div>
@@ -270,6 +286,8 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   useEffect(() => { void controller.loadRunProject().then(() => controller.checkRun()); }, [controller]);
   useEffect(() => { void controller.loadRecordedProfiles(); }, [controller]);
+  const projectFramework = state.run.setup?.framework;
+  const framework = projectFramework ?? state.capture.framework;
   useEffect(() => {
     if (state.capture.source === "chrome" && state.capture.step === "idle") controller.setCaptureSource("rn");
   }, [controller, state.capture.source, state.capture.step]);
@@ -402,10 +420,10 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
         </> : <>
           {/* Recording yields JS CPU samples only: a React profile comes out of
               React DevTools, which this cannot drive. */}
-          <div className="tracesift-record-intro"><span className="tracesift-rn-badge">React Native</span><span>Hermes CPU Profile</span></div>
+          <div className="tracesift-record-intro"><span className="tracesift-rn-badge">{traceSiftFrameworkName(framework)}</span><span>{framework === "nitro" ? "JavaScript CPU Profile" : "Hermes CPU Profile"}</span></div>
           <section className="tracesift-record-section">
             <button type="button" className="tracesift-record-section-toggle" aria-expanded={buildExpanded} aria-controls="tracesift-build-steps" onClick={() => { if (buildExpanded) controller.closeRun(); setBuildExpanded(value => !value); }}>
-              <span className="workflow-label"><span>1</span><strong>Prepare a profiling build</strong>{state.run.building && <small>Building for {state.run.building.name}…</small>}</span>
+              <span className="workflow-label"><span>1</span><strong>Prepare a profiling build <FrameworkBadge framework={projectFramework} /></strong>{state.run.building && <small>Building for {state.run.building.name}…</small>}</span>
               {buildExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </button>
             {buildExpanded && <div id="tracesift-build-steps" className="tracesift-record-section-body">
@@ -415,7 +433,7 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
           </section>
           <section className="tracesift-record-section">
             <button type="button" className="tracesift-record-section-toggle" aria-expanded={runningExpanded} aria-controls="tracesift-running-app" onClick={() => setRunningExpanded(value => !value)}>
-              <span className="workflow-label"><span>2</span><strong>Select a running app</strong></span>
+              <span className="workflow-label"><span>2</span><strong>Select a running app <FrameworkBadge framework={projectFramework} /></strong></span>
               {runningExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </button>
             {runningExpanded && <div id="tracesift-running-app" className="tracesift-record-section-body">

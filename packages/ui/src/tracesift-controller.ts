@@ -2,7 +2,7 @@ import { chatMessage } from "./chat-message.ts";
 import { attachReference, cardsCallTools } from "./host-bridge.ts";
 import type { HostAttachmentsSource, HostBridge } from "./host-bridge.ts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftHandoffSchema, traceSiftReadinessSchema, traceSiftRestoreSchema, traceSiftSetupActionResultSchema, traceSiftRnTargetsSchema, type TraceSiftAnalysis, type TraceSiftProfileType, type TraceSiftReadiness, type TraceSiftRnTarget, type TraceSiftSetupAction } from "@mobile-dev/shared/tracesift.ts";
+import { traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftHandoffSchema, traceSiftReadinessSchema, traceSiftRestoreSchema, traceSiftSetupActionResultSchema, traceSiftRnTargetsSchema, traceSiftFrameworkSchema, type TraceSiftFramework, type TraceSiftAnalysis, type TraceSiftProfileType, type TraceSiftReadiness, type TraceSiftRnTarget, type TraceSiftSetupAction } from "@mobile-dev/shared/tracesift.ts";
 import { decodeTraceSiftExplorePayload, TRACE_SIFT_PAYLOAD_MAX_BYTES, traceSiftExploreEnvelopeSchema, TRACE_SIFT_PAYLOAD_TOO_LARGE, traceSiftPayloadRefused, type TraceSiftExploreKind } from "@mobile-dev/shared/tracesift-explore.ts";
 import { buildSelectionPrompt, frameSelectionEvidence, type SelectionCard } from "@mobile-dev/shared/tracesift-selection.ts";
 import { findingName } from "@mobile-dev/shared/tracesift-labels.ts";
@@ -13,6 +13,8 @@ import { captureUiError, countUiEvent, getUiTelemetryAttributes, markUiSurfaceRe
 export type TraceSiftCaptureSource = "rn" | "chrome";
 
 /** One place a profiling build can go. `device` is what `profile build --device` takes. */
+export const traceSiftFrameworkName = (framework: TraceSiftFramework | undefined) => framework === "nitro" ? "NitroUI" : "React Native";
+
 export type TraceSiftRunTarget = { platform: "ios" | "android"; kind: "simulator" | "device" | "android"; id?: string; name: string; note: string };
 
 /**
@@ -27,7 +29,13 @@ type RunState = {
   projectPath: string;
   pickingProject: boolean;
   checking: boolean;
-  setup?: { installed: boolean; outdated: boolean; command: string; platforms: ("ios" | "android")[] };
+  setup?: {
+    installed: boolean; outdated: boolean; command: string; platforms: ("ios" | "android")[];
+    /** Which framework the server detected in the project; absent until it says. */
+    framework?: TraceSiftFramework;
+    /** NitroUI only: false when the app's entry never imports the profiler. */
+    entryImported?: boolean;
+  };
   installing: boolean;
   targets: TraceSiftRunTarget[];
   /** The target being built for, while a build is running. */
@@ -74,6 +82,13 @@ type State = {
     /** Empty means let the CLI pick the app it recommends, as the agent does. */
     targetId: string;
     metro: string;
+    /** The framework the listed targets belong to, and the project they were listed for. */
+    framework?: TraceSiftFramework;
+    listedProject: string;
+    /** NitroUI only: the loopback port release builds dial in on. */
+    profilerPort?: number;
+    /** A warning from a recording that did start. */
+    note: string;
     targetsError: string;
     loadingTargets: boolean;
     error: string;
@@ -115,7 +130,7 @@ function composerUnavailable(error: unknown) {
 
 export class TraceSiftController {
   private state: State = { recordedProfiles: [], canInvestigate: false, canCallTools: false, dark: false, error: "", notice: "", setupNotice: "", checkingReadiness: false, chartKind: "bar",
-    capture: { source: "rn", step: "idle", url: "", targets: [], targetId: "", metro: "", targetsError: "", loadingTargets: false, error: "" },
+    capture: { source: "rn", step: "idle", url: "", targets: [], targetId: "", metro: "", listedProject: "", note: "", targetsError: "", loadingTargets: false, error: "" },
     run: { open: false, projectPath: "", pickingProject: false, checking: false, installing: false, targets: [], error: "", notice: "" } };
   private listeners = new Set<() => void>();
   private disposed = false;
@@ -131,6 +146,7 @@ export class TraceSiftController {
   private buildPollTimer?: ReturnType<typeof setTimeout>;
   private buildRunId?: string;
   private buildStartedAt = 0;
+  private buildFramework?: TraceSiftFramework;
   private reconnectGeneration = 0;
   /** Serializes `mobile_remember_tracesift_analysis` calls so out-of-order completions cannot write a stale analysis over a newer one. */
   private rememberChain: Promise<void> = Promise.resolve();
@@ -787,27 +803,55 @@ export class TraceSiftController {
     this.captureUpdate({ source, error: "" });
   };
 
-  /** The React Native apps that can be recorded, over either route, and which of them Start would record. */
-  loadReactNativeTargets = async () => {
+  /**
+   * What tells the server which framework to use. Without either, it assumes
+   * React Native, so a NitroUI app would never be listed or recorded.
+   */
+  private projectArgs(): { projectPath?: string; framework?: TraceSiftFramework } {
+    const { projectPath, setup } = this.state.run;
+    return { ...(projectPath ? { projectPath } : {}), ...(setup?.framework ? { framework: setup.framework } : {}) };
+  }
+
+  /** The attribute goes on this measurement only, so it never leaks onto uploads or other surfaces. */
+  private withFramework(framework: TraceSiftFramework | undefined, measure: () => void) {
+    if (!framework) return measure();
+    const previous = getUiTelemetryAttributes().framework;
+    setUiTelemetryContext({ framework });
+    measure();
+    setUiTelemetryContext({ framework: previous });
+  }
+
+  /** The apps that can be recorded, over either route, and which of them Start would record. */
+  loadReactNativeTargets = async (): Promise<void> => {
     if (this.disposed || this.state.capture.loadingTargets) return;
     this.captureUpdate({ loadingTargets: true, targetsError: "" });
     const startedAt = performance.now();
+    const args = this.projectArgs();
+    // The project or its framework can arrive while a listing is in flight; that answer is then for the wrong app.
+    const stale = () => JSON.stringify(args) !== JSON.stringify(this.projectArgs());
     try {
-      const listed = traceSiftRnTargetsSchema.safeParse(
-        await this.captureTool("mobile_tracesift_list_react_native_targets", {}, "TraceSift could not list the React Native apps."));
-      if (this.disposed) return;
-      if (!listed.success) throw new Error("TraceSift returned an invalid React Native target list.");
-      recordUiTiming("ui.tracesift.capture_rn_targets", performance.now() - startedAt);
-      const { targets, metro = "" } = listed.data;
+      const result = await this.captureTool("mobile_tracesift_list_react_native_targets", args, "TraceSift could not list the running apps.");
+      if (this.disposed || stale()) return;
+      const listed = traceSiftRnTargetsSchema.safeParse(result);
+      if (!listed.success) throw new Error("TraceSift returned an invalid target list.");
+      const { targets, metro = "", profilerPort } = listed.data;
+      const framework: TraceSiftFramework = listed.data.platform === "nitro" ? "nitro" : "react-native";
+      this.withFramework(framework, () => recordUiTiming("ui.tracesift.capture_rn_targets", performance.now() - startedAt));
       // Keep the person's own choice when the app they picked is still there;
       // otherwise fall in behind the one the CLI would pick on its own.
       const kept = targets.some(target => target.id === this.state.capture.targetId) ? this.state.capture.targetId : "";
-      this.captureUpdate({ targets, metro, targetsError: "", targetId: kept || targets.find(target => target.recommended)?.id || targets[0]?.id || "" });
+      this.captureUpdate({ targets, metro, profilerPort, framework, listedProject: args.projectPath ?? "", targetsError: "", targetId: kept || targets.find(target => target.recommended)?.id || targets[0]?.id || "" });
     } catch (error) {
-      countUiEvent("ui.tracesift.capture_rn_targets_failed");
+      if (this.disposed || stale()) return;
+      this.withFramework(args.framework, () => countUiEvent("ui.tracesift.capture_rn_targets_failed"));
       captureUiError(error, "tracesift.capture");
-      if (!this.disposed) this.captureUpdate({ targets: [], targetsError: error instanceof Error ? error.message : "TraceSift could not list the React Native apps." });
-    } finally { if (!this.disposed) this.captureUpdate({ loadingTargets: false }); }
+      this.captureUpdate({ targets: [], targetsError: error instanceof Error ? error.message : "TraceSift could not list the running apps." });
+    } finally {
+      if (!this.disposed) {
+        this.captureUpdate({ loadingTargets: false });
+        if (stale()) await this.loadReactNativeTargets();
+      }
+    }
   };
 
   setCaptureTarget = (targetId: string) => { this.captureUpdate({ targetId, error: "" }); };
@@ -821,20 +865,26 @@ export class TraceSiftController {
   startReactNativeCapture = async () => {
     if (this.disposed || this.state.capture.step !== "idle" || this.state.capture.source !== "rn") return;
     if (!this.state.capture.targets.length) {
-      this.captureUpdate({ error: "No React Native app found, over Metro or from a profiling build. Start the app, then refresh." });
+      const { framework, profilerPort } = this.state.capture;
+      this.captureUpdate({ error: framework === "nitro"
+        ? `No NitroUI app dialled in on profiler port ${profilerPort ?? 8089}. Start the profiling build, then refresh.`
+        : "No React Native app found, over Metro or from a profiling build. Start the app, then refresh." });
       return;
     }
     const { targetId } = this.state.capture;
-    this.captureUpdate({ source: "rn", step: "starting", error: "" });
+    this.captureUpdate({ source: "rn", step: "starting", error: "", note: "" });
     const startedAt = performance.now();
+    const framework = this.state.capture.framework;
     try {
-      await this.captureTool("mobile_tracesift_record_react_native", targetId ? { targetId } : {}, "TraceSift could not start recording.");
+      const result = await this.captureTool("mobile_tracesift_record_react_native", { ...(targetId ? { targetId } : {}), ...this.projectArgs() }, "TraceSift could not start recording.") as { note?: unknown } | undefined;
       if (this.disposed) return;
-      recordUiTiming("ui.tracesift.capture_rn_start", performance.now() - startedAt);
-      countUiEvent("ui.tracesift.capture_rn_start");
-      this.captureUpdate({ step: "recording" });
+      this.withFramework(framework, () => {
+        recordUiTiming("ui.tracesift.capture_rn_start", performance.now() - startedAt);
+        countUiEvent("ui.tracesift.capture_rn_start");
+      });
+      this.captureUpdate({ step: "recording", note: typeof result?.note === "string" ? result.note : "" });
     } catch (error) {
-      countUiEvent("ui.tracesift.capture_rn_start_failed");
+      this.withFramework(framework, () => countUiEvent("ui.tracesift.capture_rn_start_failed"));
       captureUiError(error, "tracesift.capture");
       if (!this.disposed) this.captureUpdate({ step: "idle", error: error instanceof Error ? error.message : "TraceSift could not start recording." });
     }
@@ -884,15 +934,26 @@ export class TraceSiftController {
     this.runUpdate({ checking: true, error: "" });
     const startedAt = performance.now();
     try {
-      const setup = await this.captureTool("mobile_tracesift_profiler_setup", { projectPath }, "The project could not be checked.") as { installed?: unknown; outdated?: unknown; command?: unknown; platforms?: unknown } | undefined;
+      const setup = await this.captureTool("mobile_tracesift_profiler_setup", { projectPath }, "The project could not be checked.") as { installed?: unknown; outdated?: unknown; command?: unknown; platforms?: unknown; framework?: unknown; entryImported?: unknown } | undefined;
       if (this.disposed || projectPath !== this.state.run.projectPath) return;
       if (typeof setup?.installed !== "boolean" || typeof setup.command !== "string" || !Array.isArray(setup.platforms)) throw new Error("TraceSift returned an invalid project check.");
       const platforms = setup.platforms.filter((value): value is "ios" | "android" => value === "ios" || value === "android");
-      this.runUpdate({ setup: { installed: setup.installed, outdated: setup.outdated === true, command: setup.command, platforms } });
+      const framework = traceSiftFrameworkSchema.safeParse(setup.framework).data;
+      this.runUpdate({ setup: {
+        installed: setup.installed, outdated: setup.outdated === true, command: setup.command, platforms,
+        ...(framework ? { framework } : {}),
+        ...(typeof setup.entryImported === "boolean" ? { entryImported: setup.entryImported } : {}),
+      } });
+      // Apps listed before the project was known, or for another one, may be the wrong framework's.
+      const { capture } = this.state;
+      if (framework && capture.step === "idle" && (framework !== capture.framework || (capture.listedProject && capture.listedProject !== projectPath))) {
+        this.captureUpdate({ targets: [], targetId: "", metro: "", profilerPort: undefined, framework, error: "" });
+        void this.loadReactNativeTargets();
+      }
       if (setup.installed) await this.loadRunTargets(platforms);
-      recordUiTiming("ui.tracesift.run_check", performance.now() - startedAt);
+      this.withFramework(framework, () => recordUiTiming("ui.tracesift.run_check", performance.now() - startedAt));
     } catch (error) {
-      countUiEvent("ui.tracesift.run_check_failed");
+      this.withFramework(this.state.run.setup?.framework, () => countUiEvent("ui.tracesift.run_check_failed"));
       captureUiError(error, "tracesift.run");
       if (!this.disposed) this.runUpdate({ setup: undefined, targets: [], error: error instanceof Error ? error.message : "The project could not be checked." });
     } finally { if (!this.disposed) this.runUpdate({ checking: false }); }
@@ -933,14 +994,16 @@ export class TraceSiftController {
     this.runUpdate({ installing: true, error: "" });
     const startedAt = performance.now();
     try {
-      await this.captureTool("mobile_tracesift_install_profiler", { projectPath }, "The profiler package could not be installed.");
+      await this.captureTool("mobile_tracesift_install_profiler", this.projectArgs(), "The profiler package could not be installed.");
       if (this.disposed) return;
-      recordUiTiming("ui.tracesift.run_install", performance.now() - startedAt);
-      countUiEvent("ui.tracesift.run_install");
+      this.withFramework(setup.framework, () => {
+        recordUiTiming("ui.tracesift.run_install", performance.now() - startedAt);
+        countUiEvent("ui.tracesift.run_install");
+      });
       this.runUpdate({ installing: false });
       await this.checkRun();
     } catch (error) {
-      countUiEvent("ui.tracesift.run_install_failed");
+      this.withFramework(setup.framework, () => countUiEvent("ui.tracesift.run_install_failed"));
       // Command output is useful in the local panel but must not become telemetry.
       captureUiError(new Error("TraceSift profiler install failed."), "tracesift.run");
       if (!this.disposed) this.runUpdate({ installing: false, error: error instanceof Error ? error.message : "The install failed. Run the command in a terminal instead." });
@@ -966,15 +1029,16 @@ export class TraceSiftController {
     const generation = ++this.reconnectGeneration;
     this.runUpdate({ open: false, building: target, error: "", notice: "" });
     this.buildStartedAt = performance.now();
+    const framework = this.buildFramework = this.state.run.setup?.framework;
     try {
       const result = await this.captureTool("mobile_tracesift_profile_build",
-        { projectPath, platform: target.platform, ...(target.id ? { device: target.id } : {}) }, "The profiling build could not start.") as { runId?: unknown } | undefined;
+        { ...this.projectArgs(), platform: target.platform, ...(target.id ? { device: target.id } : {}) }, "The profiling build could not start.") as { runId?: unknown } | undefined;
       if (this.disposed) return;
       if (typeof result?.runId !== "string") throw new Error("TraceSift did not return a build ID.");
       this.buildRunId = result.runId;
       void this.pollBuild(generation);
     } catch (error) {
-      countUiEvent("ui.tracesift.run_build_failed");
+      this.withFramework(framework, () => countUiEvent("ui.tracesift.run_build_failed"));
       captureUiError(new Error("TraceSift profiling build failed."), "tracesift.run");
       if (!this.disposed) this.runUpdate({ building: undefined, error: error instanceof Error ? error.message : "The profiling build failed." });
     }
@@ -991,15 +1055,17 @@ export class TraceSiftController {
       }
       if (result?.status === "failed" || result?.status === "idle") {
         this.buildRunId = undefined;
-        countUiEvent("ui.tracesift.run_build_failed");
+        this.withFramework(this.buildFramework, () => countUiEvent("ui.tracesift.run_build_failed"));
         captureUiError(new Error("TraceSift profiling build failed."), "tracesift.run");
         this.runUpdate({ building: undefined, error: typeof result.error === "string" ? result.error : "The profiling build ended without launching the app." });
         return;
       }
       if (result?.status !== "completed") throw new Error("TraceSift returned an invalid build status.");
       this.buildRunId = undefined;
-      recordUiTiming("ui.tracesift.run_build", performance.now() - this.buildStartedAt);
-      countUiEvent("ui.tracesift.run_build");
+      this.withFramework(this.buildFramework, () => {
+        recordUiTiming("ui.tracesift.run_build", performance.now() - this.buildStartedAt);
+        countUiEvent("ui.tracesift.run_build");
+      });
       const target = this.state.run.building;
       this.runUpdate({ building: undefined, notice: `Launched on ${target?.name ?? "the device"}. Use the app, then press Start profile when it appears below.`, error: "" });
       void this.refreshAfterBuild(generation);
@@ -1064,19 +1130,22 @@ export class TraceSiftController {
     this.captureUpdate({ step: "stopping", error: "" });
     const startedAt = performance.now();
     let path: string | undefined;
+    const framework = this.state.capture.source === "rn" ? this.state.capture.framework : undefined;
     try {
       const capture = traceSiftCaptureSchema.shape.capture.unwrap()
         .safeParse(await this.captureTool("mobile_tracesift_stop_recording", {}, "TraceSift could not stop the recording."));
       if (this.disposed) return;
       if (!capture.success) throw new Error("TraceSift returned an invalid recording result.");
-      recordUiTiming("ui.tracesift.capture_stop", performance.now() - startedAt);
-      countUiEvent("ui.tracesift.capture_stop");
+      this.withFramework(framework, () => {
+        recordUiTiming("ui.tracesift.capture_stop", performance.now() - startedAt);
+        countUiEvent("ui.tracesift.capture_stop");
+      });
       path = capture.data.path;
       // Chrome keeps the browser, and with it the sign-in worth reusing. React
       // Native launched nothing, so there is nothing to return to.
-      this.captureUpdate({ step: this.state.capture.source === "rn" ? "idle" : "launched" });
+      this.captureUpdate({ step: this.state.capture.source === "rn" ? "idle" : "launched", note: "" });
     } catch (error) {
-      countUiEvent("ui.tracesift.capture_stop_failed");
+      this.withFramework(framework, () => countUiEvent("ui.tracesift.capture_stop_failed"));
       captureUiError(error, "tracesift.capture");
       if (!this.disposed) this.captureUpdate({ step: "recording", error: error instanceof Error ? error.message : "TraceSift could not stop the recording." });
       return;
