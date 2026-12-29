@@ -3,7 +3,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { errorMessage } from "@mobile-dev/shared/protocol.ts";
-import { TRACESIFT_URI, traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftHandoffSchema, traceSiftMetroUrlSchema, traceSiftProfileInputSchema, traceSiftReactCardSchema, traceSiftRnTargetsSchema, traceSiftSetupActionResultSchema, traceSiftSetupReasonSchema, traceSiftTaskCardSchema, traceSiftVersionFields } from "@mobile-dev/shared/tracesift.ts";
+import { TRACESIFT_URI, traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftFrameworkSchema, traceSiftHandoffSchema, traceSiftMetroUrlSchema, traceSiftProfileInputSchema, traceSiftReactCardSchema, traceSiftRnTargetsSchema, traceSiftSetupActionResultSchema, traceSiftSetupReasonSchema, traceSiftTaskCardSchema, traceSiftVersionFields } from "@mobile-dev/shared/tracesift.ts";
 import { TRACESIFT_MIN_VERSION, TRACESIFT_VERSION, traceSiftVersionState } from "@mobile-dev/shared/tracesift-version.ts";
 import { gzip as gzipCallback } from "node:zlib";
 import { randomUUID } from "node:crypto";
@@ -316,7 +316,7 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
     title: "Check whether a project carries the TraceSift profiler",
     description: "Report whether the chosen React Native project already has @callstack/tracesift-profiler installed (the check `tracesift profile build` makes), which platforms it has, and the exact install command for its package manager. Reads the project folder only.",
     inputSchema: { projectPath: z.string().min(1).max(4096) },
-    outputSchema: { installed: z.boolean(), manager: z.enum(["npm", "yarn", "pnpm", "bun"]), command: z.string(), platforms: z.array(z.enum(["ios", "android"])), version: z.string().optional(), outdated: z.boolean().optional() },
+    outputSchema: { framework: traceSiftFrameworkSchema, entryImported: z.boolean().optional(), installed: z.boolean(), manager: z.enum(["npm", "yarn", "pnpm", "bun"]), command: z.string(), platforms: z.array(z.enum(["ios", "android"])), version: z.string().optional(), outdated: z.boolean().optional() },
     annotations: read,
     _meta: { ui: { visibility } },
   }, async ({ projectPath }, context) => {

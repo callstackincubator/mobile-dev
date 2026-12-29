@@ -3,12 +3,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { chmod, copyFile, mkdir, readFile as readFileAsync, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { traceSiftAnalysisSchema, traceSiftHandoffSchema, traceSiftRnTargetsSchema, type TraceSiftAnalysis, type TraceSiftCapture, type TraceSiftProfileType, type TraceSiftReactHandoff, type TraceSiftSetupReason, type TraceSiftRnTargets, type TraceSiftTaskHandoff } from "@mobile-dev/shared/tracesift.ts";
+import { traceSiftAnalysisSchema, traceSiftCliPlatform, traceSiftHandoffSchema, traceSiftRnTargetsSchema, type TraceSiftAnalysis, type TraceSiftCapture, type TraceSiftFramework, type TraceSiftProfileType, type TraceSiftReactHandoff, type TraceSiftSetupReason, type TraceSiftRnTargets, type TraceSiftTaskHandoff } from "@mobile-dev/shared/tracesift.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
-import { compareVersions, isVersion, TRACESIFT_VERSION, traceSiftTargetVersion } from "@mobile-dev/shared/tracesift-version.ts";
+import { compareVersions, isVersion, NITRO_UPDATE_REQUIRED_MESSAGE, TRACESIFT_VERSION, traceSiftTargetVersion } from "@mobile-dev/shared/tracesift-version.ts";
 import { nodeExecutable } from "./node-runtime.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
@@ -139,6 +139,10 @@ function cliFailure(diagnostics: string, output: string, code: number | null, fa
   if (/unknown command/i.test(said)) {
     return new TraceSiftError("This TraceSift cannot record. Update @callstack/tracesift, run `tracesift init`, and retry.", "version");
   }
+  // A CLI older than NitroUI support names only the platforms it knows.
+  if (/(use --platform rn to record|supports --platform android or ios|unknown option '?--os\b)/i.test(said) && !/nitro/i.test(said)) {
+    return new TraceSiftError(NITRO_UPDATE_REQUIRED_MESSAGE, "version");
+  }
   if (/unknown option '?-{0,2}(platform|metro|target-id)'?/i.test(said)) {
     return new TraceSiftError(`This TraceSift cannot record React Native. Update @callstack/tracesift to ${TRACESIFT_VERSION} or newer (or point TRACE_SIFT_COMMAND at a newer build), run \`tracesift init\`, and retry.`, "version");
   }
@@ -164,11 +168,35 @@ async function detectManager(present: (path: string) => Promise<boolean>): Promi
 }
 
 const PROFILER_PACKAGE = "@callstack/tracesift-profiler";
-const PROFILER_INSTALL_SPEC = `${PROFILER_PACKAGE}@${TRACESIFT_VERSION}`;
+const NITRO_PROFILER_PACKAGE = "@callstack/tracesift-profiler-nitro";
+const profilerPackage = (framework: TraceSiftFramework) => framework === "nitro" ? NITRO_PROFILER_PACKAGE : PROFILER_PACKAGE;
 
-function profilerInstallArgs(manager: PackageManager, source = PROFILER_INSTALL_SPEC) {
-  const flag = manager === "yarn" || manager === "bun" ? "--dev" : "--save-dev";
-  return [manager === "npm" ? "install" : "add", flag, source];
+/** NitroUI links native modules only from `dependencies`, so its profiler is not a dev dependency. */
+function profilerInstallArgs(manager: PackageManager, source: string, framework: TraceSiftFramework) {
+  const verb = manager === "npm" ? "install" : "add";
+  if (framework === "nitro") return [verb, ...(manager === "npm" ? ["--save"] : []), source];
+  return [verb, manager === "yarn" || manager === "bun" ? "--dev" : "--save-dev", source];
+}
+
+/** The packages a scaffolded NitroUI app depends on; `nitro-ui-cli` provides the `nitro-ui` command. */
+const NITRO_APP_PACKAGES = ["nitro-ui-cli", "nitro-ui-core"];
+const ENTRY_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js"];
+const NITRO_PROFILER_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])@callstack\/tracesift-profiler-nitro\1/;
+const NITRO_MISSING_PROJECT_NOTE = "No project folder is chosen, so a NitroUI release build cannot be symbolicated. Choose the app's project folder and record again.";
+
+/** Whether the app's entry file, found as `tracesift profile build` finds it, imports the NitroUI profiler. */
+async function nitroEntryImported(root: string) {
+  const configured = await readFileAsync(join(root, "app.json"), "utf8")
+    .then(text => (JSON.parse(text) as { entry?: unknown }).entry).catch(() => undefined);
+  for (const base of typeof configured === "string" && configured ? [configured] : ["src/index", "index"]) {
+    const candidates = ENTRY_EXTENSIONS.some(extension => base.endsWith(extension))
+      ? [base] : [base, ...ENTRY_EXTENSIONS.map(extension => base + extension)];
+    for (const candidate of candidates) {
+      const source = await readFileAsync(resolve(root, candidate), "utf8").catch(() => undefined);
+      if (source !== undefined) return NITRO_PROFILER_IMPORT.test(source);
+    }
+  }
+  return false;
 }
 
 /** CocoaPods can retain a lockfile entry after its generated project points at an old package. */
@@ -836,14 +864,19 @@ export class TraceSiftClient {
    * silent choice from disagreeing, and a TraceSift too old to know
    * `--platform` says so here rather than when someone presses Start.
    */
-  async reactNativeTargets(metro?: string, signal?: AbortSignal): Promise<TraceSiftRnTargets> {
-    const body = await this.runCommandJson(["record", "targets", "--platform", "rn", "--json",
-      ...(metro ? ["--metro", metro] : [])], {
-      timeoutMs: RECORD_TARGETS_TIMEOUT_MS, signal,
-      cancelled: "Listing the React Native apps was cancelled.",
-      timedOut: "No React Native app answered within 30 seconds.",
+  async reactNativeTargets(metro?: string, signal?: AbortSignal,
+    options: { framework?: TraceSiftFramework; projectPath?: string } = {}): Promise<TraceSiftRnTargets> {
+    const framework = options.framework ?? "react-native";
+    const nitro = framework === "nitro";
+    const name = nitro ? "NitroUI" : "React Native";
+    const cwd = nitro ? await this.recordingDirectory(options.projectPath) : undefined;
+    const body = await this.runCommandJson(["record", "targets", "--platform", traceSiftCliPlatform(framework), "--json",
+      ...(metro && !nitro ? ["--metro", metro] : [])], {
+      timeoutMs: RECORD_TARGETS_TIMEOUT_MS, signal, ...(cwd ? { cwd } : {}),
+      cancelled: `Listing the ${name} apps was cancelled.`,
+      timedOut: `No ${name} app answered within 30 seconds.`,
       missing: "TraceSift is not installed or could not run `tracesift record`.",
-      failed: code => `TraceSift could not list the React Native apps (exit code ${code}).`,
+      failed: code => `TraceSift could not list the ${name} apps (exit code ${code}).`,
     });
     // The CLI reads these off a running app, so bound them before zod sees them.
     const reported = body as Record<string, unknown>;
@@ -871,13 +904,18 @@ export class TraceSiftClient {
         }];
       }),
     });
-    if (!parsed.success) throw new TraceSiftError("TraceSift returned an invalid React Native target list.", "response");
+    if (!parsed.success) throw new TraceSiftError(`TraceSift returned an invalid ${name} target list.`, "response");
     // An old CLI never lists a release build, so an empty list is where it shows.
     if (!parsed.data.targets.length) {
       const hint = await this.staleCliHint();
       if (hint) throw new TraceSiftError(hint, "version");
     }
     return parsed.data;
+  }
+
+  /** The folder a recording runs in: release source maps are read relative to it. */
+  private async recordingDirectory(projectPath?: string) {
+    return projectPath ? this.projectRoot(projectPath) : this.readProject().catch(() => undefined);
   }
 
   /**
@@ -889,13 +927,16 @@ export class TraceSiftClient {
    * reason the Chrome path forces it: the trace must land as a file `analyze`
    * can take by path even while a TraceSift service is running.
    */
-  async startReactNativeRecording(options: { metro?: string; targetId?: string; projectPath?: string } = {}, signal?: AbortSignal) {
-    // A release build has no Metro to serve a source map, so the CLI reads the
-    // Gradle one relative to its working directory: the app's project, not ours.
-    const cwd = options.projectPath ? await this.projectRoot(options.projectPath) : await this.readProject().catch(() => undefined);
+  async startReactNativeRecording(options: { framework?: TraceSiftFramework; metro?: string; targetId?: string; projectPath?: string } = {}, signal?: AbortSignal): Promise<{ note?: string }> {
+    const framework = options.framework ?? "react-native";
+    const nitro = framework === "nitro";
+    // A release build has no dev server to serve a source map, so the CLI reads
+    // the build's one relative to its working directory: the app's project, not
+    // ours. The recorder it detaches inherits that directory.
+    const cwd = await this.recordingDirectory(options.projectPath);
     try {
-      await this.runCommand(["record", "start", "--platform", "rn", "--sink", "local",
-        ...(options.metro ? ["--metro", options.metro] : []),
+      await this.runCommand(["record", "start", "--platform", traceSiftCliPlatform(framework), "--sink", "local",
+        ...(options.metro && !nitro ? ["--metro", options.metro] : []),
         ...(options.targetId ? ["--target-id", options.targetId] : [])], {
         timeoutMs: RECORD_START_TIMEOUT_MS, signal, ...(cwd ? { cwd } : {}),
         cancelled: "Starting the recording was cancelled.",
@@ -904,12 +945,24 @@ export class TraceSiftClient {
         failed: code => `TraceSift could not start recording (exit code ${code}).`,
       });
       this.recordingProject = cwd;
+      return nitro && !cwd ? { note: NITRO_MISSING_PROJECT_NOTE } : {};
     } catch (error) {
       if (signal?.aborted || (error instanceof TraceSiftError && error.kind === "version")) throw error;
       const hint = await this.staleCliHint();
       if (hint) throw new TraceSiftError(hint, "version");
       throw error;
     }
+  }
+
+  /** NitroUI when the project has its CLI and `app.json`, or depends on it; React Native otherwise. */
+  async detectFramework(projectPath: string): Promise<TraceSiftFramework> {
+    const present = (path: string) => stat(join(projectPath, path)).then(() => true, () => false);
+    if (await present(join("node_modules", ".bin", "nitro-ui")) && await present("app.json")) return "nitro";
+    const manifest = await readFileAsync(join(projectPath, "package.json"), "utf8")
+      .then(text => JSON.parse(text) as { dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown> } | null)
+      .catch(() => undefined);
+    const dependencies = { ...manifest?.dependencies, ...manifest?.devDependencies };
+    return NITRO_APP_PACKAGES.some(name => name in dependencies) ? "nitro" : "react-native";
   }
 
   /**
@@ -921,26 +974,34 @@ export class TraceSiftClient {
    * Native linking (pod install, autolinking) is left to the build, which
    * redoes it itself and needs no confirmation.
    */
-  async profilerSetup(projectPath: string): Promise<{ installed: boolean; manager: PackageManager; command: string; platforms: ("ios" | "android")[]; version?: string; outdated: boolean }> {
+  async profilerSetup(projectPath: string, requested?: TraceSiftFramework): Promise<{ framework: TraceSiftFramework; installed: boolean; manager: PackageManager; command: string; platforms: ("ios" | "android")[]; version?: string; outdated: boolean; entryImported?: boolean }> {
     const root = await this.projectRoot(projectPath);
     const present = (path: string) => stat(join(root, path)).then(() => true, () => false);
     const manager = await detectManager(present);
-    const version = await readFileAsync(join(root, "node_modules", "@callstack", "tracesift-profiler", "package.json"), "utf8")
+    const framework = requested ?? await this.detectFramework(root);
+    const name = profilerPackage(framework);
+    const installedPath = join("node_modules", ...name.split("/"));
+    const version = await readFileAsync(join(root, installedPath, "package.json"), "utf8")
       .then(text => (JSON.parse(text) as { version?: unknown }).version).catch(() => undefined);
     const cli = (await this.installedCli()).installedVersion;
+    // `nitro-ui` generates both native projects, so there is nothing to look for.
+    const platforms: ("ios" | "android")[] = framework === "nitro" ? ["ios", "android"]
+      : [...(await present(join("ios", "Podfile")) ? ["ios" as const] : []), ...(await present(join("android", "gradlew")) ? ["android" as const] : [])];
     return {
-      installed: await present(join("node_modules", "@callstack", "tracesift-profiler")),
+      framework,
+      installed: await present(installedPath),
       ...(isVersion(version) ? { version } : {}),
       outdated: isVersion(version) && cli !== undefined && compareVersions(version, cli) < 0,
-      manager, command: `${manager} ${profilerInstallArgs(manager, this.profilerSpec(cli)).join(" ")}`,
-      platforms: [...(await present(join("ios", "Podfile")) ? ["ios" as const] : []), ...(await present(join("android", "gradlew")) ? ["android" as const] : [])],
+      manager, command: `${manager} ${profilerInstallArgs(manager, this.profilerSpec(framework, cli), framework).join(" ")}`,
+      platforms,
+      ...(framework === "nitro" ? { entryImported: await nitroEntryImported(root) } : {}),
     };
   }
 
   /** The profiler matching a newer published CLI, so reinstalling it clears the outdated flag. */
-  private profilerSpec(cli?: string) {
-    return !process.env.TRACE_SIFT_COMMAND && cli && compareVersions(cli, TRACESIFT_VERSION) > 0
-      ? `${PROFILER_PACKAGE}@${cli}` : PROFILER_INSTALL_SPEC;
+  private profilerSpec(framework: TraceSiftFramework, cli?: string) {
+    const version = !process.env.TRACE_SIFT_COMMAND && cli && compareVersions(cli, TRACESIFT_VERSION) > 0 ? cli : TRACESIFT_VERSION;
+    return `${profilerPackage(framework)}@${version}`;
   }
 
   private async projectRoot(path: string) {
@@ -948,14 +1009,15 @@ export class TraceSiftClient {
     if (!directory?.isDirectory()) throw new TraceSiftError("That project folder does not exist.", "request");
     const root = await realpath(path);
     if (!await stat(join(root, "package.json")).then(() => true, () => false)) {
-      throw new TraceSiftError("That folder has no package.json. Choose the root of a React Native app.", "request");
+      throw new TraceSiftError("That folder has no package.json. Choose the root of a React Native or NitroUI app.", "request");
     }
     return root;
   }
 
   /** Run the package manager's own add command in the project: the one the panel displays. */
-  async installProfiler(projectPath: string, signal?: AbortSignal, packagePath?: string) {
-    const { manager } = await this.profilerSetup(projectPath);
+  async installProfiler(projectPath: string, signal?: AbortSignal, packagePath?: string, requested?: TraceSiftFramework) {
+    const { manager, framework } = await this.profilerSetup(projectPath, requested);
+    const name = profilerPackage(framework);
     let source: string | undefined;
     if (packagePath) {
       const directory = await stat(packagePath).catch(() => undefined);
@@ -964,10 +1026,10 @@ export class TraceSiftClient {
       let manifest: { name?: unknown };
       try { manifest = JSON.parse(await readFileAsync(join(source, "package.json"), "utf8")) as { name?: unknown }; }
       catch { throw new TraceSiftError("The local profiler package has no valid package.json.", "request"); }
-      if (manifest.name !== PROFILER_PACKAGE) throw new TraceSiftError(`The local folder is not ${PROFILER_PACKAGE}.`, "request");
+      if (manifest.name !== name) throw new TraceSiftError(`The local folder is not ${name}.`, "request");
     }
-    source ??= this.profilerSpec((await this.installedCli()).installedVersion);
-    await this.runSetupCommand(manager, profilerInstallArgs(manager, source), "Installing the profiler package", signal, process.env, await this.projectRoot(projectPath));
+    source ??= this.profilerSpec(framework, (await this.installedCli()).installedVersion);
+    await this.runSetupCommand(manager, profilerInstallArgs(manager, source, framework), "Installing the profiler package", signal, process.env, await this.projectRoot(projectPath));
   }
 
   /** What `tracesift profile devices` can build for, parsed from its one-row-per-device output. */
@@ -989,14 +1051,19 @@ export class TraceSiftClient {
    * Run in the app's own directory because that is how the CLI finds the
    * project. The CLI streams Gradle and xcodebuild output on stdout, which is
    * returned as a bounded tail: a failing build's useful line is the last one.
+   * NitroUI is its own `--platform`, so the OS goes in `--os`, and it has no pods.
    */
-  async profileBuild(options: { projectPath: string; platform: "ios" | "android"; device?: string }, signal?: AbortSignal): Promise<{ log: string }> {
+  async profileBuild(options: { projectPath: string; platform: "ios" | "android"; device?: string; framework?: TraceSiftFramework }, signal?: AbortSignal): Promise<{ log: string }> {
     const cwd = await this.projectRoot(options.projectPath);
-    const args = ["profile", "build", "--platform", options.platform, ...(options.device ? ["--device", options.device] : [])];
+    const nitro = options.framework === "nitro";
+    const args = ["profile", "build", "--platform", ...(nitro ? ["nitro", "--os", options.platform] : [options.platform]),
+      ...(options.device ? ["--device", options.device] : [])];
     try {
       // Desktop hosts often launch without the login shell's CocoaPods/Ruby paths.
       const iosPath = options.platform === "ios" ? [dirname(nodeExecutable()), join(homedir(), ".rbenv/shims"), join(homedir(), ".rbenv/bin"), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? ""].join(delimiter) : process.env.PATH;
-      if (options.platform === "ios") {
+      // `nitro-ui` is a Bun script.
+      const buildPath = nitro ? [iosPath ?? "", join(homedir(), ".bun/bin"), "/opt/homebrew/bin", "/usr/local/bin"].join(delimiter) : iosPath;
+      if (options.platform === "ios" && !nitro) {
         const profiler = await stat(join(cwd, "node_modules", "@callstack", "tracesift-profiler")).catch(() => undefined);
         const podfile = await stat(join(cwd, "ios", "Podfile")).catch(() => undefined);
         const rootGemfile = await stat(join(cwd, "Gemfile")).catch(() => undefined);
@@ -1012,7 +1079,7 @@ export class TraceSiftClient {
       }
       const output = await this.runCommand(args, {
         timeoutMs: PROFILE_BUILD_TIMEOUT_MS, signal, cwd, maxOutputTail: true,
-        ...(iosPath ? { env: { PATH: iosPath } } : {}),
+        ...(buildPath ? { env: { PATH: buildPath } } : {}),
         cancelled: "The build was cancelled.", timedOut: "The build did not finish within 30 minutes.",
         missing: "TraceSift is not installed or could not run `tracesift profile build`.",
         failed: code => `The profiling build failed (exit code ${code}).`,

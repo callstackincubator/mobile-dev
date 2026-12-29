@@ -592,7 +592,7 @@ test("a project is set up when the profiler package is in its node_modules, and 
   const { mkdir } = await import("node:fs/promises");
   await mkdir(join(root, "ios")); await writeFile(join(root, "ios", "Podfile"), "");
   assert.deepEqual(await client.profilerSetup(root), {
-    installed: false, manager: "yarn", command: "yarn add --dev @callstack/tracesift-profiler@0.8.0", platforms: ["ios"], outdated: false,
+    framework: "react-native", installed: false, manager: "yarn", command: "yarn add --dev @callstack/tracesift-profiler@0.8.0", platforms: ["ios"], outdated: false,
   });
   await assert.rejects(client.installProfiler(root, undefined, join(root, "missing-profiler")), /folder does not exist/);
   const wrongPackage = join(root, "wrong-profiler");
@@ -710,4 +710,99 @@ test("targets parse for React Native with Metro and for NitroUI without it", () 
     assert.equal(traceSiftPlatformFramework(traceSiftCliPlatform(framework)), framework);
   }
   assert.equal(traceSiftCliPlatform("react-native"), "rn");
+});
+
+/** A NitroUI app folder, and a CLI that logs its working directory and arguments. */
+async function nitroProject(t: import("node:test").TestContext, script = "") {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "mobile-dev-nitro-")));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, "app");
+  await mkdir(join(root, "node_modules", ".bin"), { recursive: true });
+  await writeFile(join(root, "node_modules", ".bin", "nitro-ui"), "");
+  await writeFile(join(root, "package.json"), "{}");
+  await writeFile(join(root, "app.json"), "{}");
+  const log = join(home, "calls.txt");
+  const command = await fakeRecorder(home, `printf '%s|%s\\n' "$(pwd -P)" "$*" >> ${JSON.stringify(log)}\n${script}`);
+  const client = new TraceSiftClient(command, home, join(home, "recordings"));
+  const calls = async () => (await readFile(log, "utf8")).trim().split("\n");
+  return { home, root, client, calls };
+}
+
+test("NitroUI targets and recording pass the nitro platform, drop Metro and run in the project", async t => {
+  const { root, client, calls } = await nitroProject(t,
+    `if [ "$2" = targets ]; then printf '%s' '{"apiVersion":1,"platform":"nitro","targets":[{"id":"release:ios","title":"App"}]}'; fi`);
+  const metro = "http://127.0.0.1:8081";
+  const listed = await client.reactNativeTargets(metro, undefined, { framework: "nitro", projectPath: root });
+  assert.equal(listed.platform, "nitro");
+  assert.deepEqual(await client.startReactNativeRecording({ framework: "nitro", metro, targetId: "release:ios", projectPath: root }), {});
+  assert.deepEqual(await calls(), [
+    `${root}|record targets --platform nitro --json`,
+    `${root}|record start --platform nitro --sink local --target-id release:ios`,
+  ]);
+});
+
+test("NitroUI recording without a project folder still runs and says release builds need one", async t => {
+  const { client, calls } = await nitroProject(t);
+  const { note } = await client.startReactNativeRecording({ framework: "nitro" });
+  assert.match(note ?? "", /project folder/);
+  assert.equal((await calls()).length, 1);
+});
+
+test("a TraceSift that predates NitroUI reads as a version to update", async t => {
+  const { client } = await nitroProject(t,
+    `echo 'tracesift: Use --platform rn to record a React Native app.' >&2; exit 1`);
+  await assert.rejects(client.startReactNativeRecording({ framework: "nitro" }), error =>
+    error instanceof TraceSiftError && error.kind === "version" && /NitroUI recording needs TraceSift 0\.8\.0/.test(error.message));
+});
+
+test("a NitroUI profiling build passes the OS and device and never touches CocoaPods", async t => {
+  const { root, client, calls } = await nitroProject(t);
+  await mkdir(join(root, "ios"));
+  await writeFile(join(root, "ios", "Podfile"), "");
+  await mkdir(join(root, "node_modules", "@callstack", "tracesift-profiler"), { recursive: true });
+  (client as unknown as { runSetupCommand: () => Promise<void> }).runSetupCommand = async () => assert.fail("no pod install for NitroUI");
+  await client.profileBuild({ projectPath: root, platform: "ios", framework: "nitro" });
+  await client.profileBuild({ projectPath: root, platform: "android", device: "R5CT", framework: "nitro" });
+  assert.deepEqual(await calls(), [
+    `${root}|profile build --platform nitro --os ios`,
+    `${root}|profile build --platform nitro --os android --device R5CT`,
+  ]);
+});
+
+test("NitroUI is detected from its CLI with app.json or from a dependency", async t => {
+  const { home, root, client } = await nitroProject(t);
+  assert.equal(await client.detectFramework(root), "nitro");
+  await rm(join(root, "app.json"));
+  assert.equal(await client.detectFramework(root), "react-native");
+  await writeFile(join(root, "package.json"), '{"devDependencies":{"nitro-ui-cli":"0.7.0"}}');
+  assert.equal(await client.detectFramework(root), "nitro");
+  await writeFile(join(root, "package.json"), '{"dependencies":{"react-native":"0.84.0"}}');
+  assert.equal(await client.detectFramework(root), "react-native");
+  assert.equal(await client.detectFramework(join(home, "nope")), "react-native");
+});
+
+test("NitroUI setup reports its profiler and entry import, and installs it as a dependency", async t => {
+  const { home, root, client } = await nitroProject(t);
+  assert.deepEqual(await client.profilerSetup(root), {
+    framework: "nitro", installed: false, manager: "npm", command: "npm install --save @callstack/tracesift-profiler-nitro@0.8.0",
+    platforms: ["ios", "android"], outdated: false, entryImported: false,
+  });
+  await mkdir(join(root, "src"));
+  await writeFile(join(root, "src", "index.tsx"), "import '@callstack/tracesift-profiler-nitro'\n");
+  assert.equal((await client.profilerSetup(root)).entryImported, true);
+  await writeFile(join(root, "app.json"), '{"entry":"main"}');
+  await writeFile(join(root, "main.ts"), "// no profiler\n");
+  assert.equal((await client.profilerSetup(root)).entryImported, false);
+
+  let installed: string[] | undefined;
+  (client as unknown as { runSetupCommand: (command: string, args: string[]) => Promise<void> }).runSetupCommand = async (_command, args) => { installed = args; };
+  await client.installProfiler(root);
+  assert.deepEqual(installed, ["install", "--save", "@callstack/tracesift-profiler-nitro@0.8.0"]);
+  const local = join(home, "local");
+  await mkdir(local);
+  await writeFile(join(local, "package.json"), '{"name":"@callstack/tracesift-profiler"}');
+  await assert.rejects(client.installProfiler(root, undefined, local), /not @callstack\/tracesift-profiler-nitro/);
+  await writeFile(join(local, "package.json"), '{"name":"@callstack/tracesift-profiler-nitro"}');
+  await client.installProfiler(root, undefined, local);
+  assert.equal(installed?.at(-1), local);
 });
