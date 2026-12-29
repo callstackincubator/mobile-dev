@@ -25,6 +25,8 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
   const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/" });
   t.after(() => dom.window.close());
   dom.window.eval(built.outputFiles[0].text);
+  let copied = "", copyFails = false;
+  Object.defineProperty(dom.window.navigator, "clipboard", { value: { async writeText(value: string) { if (copyFails) throw new Error("denied"); copied = value; } } });
   let ready = false, installed = false, listFailed = false;
   const calls: { name: string; arguments?: unknown }[] = [];
   const profiles = [{ path: "/saved/profile.json.gz", name: "profile.json.gz", recordedAt: "2026-11-25T08:00:00.000Z", sizeBytes: 100, projectName: "expoapp57" }];
@@ -64,6 +66,16 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
   assert.deepEqual(tabs().map(b => b.textContent?.trim()), ["Capture", "Import", "Profiles"]);
   assert.match(text(), /TraceSift setup/);
   assert.equal(doc.querySelector(".tracesift-inspector"), null);
+  const commandButtons = [...doc.querySelectorAll<HTMLButtonElement>(".tracesift-command-copy")];
+  assert.equal(commandButtons.length, 3);
+  for (const command of commandButtons) {
+    click(command); await settle(); await settle();
+    assert.equal(copied, command.querySelector("code")!.textContent);
+    assert.equal(command.closest(".tracesift-copy-command")!.querySelector('[role="status"]')!.textContent, "Copied");
+  }
+  copyFails = true;
+  click(commandButtons[0]); await settle(); await settle();
+  assert.match(commandButtons[0].closest(".tracesift-copy-command")!.textContent!, /Could not copy/);
   click(tab("Profiles")); await settle();
   assert.match(text(), /Your recorded profiles/);
   assert.equal(doc.querySelector<HTMLButtonElement>(".tracesift-profile-open")!.disabled, true, "list is readable before setup, opening still requires readiness");
@@ -71,7 +83,7 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
   click(tab("Capture")); await settle();
   assert.doesNotMatch(text(), /Recent profiles|profile.json.gz/);
   assert.match(text(), /Install TraceSift profiler/);
-  click(button("Install")); await settle(); await settle();
+  click(doc.querySelector<HTMLButtonElement>('[aria-label="Install TraceSift profiler"]')!); await settle(); await settle();
   assert.doesNotMatch(text(), /Install TraceSift profiler/);
   assert.equal(button("Build & launch").disabled, false);
   click(tab("Import")); await settle();

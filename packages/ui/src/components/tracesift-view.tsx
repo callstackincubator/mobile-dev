@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type DragEvent } from "react";
-import { ChevronRightIcon, CircleDotIcon, FolderOpenIcon, HardDriveIcon, LoaderCircleIcon, MonitorSmartphoneIcon, PlayIcon, RocketIcon, SmartphoneIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, CircleDotIcon, CopyIcon, FolderOpenIcon, HardDriveIcon, LoaderCircleIcon, MonitorSmartphoneIcon, PlayIcon, RocketIcon, SmartphoneIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import type { TraceSiftPanel } from "../tracesift-panel.ts";
 import type { TraceSiftController, TraceSiftRunTarget } from "../tracesift-controller.ts";
 import type { TraceSiftProfileType, TraceSiftRnTarget } from "@mobile-dev/shared/tracesift.ts";
@@ -22,6 +22,24 @@ const modes: { value: WorkMode; title: string; detail: string }[] = [
 ];
 
 type CaptureState = ReturnType<TraceSiftController["getSnapshot"]>["capture"];
+
+function CopyCommand({ command, action }: { command: string; action: { label: string; disabled: boolean; running: boolean; run: () => void } }) {
+  const [status, setStatus] = useState("");
+  return <div className="tracesift-copy-command">
+    <div className="tracesift-command-box">
+    <button type="button" className="tracesift-command-copy" aria-label={`Copy command: ${command}`} title="Copy command" onClick={async () => {
+      try { await navigator.clipboard.writeText(command); setStatus("Copied"); }
+      catch { setStatus("Could not copy. Select the command to copy it manually."); }
+    }}>
+      <code>{command}</code>{status === "Copied" ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+    </button>
+    <button type="button" className="tracesift-command-run" aria-label={action.label} title={action.running ? "Running…" : action.label} disabled={action.disabled} aria-busy={action.running} onClick={action.run}>
+      {action.running ? <LoaderCircleIcon className="tracesift-command-spinner" aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
+    </button>
+    </div>
+    <span className="tracesift-command-status" role="status">{status}</span>
+  </div>;
+}
 
 // A dropped file arrives without a path and the local service reads from disk, so the pane asks the host for its own dialog.
 function UploadPane({ controller, profileType, busy }: { controller: TraceSiftController; profileType: TraceSiftProfileType; busy: boolean }) {
@@ -196,11 +214,7 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
     </div>
     {run.checking && <p className="tracesift-run-progress" role="status"><LoaderCircleIcon className="tracesift-command-spinner" /> Checking the project…</p>}
     {setup && !setup.installed && <div className="tracesift-run-step">
-      <div className="tracesift-run-step-content"><strong>Install TraceSift profiler</strong><small><code>{setup.command}</code></small></div>
-      <Button type="button" variant="outline" size="sm" disabled={busy || working || Boolean(run.building)} onClick={() => void controller.installRunProfiler()}>
-        {run.installing ? <LoaderCircleIcon className="tracesift-command-spinner" /> : <PlayIcon />}
-        {run.installing ? "Installing…" : "Install"}
-      </Button>
+      <div className="tracesift-run-step-content"><strong>Install TraceSift profiler</strong><CopyCommand key={setup.command} command={setup.command} action={{ label: "Install TraceSift profiler", disabled: busy || working || Boolean(run.building), running: run.installing, run: () => { void controller.installRunProfiler(); } }} /></div>
     </div>}
     {run.projectPath && <div className="tracesift-run-step">
       <div className="tracesift-run-step-content"><small>{setup?.installed ? "✓ Profiler installed" : "Install the profiler to build"}</small></div>
@@ -291,11 +305,8 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
     if (next !== "record" && available) void controller.loadRecordedProfiles();
   };
   const controlsDisabled = Boolean(state.setupAction) || state.checkingReadiness || !available;
-  const command = (title: string, text: string, action: "install" | "init", label: string) => <div className="tracesift-setup-command">
-    <div><strong>{title}</strong><code>{text}</code></div>
-    <Button type="button" size="sm" variant="outline" disabled={controlsDisabled} onClick={() => void controller.runSetup(action)}>
-      {state.setupAction === action ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}{label}
-    </Button>
+  const command = (title: string, text: string, action: "install" | "init") => <div className="tracesift-setup-command">
+    <div><strong>{title}</strong><CopyCommand command={text} action={{ label: title, disabled: controlsDisabled, running: state.setupAction === action, run: () => { void controller.runSetup(action); } }} /></div>
   </div>;
   return <main className="tracesift-focus">
     <header className="tracesift-focus-header"><strong>TraceSift</strong>{state.run.projectPath && <><span aria-hidden="true">/</span><span className="tracesift-project-name" title={state.run.projectPath}>{folderName(state.run.projectPath)}</span></>}<span className="tracesift-local"><HardDriveIcon /> Processed locally</span></header>
@@ -309,9 +320,9 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
       {!available && <p className="tracesift-error" role="status">This host cannot call the plugin's TraceSift tools.</p>}
       {available && state.checkingReadiness && <p className="tracesift-muted" role="status">Checking TraceSift setup…</p>}
       {available && setup && <section className="tracesift-focus-setup" aria-label="TraceSift setup">
-        <h2>TraceSift setup</h2><p>{setup.message}</p>
-        {setup.reason === "missing_cli" && command("Install TraceSift", "npm install -g @callstack/tracesift@0.7.0", "install", "Install")}
-        {(setup.reason === "missing_cli" || setup.reason === "needs_init") && command("Initialize service", "tracesift init", "init", "Initialize")}
+        <h2>TraceSift setup</h2><p>{setup.reason === "missing_cli" ? "Install TraceSift, then initialize the service to start recording." : setup.message}</p>
+        {setup.reason === "missing_cli" && command("Install TraceSift", "npm install -g @callstack/tracesift@0.7.0", "install")}
+        {(setup.reason === "missing_cli" || setup.reason === "needs_init") && command("Initialize service", "tracesift init", "init")}
         <div className="tracesift-setup-actions"><Button type="button" size="sm" variant="outline" disabled={controlsDisabled} onClick={() => void controller.checkReadiness()}>Check again</Button><a href="https://github.com/callstackincubator/tracesift#usage" target="_blank" rel="noreferrer">Installation guide ↗</a></div>
       </section>}
       {mode === "record" ? <>

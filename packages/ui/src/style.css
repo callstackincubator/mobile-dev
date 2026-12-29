@@ -395,9 +395,19 @@ html[data-theme="dark"] .tracesift-explorer { color-scheme: dark; }
 .tracesift-focus-setup h2 { font-size: 13px; font-weight: 500; }
 .tracesift-focus-setup p { font-size: 12px; color: var(--muted-foreground); }
 .tracesift-setup-command { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; }
-.tracesift-setup-command > div { min-width: 0; }
+.tracesift-setup-command > div { flex: 1; min-width: 0; }
 .tracesift-setup-command strong { display: block; font-size: 12px; font-weight: 500; }
-.tracesift-setup-command code { display: block; margin-top: 4px; overflow-wrap: anywhere; font-size: 11px; color: var(--muted-foreground); }
+.tracesift-copy-command { margin-top: 6px; min-width: 0; }
+.tracesift-command-box { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 6px; background: var(--muted); color: var(--muted-foreground); overflow: hidden; }
+.tracesift-command-copy { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 7px 9px; text-align: left; }
+.tracesift-command-copy:hover, .tracesift-command-run:not(:disabled):hover { color: var(--foreground); background: var(--accent); }
+.tracesift-command-copy:focus-visible, .tracesift-command-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.tracesift-command-copy code { flex: 1; min-width: 0; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+.tracesift-command-box svg { flex: none; width: 12px; height: 12px; }
+.tracesift-command-run { display: flex; align-self: stretch; align-items: center; justify-content: center; flex: none; width: 32px; border-left: 1px solid var(--border); }
+.tracesift-command-run:disabled { opacity: .4; }
+.tracesift-command-status { display: block; font-size: 11px; color: var(--muted-foreground); }
+.tracesift-command-status:empty { display: none; }
 .tracesift-setup-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 11px; }
 /* The same reading layout is used in the workspace and standalone cards. */
 .tracesift-results { --series-1: light-dark(#536e91, #9aafcb); --series-2: light-dark(#7c7c7c, #b4b4b4); --series-3: light-dark(#747e88, #8e9ba7); --series-4: light-dark(#7c7891, #a5a0b8); --series-5: light-dark(#8c7777, #b5a0a0); --series-6: light-dark(#648080, #91abab); --series-7: light-dark(#8a816a, #b8af99); --series-8: light-dark(#737e93, #a0aabd); }

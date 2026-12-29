@@ -13,13 +13,15 @@ const cpu = { apiVersion: 1, analysisId: "list-scroll", profileType: "cpu", titl
 for (const theme of ["light", "dark"] as Theme[]) {
   test(`TraceSift Focus ${theme}`, { tag: "@visual" }, async ({ openView, server, pageErrors, page }) => {
     const callTool = server.client.callTool.bind(server.client);
+    let ready = false;
     let profiles = [{ path: "/saved/profile-2026-12-29.json.gz", name: "profile-2026-12-29.json.gz", projectName: "social-app", recordedAt: "2026-12-29T09:31:00.000Z", sizeBytes: 123000 }];
     server.client.callTool = async (request, ...options) => {
       const answer = (structuredContent: Record<string, unknown>) => ({ content: [], structuredContent });
       switch (request.name) {
-        case "mobile_tracesift_status": return answer({ apiVersion: 1, status: "ready" });
+        case "mobile_tracesift_status": return answer(ready ? { apiVersion: 1, status: "ready" } : { apiVersion: 1, status: "setup_required", reason: "missing_cli", message: "Install TraceSift." });
         case "mobile_get_tracesift_project": return answer({ path: "/project/social-app" });
-        case "mobile_tracesift_profiler_setup": return answer({ installed: true, command: "", platforms: ["ios", "android"] });
+        case "mobile_tracesift_install_profiler": return answer({});
+        case "mobile_tracesift_profiler_setup": return answer({ installed: ready, command: "npm install --save-dev @callstack/tracesift-profiler@0.7.0", platforms: ["ios", "android"] });
         case "mobile_tracesift_profile_devices": return answer({ devices: [{ kind: "simulator", id: "sim-1", name: "iPhone 17 Pro", note: "booted" }] });
         case "mobile_tracesift_capture_state": return answer({ apiVersion: 1, recording: false });
         case "mobile_tracesift_list_react_native_targets": return answer({ apiVersion: 1, platform: "rn", metro: "", targets: [{ id: "app", title: "social-app", appId: "com.example.social", deviceName: "iPhone 17 Pro", deviceKind: "simulator", transport: "release", port: 8089, recommended: true, supportsMultipleDebuggers: false }] });
@@ -32,6 +34,15 @@ for (const theme of ["light", "dark"] as Theme[]) {
     const { view } = await openView("mobile_open_workspace", { theme });
     await view.locator("#tool-select").click();
     await view.getByRole("option", { name: "TraceSift", exact: true }).click();
+    await expect(view.locator(".tracesift-command-copy")).toHaveCount(3);
+    await expect.soft(view.locator("body")).toHaveScreenshot(`tracesift-setup-${theme}.png`);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect.soft(view.locator("body")).toHaveScreenshot(`tracesift-setup-narrow-${theme}.png`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    ready = true;
+    await view.getByRole("button", { name: "Check again", exact: true }).click();
+    await expect(view.getByRole("heading", { name: "TraceSift setup" })).toHaveCount(0);
+    await view.getByRole("button", { name: "Install TraceSift profiler", exact: true }).click();
     await expect(view.getByRole("button", { name: "Start recording", exact: true })).toBeEnabled();
     await expect(view.getByRole("button", { name: "TraceSift project" })).toContainText("social-app");
     await expect(view.getByText("Recent profiles", { exact: true })).toHaveCount(0);
