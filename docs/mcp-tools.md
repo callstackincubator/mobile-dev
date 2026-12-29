@@ -110,16 +110,21 @@ each exact command. A successful action automatically calls
 fallback because global npm installation can require privileges and a newly
 installed executable may not enter the already-running Codex process's `PATH`.
 
-"Run with TraceSift" builds a profiling build from the panel through four app-only
-tools: `mobile_tracesift_profiler_setup` (read-only: whether
-`@callstack/tracesift-profiler` is in the project's `node_modules`, the same check
+"Run with TraceSift" builds a profiling build from the panel through four tools
+the model can also call. `mobile_tracesift_profiler_setup` is read-only: it reports
+whether the profiler package is in the project's `node_modules`, the same check
 `tracesift profile build` makes, plus the install command for the lockfile's package
-manager), `mobile_tracesift_install_profiler` (that one add command, run in the project
-folder), `mobile_tracesift_profile_devices` (`tracesift profile devices`) and
-`mobile_tracesift_profile_build` (`tracesift profile build --platform <ios|android>
-[--device <id>]` in the project folder). The install and build tools declare destructive
-writes and open-world access, take only a project path, platform and device id, and are
-not visible to the model. The project is the one `mobile_pick_tracesift_project` saved.
+manager. The package is `@callstack/tracesift-profiler` for React Native and
+`@callstack/tracesift-profiler-nitro` for NitroUI, where `entryImported` reports
+whether the app's entry imports it. The other three are
+`mobile_tracesift_install_profiler` (that one add command, run in the project folder),
+`mobile_tracesift_profile_devices` (`tracesift profile devices`) and
+`mobile_tracesift_profile_build`, which runs
+`tracesift profile build --platform <ios|android> [--device <id>]` in the project
+folder, or `--platform nitro --os <ios|android>` for NitroUI, release only. The
+install and build tools declare destructive writes and open-world access. They take a
+project path, platform, device id and framework; the install tool also accepts a local
+`packagePath`. The panel's project is the one `mobile_pick_tracesift_project` saved.
 Progress is a busy state; the build log's tail returns when it ends, and a failure
 returns the CLI's own last `tracesift:` line.
 
@@ -132,15 +137,25 @@ the optional profiling-build flow; an existing-profile analysis and its
 the project selected in the active chat to investigate the hand-off.
 
 The TraceSift panel has **Record** and **Upload** modes. **Record** discovers a
-running React Native app and captures its Hermes CPU profile through
+running React Native or NitroUI app and captures its Hermes CPU profile through
 `mobile_tracesift_list_react_native_targets`,
 `mobile_tracesift_record_react_native`, and `mobile_tracesift_stop_recording`.
-Debug builds need Metro; release and profiling builds use the installed
-`@callstack/tracesift-profiler` package. The optional **Run with TraceSift**
-flow installs that package if needed, then builds, installs, and launches a
-profiling app on a chosen device. A model-initiated recording requires the
-project directory selected in the current chat. The panel's remembered project
-does not substitute for that chat context.
+React Native debug builds need Metro; release and profiling builds use the
+installed `@callstack/tracesift-profiler` package. NitroUI has no Metro: its
+release builds connect to the profiler on port 8089.
+
+The list, record, profiler-setup, install-profiler and profile-build tools take an
+optional `framework` (`auto`, `react-native` or `nitro`; default `auto`). `auto`
+detects the framework from `projectPath` and means `react-native` without one. The
+list and record tools accept `projectPath` for this, and record also runs the CLI
+there so it can read release source maps. A record result carries `note` when the
+recording started but cannot be symbolicated, because a NitroUI app has no chosen
+project folder.
+
+The optional **Run with TraceSift** flow installs that package if needed, then
+builds, installs, and launches a profiling app on a chosen device. A
+model-initiated recording requires the project directory selected in the current
+chat. The panel's remembered project does not substitute for that chat context.
 
 The finished profile is copied into
 `~/Library/Application Support/mobile-dev/tracesift`. **Upload** can analyze

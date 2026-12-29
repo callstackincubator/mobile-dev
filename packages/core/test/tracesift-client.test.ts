@@ -806,3 +806,32 @@ test("NitroUI setup reports its profiler and entry import, and installs it as a 
   await client.installProfiler(root, undefined, local);
   assert.equal(installed?.at(-1), local);
 });
+
+test("NitroUI detection needs app.json beside its CLI and survives an unreadable manifest", async t => {
+  const { root, client } = await nitroProject(t);
+  await writeFile(join(root, "package.json"), "not json");
+  assert.equal(await client.detectFramework(root), "nitro");
+  await rm(join(root, "app.json"));
+  assert.equal(await client.detectFramework(root), "react-native");
+  await writeFile(join(root, "package.json"), "null");
+  assert.equal(await client.detectFramework(root), "react-native");
+  await writeFile(join(root, "package.json"), '{"dependencies":{"nitro-ui-core":"0.7.0"}}');
+  assert.equal(await client.detectFramework(root), "nitro");
+});
+
+test("every package manager adds the NitroUI profiler as a regular dependency", async t => {
+  const { root, client } = await nitroProject(t);
+  for (const [lockfile, command] of [["package-lock.json", "npm install --save"], ["bun.lockb", "bun add"], ["yarn.lock", "yarn add"], ["pnpm-lock.yaml", "pnpm add"]]) {
+    // Each lockfile outranks the ones written before it.
+    await writeFile(join(root, lockfile), "");
+    assert.equal((await client.profilerSetup(root)).command, `${command} @callstack/tracesift-profiler-nitro@0.8.0`);
+  }
+});
+
+test("each way an older CLI refuses NitroUI asks for the update", async t => {
+  for (const said of ["profile build supports --platform android or ios.", "unknown option '--os'"]) {
+    const { root, client } = await nitroProject(t, `cat <<'END' >&2\ntracesift: ${said}\nEND\nexit 1`);
+    await assert.rejects(client.profileBuild({ projectPath: root, platform: "ios", framework: "nitro" }), error =>
+      error instanceof TraceSiftError && error.kind === "version" && /NitroUI recording needs TraceSift 0\.8\.0/.test(error.message), said);
+  }
+});

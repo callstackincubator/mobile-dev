@@ -37,7 +37,8 @@ test("TraceSift passes the project's framework on and describes a NitroUI app wi
     async callServerTool(input: { name: string; arguments: Record<string, unknown> }) {
       calls.push(input);
       const reply = (structuredContent: unknown) => ({ content: [], structuredContent });
-      if (input.name === "mobile_get_tracesift_project") return reply({ path: "/project/nitro" });
+      if (input.name === "mobile_get_tracesift_project") return reply({});
+      if (input.name === "mobile_pick_tracesift_project") return reply({ picked: true, path: "/project/nitro" });
       if (input.name === "mobile_tracesift_profiler_setup") return reply({ framework: "nitro", entryImported: false, installed: false, command: "npm install @callstack/tracesift-profiler-nitro@0.8.0", platforms: ["ios"] });
       if (input.name === "mobile_tracesift_list_react_native_targets") return reply(input.arguments.framework === "nitro"
         ? { apiVersion: 1, platform: "nitro", profilerPort: 9001, targets: connected ? nitroTargets : [] }
@@ -56,6 +57,10 @@ test("TraceSift passes the project's framework on and describes a NitroUI app wi
   await settle();
 
   const lastList = () => calls.filter(call => call.name === "mobile_tracesift_list_react_native_targets").at(-1)?.arguments;
+  // Listed as React Native before a project is known, then again once setup detects NitroUI.
+  assert.deepEqual({ ...lastList() }, {});
+  await mounted.panel.controller.pickRunProject();
+  await settle();
   assert.deepEqual({ ...lastList() }, { projectPath: "/project/nitro", framework: "nitro" });
   assert.deepEqual([...dom.window.document.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["NitroUI", "NitroUI", "NitroUI", "NitroUI"]);
   assert.match(text(), /No NitroUI app dialled in on profiler port 9001\. Check that the app's entry imports @callstack\/tracesift-profiler-nitro/);
