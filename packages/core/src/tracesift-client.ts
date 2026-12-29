@@ -33,6 +33,7 @@ const SETUP_TIMEOUT_MS = 5 * 60_000;
 const SETUP_DIAGNOSTICS_MAX_BYTES = 16_384;
 const REGISTRY_URL = "https://registry.npmjs.org/@callstack/tracesift/latest";
 const REGISTRY_TIMEOUT_MS = 3_000;
+const SERVICE_STOP_TIMEOUT_MS = 10_000;
 const LATEST_VERSION_TTL_MS = 24 * 60 * 60_000;
 /** Offline, so that every status check does not wait out the timeout again. */
 const LATEST_VERSION_RETRY_MS = 5 * 60_000;
@@ -321,7 +322,21 @@ export class TraceSiftClient {
     return this.ready ??= this.start(signal).catch(error => { this.ready = undefined; throw error; });
   }
 
-  async readyService(signal?: AbortSignal) { await this.service(signal); }
+  async readyService(signal?: AbortSignal) {
+    await this.stopOutdatedService(signal);
+    await this.service(signal);
+  }
+
+  private ownsService() { return Boolean(this.child && this.child.exitCode === null && this.child.signalCode === null); }
+
+  /** The CLI can be updated from a terminal, which leaves the service this process spawned on the old release. */
+  private async stopOutdatedService(signal?: AbortSignal) {
+    if (!this.ownsService()) return;
+    const running = await this.existing(signal).catch(() => undefined);
+    const path = await this.commandPath().catch(() => undefined);
+    const installed = path ? await this.packageVersion(path) : undefined;
+    if (running && installed && installed !== running.version) await this.close(SERVICE_STOP_TIMEOUT_MS);
+  }
 
   private runSetupCommand(command: string, args: string[], label: string, signal?: AbortSignal,
     env: NodeJS.ProcessEnv = process.env, cwd?: string, timeoutMs = SETUP_TIMEOUT_MS) {
@@ -431,11 +446,17 @@ export class TraceSiftClient {
     const version = traceSiftTargetVersion(await this.latestVersion());
     await this.runSetupCommand("npm", ["install", "-g", `${CLI_PACKAGE}@${version}`], "TraceSift installation", signal);
     this.releaseSupport = undefined;
-    await this.initialize(signal);
-    if (this.child && this.child.exitCode === null && this.child.signalCode === null) {
-      await this.close();
+    // `tracesift init` refuses to run while a service holds TraceSift's lock.
+    const restart = this.ownsService();
+    if (restart) await this.close(SERVICE_STOP_TIMEOUT_MS);
+    else {
+      const other = await this.existing(signal).catch(() => undefined);
+      if (other) throw new TraceSiftError(`TraceSift ${version} is installed, but a TraceSift service that Mobile Dev did not start here (process ${other.pid}) is still running. Stop it, then press Update again.`, "setup", "startup_failed");
+    }
+    try { await this.initialize(signal); }
+    finally {
       // A failed restart is reported by the readiness check that follows.
-      await this.service(signal).catch(() => undefined);
+      if (restart) await this.service(signal).catch(() => undefined);
     }
     return { version };
   }
@@ -897,6 +918,8 @@ export class TraceSiftClient {
           // Carried through, or zod's default calls every release build Metro.
           ...(target.deviceKind === "simulator" || target.deviceKind === "device" || target.deviceKind === "emulator" ? { deviceKind: target.deviceKind } : {}),
           ...(target.transport === "release" ? { transport: "release" as const } : {}),
+          // The CLI names the framework only in a release build's title, e.g. "com.example.app (iOS, NitroUI)".
+          framework: nitro || (target.transport === "release" && /[( ]NitroUI\)$/.test(string(target.title) ?? "")) ? "nitro" as const : "react-native" as const,
           ...(typeof target.port === "number" && Number.isInteger(target.port)
             && target.port > 0 && target.port < 65_536 ? { port: target.port } : {}),
           supportsMultipleDebuggers: target.supportsMultipleDebuggers === true,
@@ -1104,13 +1127,13 @@ export class TraceSiftClient {
     });
   }
 
-  async close() {
+  async close(timeoutMs = 3000) {
     const child = this.child;
     this.child = undefined;
     this.ready = undefined;
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise<void>(resolve => child.once("exit", () => resolve()));
     child.kill("SIGTERM");
-    await Promise.race([exited, delay(3000, undefined, { ref: false })]);
+    await Promise.race([exited, delay(timeoutMs, undefined, { ref: false })]);
   }
 }

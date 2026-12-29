@@ -212,6 +212,25 @@ test("TraceSift CLI installation installs the target release, then initializes i
   assert.deepEqual(calls, [["npm", "install", "-g", "@callstack/tracesift@0.8.0"], ["missing-tracesift", "init"]]);
 });
 
+test("TraceSift CLI update stops its own service before init and restarts it", async t => {
+  const home = await mkdtemp(join(tmpdir(), "mobile-dev-tracesift-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  t.mock.method(globalThis, "fetch", async () => Response.json({ version: "0.8.0" }));
+  const client = new TraceSiftClient("missing-tracesift", home, home);
+  const steps: string[] = [];
+  const internals = client as unknown as {
+    child?: { exitCode: null; signalCode: null };
+    runSetupCommand: (executable: string) => Promise<void>;
+    service: () => Promise<void>;
+  };
+  internals.child = { exitCode: null, signalCode: null };
+  client.close = async () => { steps.push("stop"); internals.child = undefined; };
+  internals.runSetupCommand = async executable => { steps.push(executable); };
+  internals.service = async () => { steps.push("start"); };
+  await client.installCli();
+  assert.deepEqual(steps, ["npm", "stop", "missing-tracesift", "start"]);
+});
+
 test("TraceSift initialization runs the fixed init argument with its private home", async t => {
   const home = await mkdtemp(join(tmpdir(), "mobile-dev-tracesift-"));
   const command = join(home, "tracesift-init");

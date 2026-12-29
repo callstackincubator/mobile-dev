@@ -117,7 +117,7 @@ function targetWhere(target: TraceSiftRnTarget | undefined, metro: string) {
  * A running React Native app can be recorded directly. The setup flow above
  * handles preparing and launching a profiling build when none is connected.
  */
-function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftController; capture: CaptureState; busy: boolean }) {
+function ReactNativePane({ controller, capture, projectFramework, busy }: { controller: TraceSiftController; capture: CaptureState; projectFramework: TraceSiftFramework | undefined; busy: boolean }) {
   const { step, targets, targetId, metro, loadingTargets, framework, profilerPort } = capture;
   const recording = step === "recording" || step === "stopping";
   const working = step === "starting" || step === "stopping";
@@ -168,11 +168,13 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
           <span className="capture-device-mark" aria-hidden="true" />
           <span className="capture-device-text">
             <strong>{deviceTitle(target)}</strong>
-            <small>{appLine(target, metro, framework)}</small>
+            <small>{appLine(target, metro, target.framework ?? framework)}</small>
           </span>
         </button>;
       })}
     </div>
+    {selected?.framework && projectFramework && selected.framework !== projectFramework
+      && <Warning>This app is {traceSiftFrameworkName(selected.framework)}, but the chosen project is {traceSiftFrameworkName(projectFramework)}. Choose the app's project so source maps resolve.</Warning>}
     <div className="capture-actions">
       <button type="button" className="capture-button" disabled={busy || working || !selected} onClick={() => void controller.startReactNativeCapture()}>
         {step === "starting" ? "Starting…" : "Start profile"}
@@ -186,7 +188,7 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
 
 /** Record a running React Native app. An already active browser session stays controllable until it ends. */
 function CapturePane({ controller, busy }: { controller: TraceSiftController; busy: boolean }) {
-  const { capture } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const { capture, run } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const { step, source } = capture;
   const working = step === "launching" || step === "starting" || step === "stopping" || step === "closing";
   const legacyBrowserSession = source === "chrome" && step !== "idle";
@@ -208,7 +210,7 @@ function CapturePane({ controller, busy }: { controller: TraceSiftController; bu
           {step === "closing" ? "Closing…" : "Close browser"}
         </button>
       </div>
-      : <ReactNativePane controller={controller} capture={capture} busy={busy} />}
+      : <ReactNativePane controller={controller} capture={capture} projectFramework={run.setup?.framework} busy={busy} />}
     {capture.note && (step === "recording" || step === "stopping") && <Warning>{capture.note}</Warning>}
     {capture.error && <p className="tracesift-error" role="alert">{capture.error}</p>}
   </div>;
@@ -287,7 +289,9 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
   useEffect(() => { void controller.loadRunProject().then(() => controller.checkRun()); }, [controller]);
   useEffect(() => { void controller.loadRecordedProfiles(); }, [controller]);
   const projectFramework = state.run.setup?.framework;
-  const framework = projectFramework ?? state.capture.framework;
+  // The record header and running-app step describe the selected app; the build step describes the project.
+  const appFramework = (state.capture.targets.find(target => target.id === state.capture.targetId) ?? state.capture.targets[0])?.framework;
+  const framework = appFramework ?? projectFramework ?? state.capture.framework;
   useEffect(() => {
     if (state.capture.source === "chrome" && state.capture.step === "idle") controller.setCaptureSource("rn");
   }, [controller, state.capture.source, state.capture.step]);
@@ -336,7 +340,8 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
 
     {available && updateState && <div className="tracesift-update-banner flex items-center justify-between gap-3 rounded-md border p-3 text-sm" role={updateState === "update_required" ? "alert" : "status"}>
       <p>{updateState === "update_required" ? NITRO_UPDATE_REQUIRED_MESSAGE
-        : `TraceSift ${targetVersion} is available.`}{readiness?.installedVersion && ` Installed: ${readiness.installedVersion}.`}</p>
+        : `TraceSift ${targetVersion} is available.`}{readiness?.installedVersion && ` Installed: ${readiness.installedVersion}.`}
+        {state.error && <span className="tracesift-error block">{state.error}</span>}</p>
       <Button type="button" size="sm" disabled={controlsDisabled} onClick={() => void controller.runSetup("install")}>
         {state.setupAction === "install" ? <LoaderCircleIcon className="tracesift-command-spinner" /> : null}
         {state.setupAction === "install" ? "Updating…" : "Update"}
@@ -433,7 +438,7 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
           </section>
           <section className="tracesift-record-section">
             <button type="button" className="tracesift-record-section-toggle" aria-expanded={runningExpanded} aria-controls="tracesift-running-app" onClick={() => setRunningExpanded(value => !value)}>
-              <span className="workflow-label"><span>2</span><strong>Select a running app <FrameworkBadge framework={projectFramework} /></strong></span>
+              <span className="workflow-label"><span>2</span><strong>Select a running app <FrameworkBadge framework={appFramework ?? projectFramework} /></strong></span>
               {runningExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </button>
             {runningExpanded && <div id="tracesift-running-app" className="tracesift-record-section-body">
@@ -496,7 +501,7 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
     </div>
 
     {state.setupNotice && !setup && <p className="tracesift-notice" role="status">{state.setupNotice}</p>}
-    {state.error && <p className="tracesift-error" role="alert">{state.error}</p>}
+    {state.error && !(available && updateState) && <p className="tracesift-error" role="alert">{state.error}</p>}
   </main>;
 }
 

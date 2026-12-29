@@ -61,6 +61,8 @@ export const traceSiftRnTargetSchema = z.object({
    * field, and everything they do report is a Metro target.
    */
   transport: z.enum(["metro", "release"]).default("metro"),
+  /** The app's own framework. A React Native listing includes NitroUI builds, which dial the same port. */
+  framework: traceSiftFrameworkSchema.optional(),
   /** What kind of device a release build is running on, when the CLI could tell. */
   deviceKind: z.enum(["simulator", "device", "emulator"]).optional(),
   /** The loopback port a release build dialled in on. */

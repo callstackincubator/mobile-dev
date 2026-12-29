@@ -88,3 +88,61 @@ test("TraceSift passes the project's framework on and describes a NitroUI app wi
     assert.equal(calls.find(call => call.name === name)?.arguments.framework, "nitro", name);
   }
 });
+
+test("TraceSift badges and records the running app's framework when the project differs", async t => {
+  const built = await build({
+    stdin: { contents: `
+      import { createRoot } from "react-dom/client";
+      import { flushSync } from "react-dom";
+      import { TraceSiftView } from "./packages/ui/src/components/tracesift-view.tsx";
+      import { TraceSiftPanel } from "./packages/ui/src/tracesift-panel.ts";
+      export function mount(app) {
+        const panel = new TraceSiftPanel(app);
+        panel.setAvailable(true);
+        panel.show();
+        const root = createRoot(document.getElementById("root"));
+        flushSync(() => root.render(<TraceSiftView panel={panel} />));
+        return { panel, flushSync, close() { root.unmount(); panel.dispose(); } };
+      }`, resolveDir: process.cwd(), loader: "tsx" },
+    bundle: true, write: false, format: "iife", globalName: "TraceSiftNitroTest", platform: "browser", jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const dom = new JSDOM('<html><body><div id="root"></div></body></html>', {
+    pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/",
+  });
+  t.after(() => dom.window.close());
+  dom.window.eval(built.outputFiles[0].text);
+
+  const calls: { name: string; arguments: Record<string, unknown> }[] = [];
+  const app = {
+    getHostCapabilities: () => ({ serverTools: {} }),
+    getHostContext: () => ({ theme: "dark" }),
+    async callServerTool(input: { name: string; arguments: Record<string, unknown> }) {
+      calls.push(input);
+      const reply = (structuredContent: unknown) => ({ content: [], structuredContent });
+      if (input.name === "mobile_get_tracesift_project") return reply({ path: "/project/social-app" });
+      if (input.name === "mobile_tracesift_profiler_setup") return reply({ framework: "react-native", installed: false, command: "npm install x", platforms: ["ios"] });
+      if (input.name === "mobile_tracesift_list_react_native_targets") return reply({ apiVersion: 1, platform: "rn", targets: [{ ...nitroTargets[0], framework: "nitro" }] });
+      if (input.name === "mobile_tracesift_record_react_native") return reply({ recording: true });
+      return reply({ apiVersion: 1, status: "ready" });
+    },
+  };
+  const mounted = dom.window.TraceSiftNitroTest.mount(app);
+  t.after(() => mounted.close());
+  const settle = async () => {
+    for (let index = 0; index < 3; index++) await new Promise(resolve => dom.window.setTimeout(resolve, 0));
+    mounted.flushSync(() => undefined);
+  };
+  const text = () => dom.window.document.querySelector(".tracesift-upload")?.textContent ?? "";
+  await settle();
+
+  await mounted.panel.controller.loadRunProject();
+  await mounted.panel.controller.checkRun();
+  await mounted.panel.controller.loadReactNativeTargets();
+  await settle();
+  // Header, project step (badge and build section), then the running-app step.
+  assert.deepEqual([...dom.window.document.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["NitroUI", "React Native", "React Native", "NitroUI"]);
+  assert.match(text(), /This app is NitroUI, but the chosen project is React Native/);
+  await mounted.panel.controller.startReactNativeCapture();
+  assert.equal(calls.find(call => call.name === "mobile_tracesift_record_react_native")?.arguments.framework, "nitro");
+});

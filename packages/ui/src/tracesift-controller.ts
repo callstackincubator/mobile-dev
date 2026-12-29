@@ -174,6 +174,8 @@ export class TraceSiftController {
   }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getSnapshot = () => this.state;
+  /** The framework of the app last recorded, which can differ from the listing's. */
+  private recordingFramework?: TraceSiftFramework;
   private update(next: Partial<State>) {
     if (this.disposed) return;
     this.state = { ...this.state, ...next };
@@ -728,10 +730,11 @@ export class TraceSiftController {
       if (updating) this.countUpdate("ui.tracesift.update", { state: updating, outcome: "failure" });
       // Command output is useful in the local panel but must not become telemetry.
       captureUiError(new Error(`TraceSift ${action} action failed.`), `tracesift.${action}`);
-      if (!this.disposed) this.update({
-        setupAction: undefined,
-        error: error instanceof Error ? error.message : `TraceSift ${action} failed. Run the command in a terminal instead.`,
-      });
+      if (this.disposed) return;
+      this.update({ setupAction: undefined });
+      // The install may have succeeded before the failing step, so read the version again.
+      await this.checkReadiness();
+      if (!this.disposed) this.update({ error: error instanceof Error ? error.message : `TraceSift ${action} failed. Run the command in a terminal instead.` });
     }
   };
 
@@ -871,12 +874,14 @@ export class TraceSiftController {
         : "No React Native app found, over Metro or from a profiling build. Start the app, then refresh." });
       return;
     }
-    const { targetId } = this.state.capture;
+    const { targetId, targets } = this.state.capture;
+    // The app being recorded decides, not the chosen project: a React Native listing includes NitroUI builds.
+    const appFramework = (targets.find(target => target.id === targetId) ?? targets[0])?.framework;
     this.captureUpdate({ source: "rn", step: "starting", error: "", note: "" });
     const startedAt = performance.now();
-    const framework = this.state.capture.framework;
+    const framework = this.recordingFramework = appFramework ?? this.state.capture.framework;
     try {
-      const result = await this.captureTool("mobile_tracesift_record_react_native", { ...(targetId ? { targetId } : {}), ...this.projectArgs() }, "TraceSift could not start recording.") as { note?: unknown } | undefined;
+      const result = await this.captureTool("mobile_tracesift_record_react_native", { ...(targetId ? { targetId } : {}), ...this.projectArgs(), ...(appFramework ? { framework: appFramework } : {}) }, "TraceSift could not start recording.") as { note?: unknown } | undefined;
       if (this.disposed) return;
       this.withFramework(framework, () => {
         recordUiTiming("ui.tracesift.capture_rn_start", performance.now() - startedAt);
@@ -1130,7 +1135,7 @@ export class TraceSiftController {
     this.captureUpdate({ step: "stopping", error: "" });
     const startedAt = performance.now();
     let path: string | undefined;
-    const framework = this.state.capture.source === "rn" ? this.state.capture.framework : undefined;
+    const framework = this.state.capture.source === "rn" ? this.recordingFramework ?? this.state.capture.framework : undefined;
     try {
       const capture = traceSiftCaptureSchema.shape.capture.unwrap()
         .safeParse(await this.captureTool("mobile_tracesift_stop_recording", {}, "TraceSift could not stop the recording."));
