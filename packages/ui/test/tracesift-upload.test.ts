@@ -79,6 +79,14 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
   click(tab("Profiles")); await settle();
   assert.match(text(), /Your recorded profiles/);
   assert.equal(doc.querySelector<HTMLButtonElement>(".tracesift-profile-open")!.disabled, true, "list is readable before setup, opening still requires readiness");
+  const deleteBeforeSetup = doc.querySelector<HTMLButtonElement>('button[aria-label="Delete profile.json.gz"]')!;
+  assert.equal(deleteBeforeSetup.disabled, false, "deleting local recordings does not require TraceSift readiness");
+  const savedProfile = profiles[0];
+  click(deleteBeforeSetup); await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.find(c => c.name === "mobile_tracesift_delete_recorded_profile")?.arguments)), { path: savedProfile.path });
+  assert.match(text(), /No saved recordings yet/);
+  profiles.push(savedProfile);
+  await mounted.panel.controller.loadRecordedProfiles(); await settle();
   ready = true; await mounted.panel.controller.checkReadiness(); await settle();
   click(tab("Capture")); await settle();
   assert.doesNotMatch(text(), /Recent profiles|profile.json.gz/);

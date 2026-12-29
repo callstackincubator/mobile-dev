@@ -245,8 +245,8 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
 }
 
 /** Saved recordings use the existing local store; importing never copies or deletes a user's source file. */
-function SavedProfiles({ controller, recent = false, disabled, onViewAll }: {
-  controller: TraceSiftController; recent?: boolean; disabled: boolean; onViewAll?: () => void;
+function SavedProfiles({ controller, recent = false, disabled, canDelete = false, onViewAll }: {
+  controller: TraceSiftController; recent?: boolean; disabled: boolean; canDelete?: boolean; onViewAll?: () => void;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const profiles = recent ? state.recordedProfiles.slice(0, 3) : state.recordedProfiles;
@@ -264,7 +264,7 @@ function SavedProfiles({ controller, recent = false, disabled, onViewAll }: {
           <ChevronRightIcon aria-hidden="true" />
         </button>
         {!recent && <Button type="button" size="icon-xs" variant="ghost" aria-label={`Delete ${profile.name}`} title={`Delete ${profile.name}`}
-          disabled={disabled || state.loadingProfiles || Boolean(state.deletingProfile)} onClick={() => void controller.deleteRecordedProfile(profile.path)}>
+          disabled={!canDelete || state.loadingProfiles || Boolean(state.deletingProfile)} onClick={() => void controller.deleteRecordedProfile(profile.path)}>
           {state.deletingProfile === profile.path ? <LoaderCircleIcon className="animate-spin" /> : <Trash2Icon />}
         </Button>}
       </li>)}
@@ -339,7 +339,7 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
         <SavedProfiles controller={controller} recent disabled={busy} onViewAll={() => navigate("profiles")} />
       </> : <>
         {state.analyzing && <p className="upload-analyzing" role="status">Analyzing {state.analyzing.name} with TraceSift…</p>}
-        <SavedProfiles controller={controller} disabled={busy} />
+        <SavedProfiles controller={controller} disabled={busy} canDelete={available && !state.analyzing} />
       </>}
       {state.setupNotice && <p className="tracesift-notice" role="status">{state.setupNotice}</p>}
       {state.error && <p className="tracesift-error" role="alert">{state.error}</p>}
