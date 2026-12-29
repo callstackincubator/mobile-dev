@@ -290,7 +290,7 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
       recordTraceSiftOperation("record", "success", performance.now() - startedAt);
       const text = targets.targets.length
         ? `${targets.targets.length} React Native app(s) can be recorded: ${targets.targets.map(target => `${target.title}${target.transport === "release" ? " (release build)" : ""}${target.recommended ? " (default)" : ""} [${target.id}]`).join("; ")}.`
-        : `No React Native app is reachable: none connected to Metro on ${targets.metro}, and no release build dialled in.`;
+        : `No React Native app is reachable: none connected to Metro${targets.metro ? ` on ${targets.metro}` : ""}, and no release build dialled in.`;
       return { content: [{ type: "text", text }], structuredContent: targets };
     } catch (error) { return failure(error, "record", startedAt, context.signal); }
   });

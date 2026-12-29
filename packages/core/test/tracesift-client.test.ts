@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { TraceSiftClient, TraceSiftError } from "../src/tracesift-client.ts";
+import { traceSiftCliPlatform, traceSiftFrameworkSchema, traceSiftPlatformFramework, traceSiftRnTargetsSchema } from "@mobile-dev/shared/tracesift.ts";
 
 const token = "integration-token-long-enough";
 const instance = "service-instance";
@@ -690,4 +691,23 @@ test("an iOS profiling build links a GUI-installed profiler without a Gemfile", 
   };
   assert.deepEqual(await client.profileBuild({ projectPath: root, platform: "ios" }), { log: "built\n" });
   assert.deepEqual(linked, { command: "pod", args: ["install"], cwd: await realpath(join(root, "ios")) });
+});
+
+test("targets parse for React Native with Metro and for NitroUI without it", () => {
+  const rn = traceSiftRnTargetsSchema.parse({
+    apiVersion: 1, platform: "rn", metro: "http://127.0.0.1:8081", targets: [{ id: "device-1", title: "AwesomeApp" }],
+  });
+  assert.equal(rn.metro, "http://127.0.0.1:8081");
+  assert.equal(rn.targets[0]?.transport, "metro");
+
+  const target = { id: "release:ios", title: "NitroApp (iOS, NitroUI)", appId: "NitroApp", deviceName: "iPhone 17 Pro",
+    deviceKind: "simulator" as const, transport: "release" as const, port: 8089, supportsMultipleDebuggers: false, recommended: true };
+  const nitro = traceSiftRnTargetsSchema.parse({ apiVersion: 1, platform: "nitro", profilerPort: 8089, targets: [target] });
+  assert.equal(nitro.metro, undefined);
+  assert.deepEqual(nitro.targets, [target]);
+
+  for (const framework of traceSiftFrameworkSchema.options) {
+    assert.equal(traceSiftPlatformFramework(traceSiftCliPlatform(framework)), framework);
+  }
+  assert.equal(traceSiftCliPlatform("react-native"), "rn");
 });

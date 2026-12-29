@@ -798,7 +798,7 @@ export class TraceSiftController {
       if (this.disposed) return;
       if (!listed.success) throw new Error("TraceSift returned an invalid React Native target list.");
       recordUiTiming("ui.tracesift.capture_rn_targets", performance.now() - startedAt);
-      const { targets, metro } = listed.data;
+      const { targets, metro = "" } = listed.data;
       // Keep the person's own choice when the app they picked is still there;
       // otherwise fall in behind the one the CLI would pick on its own.
       const kept = targets.some(target => target.id === this.state.capture.targetId) ? this.state.capture.targetId : "";
