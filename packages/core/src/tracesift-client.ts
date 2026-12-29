@@ -8,6 +8,7 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { traceSiftAnalysisSchema, traceSiftHandoffSchema, traceSiftRnTargetsSchema, type TraceSiftAnalysis, type TraceSiftCapture, type TraceSiftProfileType, type TraceSiftReactHandoff, type TraceSiftSetupReason, type TraceSiftRnTargets, type TraceSiftTaskHandoff } from "@mobile-dev/shared/tracesift.ts";
 import { ExpectedOperationError } from "@mobile-dev/shared/error-reporting.ts";
+import { compareVersions, isVersion, TRACESIFT_VERSION, traceSiftTargetVersion } from "@mobile-dev/shared/tracesift-version.ts";
 import { nodeExecutable } from "./node-runtime.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
@@ -30,8 +31,16 @@ const RECORD_TARGETS_TIMEOUT_MS = 30_000;
 const MAX_CLI_STDOUT_BYTES = 1024 * 1024;
 const SETUP_TIMEOUT_MS = 5 * 60_000;
 const SETUP_DIAGNOSTICS_MAX_BYTES = 16_384;
+const REGISTRY_URL = "https://registry.npmjs.org/@callstack/tracesift/latest";
+const REGISTRY_TIMEOUT_MS = 3_000;
+const LATEST_VERSION_TTL_MS = 24 * 60 * 60_000;
+/** Offline, so that every status check does not wait out the timeout again. */
+const LATEST_VERSION_RETRY_MS = 5 * 60_000;
+const CLI_PACKAGE = "@callstack/tracesift";
+const installCommand = `npm install -g ${CLI_PACKAGE}@${TRACESIFT_VERSION}`;
 /** Health only proves integration API v1, which predates the Explore endpoints. */
 const EXPLORE_UNSUPPORTED = "This TraceSift service cannot open findings in the panel. Update TraceSift and restart it, or use Open in browser.";
+export type TraceSiftVersions = { commandFound: boolean; installedVersion?: string; latestVersion?: string; targetVersion: string };
 type Descriptor = { version: string; apiVersion: 1; pid: number; childPid: number; instance: string; baseUrl: string; token: string; startedAt: number };
 
 export class TraceSiftError extends ExpectedOperationError {
@@ -131,7 +140,7 @@ function cliFailure(diagnostics: string, output: string, code: number | null, fa
     return new TraceSiftError("This TraceSift cannot record. Update @callstack/tracesift, run `tracesift init`, and retry.", "version");
   }
   if (/unknown option '?-{0,2}(platform|metro|target-id)'?/i.test(said)) {
-    return new TraceSiftError("This TraceSift cannot record React Native. Update @callstack/tracesift to 0.7.0 or newer (or point TRACE_SIFT_COMMAND at a newer build), run `tracesift init`, and retry.", "version");
+    return new TraceSiftError(`This TraceSift cannot record React Native. Update @callstack/tracesift to ${TRACESIFT_VERSION} or newer (or point TRACE_SIFT_COMMAND at a newer build), run \`tracesift init\`, and retry.`, "version");
   }
   const reported = parseCliJson(output)?.error;
   if (typeof reported === "string" && reported.trim()) return new TraceSiftError(reported.trim().slice(0, 1024), "request");
@@ -155,7 +164,7 @@ async function detectManager(present: (path: string) => Promise<boolean>): Promi
 }
 
 const PROFILER_PACKAGE = "@callstack/tracesift-profiler";
-const PROFILER_INSTALL_SPEC = `${PROFILER_PACKAGE}@0.7.0`;
+const PROFILER_INSTALL_SPEC = `${PROFILER_PACKAGE}@${TRACESIFT_VERSION}`;
 
 function profilerInstallArgs(manager: PackageManager, source = PROFILER_INSTALL_SPEC) {
   const flag = manager === "yarn" || manager === "bun" ? "--dev" : "--save-dev";
@@ -249,7 +258,7 @@ export class TraceSiftClient {
       child = spawn(this.command, ["start", "--port", String(port), "--no-open"], {
         stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, TRACE_SIFT_HOME: this.home },
       });
-    } catch { throw new TraceSiftError("TraceSift is not installed. Run `npm install -g @callstack/tracesift@0.7.0`, then `tracesift init`.", "setup", "missing_cli"); }
+    } catch { throw new TraceSiftError(`TraceSift is not installed. Run \`${installCommand}\`, then \`tracesift init\`.`, "setup", "missing_cli"); }
     this.child = child;
     let spawnError: unknown;
     let exited = false;
@@ -263,7 +272,7 @@ export class TraceSiftClient {
       signal?.throwIfAborted();
       if (spawnError) {
         const missing = spawnError instanceof Error && "code" in spawnError && spawnError.code === "ENOENT";
-        if (missing) throw new TraceSiftError("TraceSift is not installed or is not available to Mobile Dev. Run `npm install -g @callstack/tracesift@0.7.0`, then `tracesift init`.", "setup", "missing_cli");
+        if (missing) throw new TraceSiftError(`TraceSift is not installed or is not available to Mobile Dev. Run \`${installCommand}\`, then \`tracesift init\`.`, "setup", "missing_cli");
         throw new TraceSiftError("TraceSift could not start. Check the installation and retry.", "startup", "startup_failed");
       }
       const descriptor = await this.existing(signal);
@@ -324,9 +333,83 @@ export class TraceSiftClient {
     });
   }
 
-  async installCli(signal?: AbortSignal) {
+  /** The resolved CLI on disk, following the shim npm links into its bin directory. */
+  private async commandPath() {
+    const candidates = this.command.includes("/") ? [this.command]
+      : (process.env.PATH ?? "").split(delimiter).filter(Boolean).map(directory => join(directory, this.command));
+    for (const candidate of candidates) {
+      const info = await stat(candidate).catch(() => undefined);
+      if (info?.isFile() && (process.platform === "win32" || info.mode & 0o111)) return realpath(candidate);
+    }
+  }
+
+  private async packageVersion(path: string) {
+    for (let directory = dirname(path); ; directory = dirname(directory)) {
+      const manifest = await readFileAsync(join(directory, "package.json"), "utf8")
+        .then(text => JSON.parse(text) as { name?: unknown; version?: unknown }).catch(() => undefined);
+      if (manifest?.name === CLI_PACKAGE) return isVersion(manifest.version) ? manifest.version : undefined;
+      if (dirname(directory) === directory) return;
+    }
+  }
+
+  /** The running service's own version, else the package the command belongs to. Unknown for custom builds. */
+  private async installedCli(): Promise<{ commandFound: boolean; installedVersion?: string }> {
+    const running = await this.existing().catch(() => undefined);
+    if (running && isVersion(running.version)) return { commandFound: true, installedVersion: running.version };
+    const path = await this.commandPath().catch(() => undefined);
+    const installedVersion = path ? await this.packageVersion(path) : undefined;
+    return { commandFound: path !== undefined, ...(installedVersion ? { installedVersion } : {}) };
+  }
+
+  private latest?: { version?: string; expiresAt: number };
+
+  /** The registry's latest release, cached for a day. Offline is not an error; a stale answer stands. */
+  async latestVersion(): Promise<string | undefined> {
+    const now = Date.now();
+    if (this.latest && this.latest.expiresAt > now) return this.latest.version;
+    const file = join(this.recordingsDirectory, "latest-version.json");
+    const stored = await readFileAsync(file, "utf8")
+      .then(text => JSON.parse(text) as { version?: unknown; checkedAt?: unknown }).catch(() => undefined);
+    const storedVersion = isVersion(stored?.version) ? stored.version : undefined;
+    if (storedVersion && typeof stored?.checkedAt === "number" && stored.checkedAt <= now && now - stored.checkedAt < LATEST_VERSION_TTL_MS) {
+      this.latest = { version: storedVersion, expiresAt: stored.checkedAt + LATEST_VERSION_TTL_MS };
+      return storedVersion;
+    }
+    try {
+      const response = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
+      if (!response.ok) throw new Error("The registry refused the request.");
+      const { version } = await response.json() as { version?: unknown };
+      if (!isVersion(version)) throw new Error("The registry named no version.");
+      this.latest = { version, expiresAt: now + LATEST_VERSION_TTL_MS };
+      await mkdir(this.recordingsDirectory, { recursive: true, mode: 0o700 })
+        .then(() => writeFile(file, JSON.stringify({ version, checkedAt: now }), { mode: 0o600 })).catch(() => undefined);
+    } catch {
+      this.latest = { ...(storedVersion ? { version: storedVersion } : {}), expiresAt: now + LATEST_VERSION_RETRY_MS };
+    }
+    return this.latest.version;
+  }
+
+  async versionInfo(): Promise<TraceSiftVersions> {
+    const [installed, latestVersion] = await Promise.all([this.installedCli(), this.latestVersion()]);
+    return { ...installed, ...(latestVersion ? { latestVersion } : {}), targetVersion: traceSiftTargetVersion(latestVersion) };
+  }
+
+  /** Install or update the CLI, fetch its matching app, and restart the service this process spawned. */
+  async installCli(signal?: AbortSignal): Promise<{ version: string }> {
+    if (process.env.TRACE_SIFT_COMMAND) {
+      throw new TraceSiftError("Nothing was installed because TRACE_SIFT_COMMAND points Mobile Dev at your own TraceSift build. Update that local build, then restart Mobile Dev.", "setup");
+    }
     requireTraceSiftHost();
-    await this.runSetupCommand("npm", ["install", "-g", "@callstack/tracesift@0.7.0"], "TraceSift installation", signal);
+    const version = traceSiftTargetVersion(await this.latestVersion());
+    await this.runSetupCommand("npm", ["install", "-g", `${CLI_PACKAGE}@${version}`], "TraceSift installation", signal);
+    this.releaseSupport = undefined;
+    await this.initialize(signal);
+    if (this.child && this.child.exitCode === null && this.child.signalCode === null) {
+      await this.close();
+      // A failed restart is reported by the readiness check that follows.
+      await this.service(signal).catch(() => undefined);
+    }
+    return { version };
   }
 
   async initialize(signal?: AbortSignal) {
@@ -739,7 +822,7 @@ export class TraceSiftClient {
   /** The sentence that names the fix, when the CLI in use predates release-build recording. */
   private async staleCliHint(): Promise<string | undefined> {
     if (await this.probeReleaseSupport() !== false) return;
-    return `The TraceSift CLI in use (${this.command}) is too old to record release builds: it has no \`profile\` command or \`--profiler-port\`. Install @callstack/tracesift@0.7.0, run \`tracesift init\`, and restart Mobile Dev.`;
+    return `The TraceSift CLI in use (${this.command}) is too old to record release builds: it has no \`profile\` command or \`--profiler-port\`. Install @callstack/tracesift@${TRACESIFT_VERSION}, run \`tracesift init\`, and restart Mobile Dev.`;
   }
 
   /**
@@ -838,15 +921,26 @@ export class TraceSiftClient {
    * Native linking (pod install, autolinking) is left to the build, which
    * redoes it itself and needs no confirmation.
    */
-  async profilerSetup(projectPath: string): Promise<{ installed: boolean; manager: PackageManager; command: string; platforms: ("ios" | "android")[] }> {
+  async profilerSetup(projectPath: string): Promise<{ installed: boolean; manager: PackageManager; command: string; platforms: ("ios" | "android")[]; version?: string; outdated: boolean }> {
     const root = await this.projectRoot(projectPath);
     const present = (path: string) => stat(join(root, path)).then(() => true, () => false);
     const manager = await detectManager(present);
+    const version = await readFileAsync(join(root, "node_modules", "@callstack", "tracesift-profiler", "package.json"), "utf8")
+      .then(text => (JSON.parse(text) as { version?: unknown }).version).catch(() => undefined);
+    const cli = (await this.installedCli()).installedVersion;
     return {
       installed: await present(join("node_modules", "@callstack", "tracesift-profiler")),
-      manager, command: `${manager} ${profilerInstallArgs(manager).join(" ")}`,
+      ...(isVersion(version) ? { version } : {}),
+      outdated: isVersion(version) && cli !== undefined && compareVersions(version, cli) < 0,
+      manager, command: `${manager} ${profilerInstallArgs(manager, this.profilerSpec(cli)).join(" ")}`,
       platforms: [...(await present(join("ios", "Podfile")) ? ["ios" as const] : []), ...(await present(join("android", "gradlew")) ? ["android" as const] : [])],
     };
+  }
+
+  /** The profiler matching a newer published CLI, so reinstalling it clears the outdated flag. */
+  private profilerSpec(cli?: string) {
+    return !process.env.TRACE_SIFT_COMMAND && cli && compareVersions(cli, TRACESIFT_VERSION) > 0
+      ? `${PROFILER_PACKAGE}@${cli}` : PROFILER_INSTALL_SPEC;
   }
 
   private async projectRoot(path: string) {
@@ -872,6 +966,7 @@ export class TraceSiftClient {
       catch { throw new TraceSiftError("The local profiler package has no valid package.json.", "request"); }
       if (manifest.name !== PROFILER_PACKAGE) throw new TraceSiftError(`The local folder is not ${PROFILER_PACKAGE}.`, "request");
     }
+    source ??= this.profilerSpec((await this.installedCli()).installedVersion);
     await this.runSetupCommand(manager, profilerInstallArgs(manager, source), "Installing the profiler package", signal, process.env, await this.projectRoot(projectPath));
   }
 

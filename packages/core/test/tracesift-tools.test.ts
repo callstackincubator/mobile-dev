@@ -14,7 +14,11 @@ function deepTree(depth: number) {
   return node;
 }
 
-async function connect(client: Partial<TraceSiftClient>) {
+async function connect(overrides: Partial<TraceSiftClient>) {
+  const client: Partial<TraceSiftClient> = {
+    async versionInfo() { return { commandFound: true, installedVersion: "0.8.0", targetVersion: "0.8.0" }; },
+    ...overrides,
+  };
   // A throwaway server, not the plugin fixture: the telemetry test owns its real MCP child
   // process, which one process per file cannot share.
   const server = new McpServer({ name: "tracesift-tools-test", version: "1" });
@@ -33,7 +37,7 @@ test("the TraceSift status tool starts or reuses a ready service", async t => {
   const result = await mcp.callTool({ name: "mobile_tracesift_status", arguments: {} });
   assert.equal(checks, 1);
   assert.equal(result.isError, undefined);
-  assert.deepEqual(result.structuredContent, { apiVersion: 1, status: "ready" });
+  assert.deepEqual(result.structuredContent, { apiVersion: 1, status: "ready", versionState: "ok", installedVersion: "0.8.0", targetVersion: "0.8.0", minimumVersion: "0.8.0" });
 });
 
 test("the TraceSift status tool returns setup guidance as structured data", async t => {
@@ -45,6 +49,7 @@ test("the TraceSift status tool returns setup guidance as structured data", asyn
   assert.equal(result.isError, undefined);
   assert.deepEqual(result.structuredContent, {
     apiVersion: 1, status: "setup_required", reason: "needs_init", message: "Run `tracesift init`.",
+    versionState: "needs_init", installedVersion: "0.8.0", targetVersion: "0.8.0", minimumVersion: "0.8.0",
   });
 });
 
@@ -89,7 +94,7 @@ test("an iOS profiling build reports insufficient disk before starting", async t
 test("the TraceSift setup tools run only their fixed client operations", async t => {
   const calls: string[] = [];
   const { mcp, close } = await connect({
-    async installCli() { calls.push("install"); },
+    async installCli() { calls.push("install"); return { version: "0.8.0" }; },
     async initialize() { calls.push("init"); },
   });
   t.after(close);
@@ -97,7 +102,7 @@ test("the TraceSift setup tools run only their fixed client operations", async t
   const initialized = await mcp.callTool({ name: "mobile_initialize_tracesift", arguments: {} });
   assert.deepEqual(calls, ["install", "init"]);
   assert.deepEqual(installed.structuredContent, {
-    apiVersion: 1, action: "install", completed: true, message: "TraceSift CLI installed. Initialize the service to finish setup.",
+    apiVersion: 1, action: "install", completed: true, message: "TraceSift 0.8.0 installed and initialized. Checking readiness…",
   });
   assert.deepEqual(initialized.structuredContent, {
     apiVersion: 1, action: "init", completed: true, message: "TraceSift initialized. Checking readiness…",
@@ -341,4 +346,29 @@ test("a recording the app refuses reports the CLI's own sentence to the agent", 
   const started = await mcp.callTool({ name: "mobile_tracesift_record_react_native", arguments: {} });
   assert.equal(started.isError, true);
   assert.match((started.content as { text: string }[])[0]!.text, /Close React Native DevTools/);
+});
+
+for (const [installed, latest, state] of [
+  ["0.7.0", "0.8.0", "update_required"], ["0.8.0", "0.8.1", "update_available"], ["0.8.1", "0.8.1", "ok"],
+] as const) {
+  test(`the TraceSift status tool reports ${state} for ${installed}`, async t => {
+    const { mcp, close } = await connect({
+      async readyService() {},
+      async versionInfo() { return { commandFound: true, installedVersion: installed, latestVersion: latest, targetVersion: latest }; },
+    });
+    t.after(close);
+    const result = await mcp.callTool({ name: "mobile_tracesift_status", arguments: {} });
+    assert.equal(result.structuredContent?.versionState, state);
+    assert.equal(result.structuredContent?.latestVersion, latest);
+  });
+}
+
+test("the TraceSift status tool reports a missing CLI", async t => {
+  const { mcp, close } = await connect({
+    async readyService() { throw new TraceSiftError("Not installed.", "setup", "missing_cli"); },
+    async versionInfo() { return { commandFound: false, targetVersion: "0.8.0" }; },
+  });
+  t.after(close);
+  const result = await mcp.callTool({ name: "mobile_tracesift_status", arguments: {} });
+  assert.equal(result.structuredContent?.versionState, "missing");
 });

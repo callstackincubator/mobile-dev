@@ -162,6 +162,13 @@ export function recordTraceSiftOperation(operation: "ready" | "install" | "init"
   Sentry.metrics.gauge("tracesift.operation.duration", duration, { unit: "millisecond", attributes });
 }
 
+/** A CLI update offered by a status check (no outcome), or the result of running one. */
+export function recordTraceSiftUpdate(state: string, outcome?: "success" | "failure") {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "tracesift", state, ...(outcome ? { outcome } : {}) };
+  Sentry.metrics.count(outcome ? "tracesift.update.samples" : "tracesift.update.offered", 1, { attributes });
+}
+
 /**
  * How much Explore data a payload delivery carried. A tree that grows past what
  * the bridge handles shows up here long before a reader reports it.

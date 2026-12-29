@@ -3,13 +3,14 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { errorMessage } from "@mobile-dev/shared/protocol.ts";
-import { TRACESIFT_URI, traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftHandoffSchema, traceSiftMetroUrlSchema, traceSiftProfileInputSchema, traceSiftReactCardSchema, traceSiftRnTargetsSchema, traceSiftSetupActionResultSchema, traceSiftSetupReasonSchema, traceSiftTaskCardSchema } from "@mobile-dev/shared/tracesift.ts";
+import { TRACESIFT_URI, traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftHandoffSchema, traceSiftMetroUrlSchema, traceSiftProfileInputSchema, traceSiftReactCardSchema, traceSiftRnTargetsSchema, traceSiftSetupActionResultSchema, traceSiftSetupReasonSchema, traceSiftTaskCardSchema, traceSiftVersionFields } from "@mobile-dev/shared/tracesift.ts";
+import { TRACESIFT_MIN_VERSION, TRACESIFT_VERSION, traceSiftVersionState } from "@mobile-dev/shared/tracesift-version.ts";
 import { gzip as gzipCallback } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { statfs } from "node:fs/promises";
 import { promisify } from "node:util";
 import { TRACE_SIFT_PAYLOAD_GZIP_MIN_BYTES, TRACE_SIFT_PAYLOAD_MAX_BYTES, traceSiftExploreEnvelopeSchema, TRACE_SIFT_PAYLOAD_TOO_LARGE, traceSiftPayloadTooDeep } from "@mobile-dev/shared/tracesift-explore.ts";
-import { captureServerError, recordTraceSiftOperation, recordTraceSiftPayload } from "./telemetry.ts";
+import { captureServerError, recordTraceSiftOperation, recordTraceSiftPayload, recordTraceSiftUpdate } from "./telemetry.ts";
 import type { TraceSiftClient } from "./tracesift-client.ts";
 import { TraceSiftError } from "./tracesift-client.ts";
 import { pickProfileFile, pickProjectFolder } from "./profile-picker.ts";
@@ -44,26 +45,39 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
     inputSchema: {},
     outputSchema: {
       apiVersion: z.literal(1), status: z.enum(["ready", "setup_required"]),
-      reason: traceSiftSetupReasonSchema.optional(), message: z.string().optional(),
+      reason: traceSiftSetupReasonSchema.optional(), message: z.string().optional(), ...traceSiftVersionFields,
     },
     annotations: localService,
     _meta: { ui: { visibility } },
   }, async (_input, context) => {
     const startedAt = performance.now();
+    // Read after the service check, so a service that just started reports its own version.
+    const versions = async (reason?: string) => {
+      const { commandFound: _found, ...found } = await client.versionInfo();
+      const versionState = traceSiftVersionState(found.installedVersion, found.latestVersion, reason);
+      const update = versionState === "update_available" || versionState === "update_required";
+      if (update) recordTraceSiftUpdate(versionState);
+      return {
+        fields: { ...found, versionState, minimumVersion: TRACESIFT_MIN_VERSION },
+        hint: update ? ` TraceSift ${found.installedVersion} is installed; ${versionState === "update_required" ? `NitroUI needs ${TRACESIFT_MIN_VERSION} or newer` : `${found.targetVersion} is available`}. Ask the user to press Update in the TraceSift panel.` : "",
+      };
+    };
     try {
       await client.readyService(context.signal);
       recordTraceSiftOperation("ready", "success", performance.now() - startedAt);
+      const { fields, hint } = await versions();
       return {
-        content: [{ type: "text", text: "TraceSift is installed, initialized, and ready for profile analysis." }],
-        structuredContent: { apiVersion: 1 as const, status: "ready" as const },
+        content: [{ type: "text", text: `TraceSift is installed, initialized, and ready for profile analysis.${hint}` }],
+        structuredContent: { apiVersion: 1 as const, status: "ready" as const, ...fields },
       };
     } catch (error) {
       if (error instanceof TraceSiftError && (error.kind === "setup" || error.kind === "version" || error.kind === "startup")) {
         recordTraceSiftOperation("ready", "failed", performance.now() - startedAt);
         const reason = error.setupReason ?? (error.kind === "version" ? "unsupported" : "startup_failed");
+        const { fields, hint } = await versions(reason);
         return {
-          content: [{ type: "text", text: error.message }],
-          structuredContent: { apiVersion: 1 as const, status: "setup_required" as const, reason, message: error.message },
+          content: [{ type: "text", text: `${error.message}${hint}` }],
+          structuredContent: { apiVersion: 1 as const, status: "setup_required" as const, reason, message: error.message, ...fields },
         };
       }
       return failure(error, "ready", startedAt, context.signal);
@@ -71,19 +85,26 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
   });
 
   registerAppTool(server, "mobile_install_tracesift_cli", {
-    title: "Install the TraceSift CLI",
-    description: "Install the TraceSift CLI globally with the fixed command `npm install -g @callstack/tracesift@0.7.0`. App-only: called after the user presses Install in the TraceSift setup panel. Modifies the global npm installation and may access the npm registry.",
+    title: "Install or update the TraceSift CLI",
+    description: `Install or update the TraceSift CLI with \`npm install -g @callstack/tracesift@<version>\` (at least ${TRACESIFT_VERSION}, else the registry's latest), run \`tracesift init\`, and restart the service Mobile Dev started. Installs nothing when TRACE_SIFT_COMMAND is set. App-only: called after the user presses Install or Update in the TraceSift panel. Modifies the global npm installation and may access the npm registry.`,
     inputSchema: {}, outputSchema: traceSiftSetupActionResultSchema.shape,
     annotations: setupMutation,
     _meta: { ui: { visibility: ["app"] } },
   }, async (_input, context) => {
     const startedAt = performance.now();
+    let state = "ok";
     try {
-      await client.installCli(context.signal);
+      const before = await client.versionInfo();
+      state = traceSiftVersionState(before.installedVersion, before.latestVersion, before.commandFound ? undefined : "missing_cli");
+      const { version } = await client.installCli(context.signal);
       recordTraceSiftOperation("install", "success", performance.now() - startedAt);
-      const structuredContent = { apiVersion: 1 as const, action: "install" as const, completed: true as const, message: "TraceSift CLI installed. Initialize the service to finish setup." };
+      recordTraceSiftUpdate(state, "success");
+      const structuredContent = { apiVersion: 1 as const, action: "install" as const, completed: true as const, message: `TraceSift ${version} installed and initialized. Checking readiness…` };
       return { content: [{ type: "text", text: structuredContent.message }], structuredContent };
-    } catch (error) { return failure(error, "install", startedAt, context.signal); }
+    } catch (error) {
+      recordTraceSiftUpdate(state, "failure");
+      return failure(error, "install", startedAt, context.signal);
+    }
   });
 
   registerAppTool(server, "mobile_initialize_tracesift", {
@@ -295,7 +316,7 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
     title: "Check whether a project carries the TraceSift profiler",
     description: "Report whether the chosen React Native project already has @callstack/tracesift-profiler installed (the check `tracesift profile build` makes), which platforms it has, and the exact install command for its package manager. Reads the project folder only.",
     inputSchema: { projectPath: z.string().min(1).max(4096) },
-    outputSchema: { installed: z.boolean(), manager: z.enum(["npm", "yarn", "pnpm", "bun"]), command: z.string(), platforms: z.array(z.enum(["ios", "android"])) },
+    outputSchema: { installed: z.boolean(), manager: z.enum(["npm", "yarn", "pnpm", "bun"]), command: z.string(), platforms: z.array(z.enum(["ios", "android"])), version: z.string().optional(), outdated: z.boolean().optional() },
     annotations: read,
     _meta: { ui: { visibility } },
   }, async ({ projectPath }, context) => {
@@ -303,13 +324,13 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
     try {
       const setup = await client.profilerSetup(projectPath);
       recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
-      return { content: [{ type: "text", text: setup.installed ? "The profiler package is installed." : `The profiler package is not installed. Run: ${setup.command}` }], structuredContent: setup };
+      return { content: [{ type: "text", text: setup.outdated ? `The profiler package ${setup.version} is older than the TraceSift CLI. Reinstall it with mobile_tracesift_install_profiler.` : setup.installed ? "The profiler package is installed." : `The profiler package is not installed. Run: ${setup.command}` }], structuredContent: setup };
     } catch (error) { return failure(error, "profile", startedAt, context.signal); }
   });
 
   registerAppTool(server, "mobile_tracesift_install_profiler", {
     title: "Install the TraceSift profiler package in a project",
-    description: "Add @callstack/tracesift-profiler@0.7.0 as a dev dependency of the chosen project with its own package manager. The optional packagePath accepts a local @callstack/tracesift-profiler package folder. Modifies the project's package.json and lockfile; registry installation may contact npm.",
+    description: `Add @callstack/tracesift-profiler@${TRACESIFT_VERSION} (or the newer release matching the CLI) as a dev dependency of the chosen project with its own package manager. The optional packagePath accepts a local @callstack/tracesift-profiler package folder. Modifies the project's package.json and lockfile; registry installation may contact npm.`,
     inputSchema: { projectPath: z.string().min(1).max(4096), packagePath: z.string().min(1).max(4096).optional() },
     outputSchema: { installed: z.literal(true) },
     annotations: setupMutation,

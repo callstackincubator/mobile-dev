@@ -30,6 +30,7 @@ test("TraceSift keeps one workspace while readiness changes its inspector", asyn
 
   let status: "setup_required" | "ready" = "setup_required";
   let profilerInstalled = false;
+  let versionState = "ok";
   let appLaunched = false;
   const app = {
     getHostCapabilities: () => ({ serverTools: {} }),
@@ -48,7 +49,7 @@ test("TraceSift keeps one workspace while readiness changes its inspector", asyn
         targets: appLaunched ? [{ id: "running-app", title: "Test app", deviceName: "iPhone Simulator", supportsMultipleDebuggers: true, recommended: true }] : [],
       } };
       return status === "ready"
-        ? { content: [], structuredContent: { apiVersion: 1, status: "ready" } }
+        ? { content: [], structuredContent: { apiVersion: 1, status: "ready", versionState } }
         : { content: [], structuredContent: { apiVersion: 1, status: "setup_required", reason: "missing_cli", message: "Install TraceSift." } };
     },
   };
@@ -72,7 +73,13 @@ test("TraceSift keeps one workspace while readiness changes its inspector", asyn
   assert.equal(tabs().length, 2);
   assert.equal(tabs().filter(disabled).length, 2);
 
+  assert.equal(dom.window.document.querySelector(".tracesift-update-banner"), null);
   status = "ready";
+  versionState = "update_required";
+  await mounted.panel.controller.checkReadiness();
+  await settle();
+  assert.match(dom.window.document.querySelector(".tracesift-update-banner")?.textContent ?? "", /NitroUI recording needs TraceSift 0\.8\.0.*Update/);
+  versionState = "ok";
   await mounted.panel.controller.checkReadiness();
   await settle();
   assert.equal(dom.window.document.querySelector(".tracesift-workspace"), workspace);

@@ -182,7 +182,7 @@ are plausible, resolve the target before building or recording.
 Close React Native DevTools first, because Hermes has a single sampler. Frame
 names can be minified or bundled and task boundaries are inferred. Report the
 CLI's own message when a recording is refused. If the CLI is too old, install
-`@callstack/tracesift@0.7.0`, run `tracesift init`, and restart Mobile Dev.
+`@callstack/tracesift@0.8.0`, run `tracesift init`, and restart Mobile Dev.
 
 The browser-recording tools are the panel's, not yours: a browser you launched would
 record a page nobody had signed into. This is also not `mobile_record_performance`,

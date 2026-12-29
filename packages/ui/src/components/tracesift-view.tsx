@@ -3,6 +3,7 @@ import { CheckCircle2Icon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, C
 import type { TraceSiftPanel } from "../tracesift-panel.ts";
 import type { TraceSiftController, TraceSiftRunTarget } from "../tracesift-controller.ts";
 import type { TraceSiftProfileType, TraceSiftRnTarget } from "@mobile-dev/shared/tracesift.ts";
+import { NITRO_UPDATE_REQUIRED_MESSAGE, TRACESIFT_VERSION } from "@mobile-dev/shared/tracesift-version.ts";
 import { TraceSiftCards } from "./tracesift-cards.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tabs, TabsList, TabsTrigger } from "./ui/base-tabs.tsx";
@@ -225,16 +226,16 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
       </Button>
     </div>
     {run.checking && <p className="tracesift-run-progress" role="status"><LoaderCircleIcon className="tracesift-command-spinner" /> Checking the project…</p>}
-    {setup && !setup.installed && <div className="tracesift-run-step">
+    {setup && (!setup.installed || setup.outdated) && <div className="tracesift-run-step">
       <span className="tracesift-step-index">2</span>
-      <div className="tracesift-run-step-content"><strong>Install TraceSift profiler</strong><small><code>{setup.command}</code></small></div>
+      <div className="tracesift-run-step-content"><strong>{setup.installed ? "Update TraceSift profiler" : "Install TraceSift profiler"}</strong><small>{setup.installed && "The installed package is older than the TraceSift CLI. "}<code>{setup.command}</code></small></div>
       <Button type="button" variant="outline" size="sm" disabled={busy || working || Boolean(run.building)} onClick={() => void controller.installRunProfiler()}>
         {run.installing ? <LoaderCircleIcon className="tracesift-command-spinner" /> : <PlayIcon />}
-        {run.installing ? "Installing…" : "Install"}
+        {run.installing ? "Installing…" : setup.installed ? "Update" : "Install"}
       </Button>
     </div>}
     {run.projectPath && <div className="tracesift-run-step">
-      <span className="tracesift-step-index">{setup?.installed ? "2" : "3"}</span>
+      <span className="tracesift-step-index">{setup?.installed && !setup.outdated ? "2" : "3"}</span>
       <div className="tracesift-run-step-content"><strong>Run with TraceSift</strong><small>Build and install on a connected device.</small></div>
       <Popover open={run.open} onOpenChange={open => { if (open) void controller.openRun(); else controller.closeRun(); }}>
         <PopoverTrigger asChild>
@@ -287,6 +288,9 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
   const setupBusy = state.setupAction !== undefined;
 
   const controlsDisabled = setupBusy || state.checkingReadiness;
+  const readiness = state.readiness;
+  const updateState = readiness?.versionState === "update_available" || readiness?.versionState === "update_required" ? readiness.versionState : undefined;
+  const targetVersion = readiness?.targetVersion ?? TRACESIFT_VERSION;
   const profileOption = options.find(option => option.value === profileType) ?? options[0];
   const command = (step: number, title: string, text: string, action: "install" | "init", label: string) => <div className="tracesift-setup-step">
     <div className="tracesift-setup-step-label"><span>{step}</span><strong>{title}</strong></div>
@@ -311,6 +315,15 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
         <p>{mode === "record" ? "Capture JavaScript CPU activity from a running app." : "Choose a profile type, then add a local file."}</p>
       </div>
     </div>
+
+    {available && updateState && <div className="tracesift-update-banner flex items-center justify-between gap-3 rounded-md border p-3 text-sm" role={updateState === "update_required" ? "alert" : "status"}>
+      <p>{updateState === "update_required" ? NITRO_UPDATE_REQUIRED_MESSAGE
+        : `TraceSift ${targetVersion} is available.`}{readiness?.installedVersion && ` Installed: ${readiness.installedVersion}.`}</p>
+      <Button type="button" size="sm" disabled={controlsDisabled} onClick={() => void controller.runSetup("install")}>
+        {state.setupAction === "install" ? <LoaderCircleIcon className="tracesift-command-spinner" /> : null}
+        {state.setupAction === "install" ? "Updating…" : "Update"}
+      </Button>
+    </div>}
 
     <div className="tracesift-workspace" data-inspector={detailsHidden ? "hidden" : "shown"}>
       <button
@@ -427,7 +440,7 @@ function TraceSiftUpload({ controller, available, mode, setMode, profileType, se
           </div>
           <p>{setup.message}</p>
           <div className="tracesift-commands">
-            {setup.reason === "missing_cli" && command(1, "Install TraceSift", "npm install -g @callstack/tracesift@0.7.0", "install", "Install the TraceSift CLI")}
+            {setup.reason === "missing_cli" && command(1, "Install TraceSift", `npm install -g @callstack/tracesift@${targetVersion}`, "install", "Install the TraceSift CLI")}
             {(setup.reason === "missing_cli" || setup.reason === "needs_init") && command(2, "Initialize service", "tracesift init", "init", "Initialize TraceSift")}
           </div>
           {state.setupNotice && <p className="tracesift-notice" role="status">{state.setupNotice}</p>}

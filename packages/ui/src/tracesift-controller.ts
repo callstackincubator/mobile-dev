@@ -8,7 +8,7 @@ import { buildSelectionPrompt, frameSelectionEvidence, type SelectionCard } from
 import { findingName } from "@mobile-dev/shared/tracesift-labels.ts";
 import { buildReactSelectionPrompt, reactSelectionEvidence, type ReactSelectionRecording } from "@mobile-dev/shared/tracesift-react-selection.ts";
 import type { ContributionChartKind } from "./components/tracesift/contribution-chart.tsx";
-import { captureUiError, countUiEvent, markUiSurfaceReady, recordUiTiming, setUiGauge, setUiSurface, setUiTelemetryContext } from "./telemetry.ts";
+import { captureUiError, countUiEvent, getUiTelemetryAttributes, markUiSurfaceReady, recordUiTiming, setUiGauge, setUiSurface, setUiTelemetryContext } from "./telemetry.ts";
 
 export type TraceSiftCaptureSource = "rn" | "chrome";
 
@@ -27,7 +27,7 @@ type RunState = {
   projectPath: string;
   pickingProject: boolean;
   checking: boolean;
-  setup?: { installed: boolean; command: string; platforms: ("ios" | "android")[] };
+  setup?: { installed: boolean; outdated: boolean; command: string; platforms: ("ios" | "android")[] };
   installing: boolean;
   targets: TraceSiftRunTarget[];
   /** The target being built for, while a build is running. */
@@ -661,6 +661,8 @@ export class TraceSiftController {
       if (!parsed.success) throw new Error("TraceSift returned an invalid readiness result.");
       countUiEvent(parsed.data.status === "ready" ? "ui.tracesift.readiness_ready" : "ui.tracesift.readiness_setup_required");
       this.update({ readiness: parsed.data });
+      const state = this.updateState();
+      if (state) this.countUpdate("ui.tracesift.update_shown", { state });
     } catch (error) {
       if (this.disposed || token !== this.readinessToken) return;
       countUiEvent("ui.tracesift.readiness_failed");
@@ -676,10 +678,20 @@ export class TraceSiftController {
     }
   };
 
+  private updateState() {
+    const state = this.state.readiness?.versionState;
+    return state === "update_available" || state === "update_required" ? state : undefined;
+  }
+
+  private countUpdate(name: string, attributes: { state: string; outcome?: "success" | "failure" }) {
+    countUiEvent(name, 1, { ...getUiTelemetryAttributes(), ...attributes });
+  }
+
   /** Run one fixed setup command from its explicit panel button, then re-check the service. */
   runSetup = async (action: TraceSiftSetupAction) => {
     if (this.disposed || this.state.setupAction || this.state.checkingReadiness) return;
     this.update({ setupAction: action, setupNotice: "", error: "" });
+    const updating = action === "install" ? this.updateState() : undefined;
     const startedAt = performance.now();
     try {
       const result = await this.app.callServerTool({
@@ -691,18 +703,13 @@ export class TraceSiftController {
       const parsed = traceSiftSetupActionResultSchema.safeParse(result.structuredContent);
       if (!parsed.success || parsed.data.action !== action) throw new Error("TraceSift returned an invalid setup result.");
       countUiEvent(`ui.tracesift.${action}_success`);
-      if (action === "install") {
-        this.update({ setupAction: undefined, setupNotice: parsed.data.message, readiness: {
-          apiVersion: 1, status: "setup_required", reason: "needs_init",
-          message: "TraceSift CLI is installed. Initialize the TraceSift app to finish setup.",
-        } });
-        return;
-      }
+      if (updating) this.countUpdate("ui.tracesift.update", { state: updating, outcome: "success" });
       this.update({ setupAction: undefined, setupNotice: parsed.data.message });
       await this.checkReadiness();
       if (!this.disposed && this.state.readiness?.status === "ready") this.update({ setupNotice: "" });
     } catch (error) {
       countUiEvent(`ui.tracesift.${action}_failed`);
+      if (updating) this.countUpdate("ui.tracesift.update", { state: updating, outcome: "failure" });
       // Command output is useful in the local panel but must not become telemetry.
       captureUiError(new Error(`TraceSift ${action} action failed.`), `tracesift.${action}`);
       if (!this.disposed) this.update({
@@ -877,11 +884,11 @@ export class TraceSiftController {
     this.runUpdate({ checking: true, error: "" });
     const startedAt = performance.now();
     try {
-      const setup = await this.captureTool("mobile_tracesift_profiler_setup", { projectPath }, "The project could not be checked.") as { installed?: unknown; command?: unknown; platforms?: unknown } | undefined;
+      const setup = await this.captureTool("mobile_tracesift_profiler_setup", { projectPath }, "The project could not be checked.") as { installed?: unknown; outdated?: unknown; command?: unknown; platforms?: unknown } | undefined;
       if (this.disposed || projectPath !== this.state.run.projectPath) return;
       if (typeof setup?.installed !== "boolean" || typeof setup.command !== "string" || !Array.isArray(setup.platforms)) throw new Error("TraceSift returned an invalid project check.");
       const platforms = setup.platforms.filter((value): value is "ios" | "android" => value === "ios" || value === "android");
-      this.runUpdate({ setup: { installed: setup.installed, command: setup.command, platforms } });
+      this.runUpdate({ setup: { installed: setup.installed, outdated: setup.outdated === true, command: setup.command, platforms } });
       if (setup.installed) await this.loadRunTargets(platforms);
       recordUiTiming("ui.tracesift.run_check", performance.now() - startedAt);
     } catch (error) {

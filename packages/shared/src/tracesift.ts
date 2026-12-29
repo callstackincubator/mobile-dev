@@ -88,10 +88,16 @@ export const traceSiftCaptureSchema = z.object({
 });
 export type TraceSiftCapture = z.infer<typeof traceSiftCaptureSchema>;
 export const traceSiftSetupReasonSchema = z.enum(["missing_cli", "needs_init", "unsupported", "startup_failed"]);
+export const traceSiftVersionStateSchema = z.enum(["ok", "update_available", "update_required", "missing", "needs_init"]);
+export const traceSiftVersionFields = {
+  versionState: traceSiftVersionStateSchema.optional(),
+  installedVersion: z.string().optional(), latestVersion: z.string().optional(),
+  targetVersion: z.string().optional(), minimumVersion: z.string().optional(),
+};
 export const traceSiftReadinessSchema = z.discriminatedUnion("status", [
-  z.object({ apiVersion: z.literal(1), status: z.literal("ready") }),
+  z.object({ apiVersion: z.literal(1), status: z.literal("ready"), ...traceSiftVersionFields }),
   z.object({
-    apiVersion: z.literal(1), status: z.literal("setup_required"),
+    apiVersion: z.literal(1), status: z.literal("setup_required"), ...traceSiftVersionFields,
     reason: traceSiftSetupReasonSchema, message: z.string().min(1),
   }),
 ]);

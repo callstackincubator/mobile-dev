@@ -193,7 +193,7 @@ TraceSift can find the build's source map.
 
 The `tracesift` on `PATH` may be an older global install with no release-build support
 (no `profile` command, no `--profiler-port`). When a tool reports the CLI is too old,
-install `@callstack/tracesift@0.7.0`, run `tracesift init`, and restart Mobile Dev.
+install `@callstack/tracesift@0.8.0`, run `tracesift init`, and restart Mobile Dev.
 
 Expect minified frame names and inferred task boundaries, and report the CLI's own
 refusal message rather than rewording it. This is not `mobile_record_performance`,
