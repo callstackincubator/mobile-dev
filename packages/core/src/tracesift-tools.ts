@@ -3,7 +3,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { errorMessage } from "@mobile-dev/shared/protocol.ts";
-import { TRACESIFT_URI, traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftFrameworkSchema, traceSiftHandoffSchema, traceSiftMetroUrlSchema, traceSiftProfileInputSchema, traceSiftReactCardSchema, traceSiftRnTargetsSchema, traceSiftSetupActionResultSchema, traceSiftSetupReasonSchema, traceSiftTaskCardSchema, traceSiftVersionFields } from "@mobile-dev/shared/tracesift.ts";
+import { TRACESIFT_URI, traceSiftAnalysisSchema, traceSiftCaptureSchema, traceSiftCaptureUrlSchema, traceSiftFrameworkSchema, traceSiftHandoffSchema, traceSiftMetroUrlSchema, traceSiftProfileInputSchema, traceSiftReactCardSchema, traceSiftRnTargetsSchema, traceSiftSetupActionResultSchema, traceSiftSetupReasonSchema, traceSiftTaskCardSchema, traceSiftVersionFields, type TraceSiftFramework } from "@mobile-dev/shared/tracesift.ts";
 import { TRACESIFT_MIN_VERSION, TRACESIFT_VERSION, traceSiftVersionState } from "@mobile-dev/shared/tracesift-version.ts";
 import { gzip as gzipCallback } from "node:zlib";
 import { randomUUID } from "node:crypto";
@@ -25,13 +25,18 @@ const localService = { readOnlyHint: false, destructiveHint: false, openWorldHin
 // These fixed setup commands modify global/local TraceSift state and may contact npm.
 const setupMutation = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
 const visibility: ("app" | "model")[] = ["app", "model"];
+const frameworkInput = z.enum(["auto", ...traceSiftFrameworkSchema.options]).default("auto")
+  .describe("Which framework the app uses. auto detects it from projectPath, and is react-native without one.");
+const frameworkName = (framework: TraceSiftFramework) => framework === "nitro" ? "NitroUI" : "React Native";
+/** The port a NitroUI app's profiler dials when the CLI does not report one. */
+const NITRO_PROFILER_PORT = 8089;
 const analysisOutput = {
   apiVersion: z.literal(1), analysisId: z.string(), profileType: z.enum(["cpu", "react"]), title: z.string(),
   summary: z.record(z.string(), z.unknown()), cards: z.array(z.union([traceSiftTaskCardSchema, traceSiftReactCardSchema])),
 };
 
-function failure(error: unknown, operation: "ready" | "install" | "init" | "analyze" | "remember" | "restore" | "handoff" | "task" | "payload" | "pick" | "project" | "record" | "profile", startedAt: number, signal: AbortSignal): CallToolResult {
-  recordTraceSiftOperation(operation, "failed", performance.now() - startedAt);
+function failure(error: unknown, operation: "ready" | "install" | "init" | "analyze" | "remember" | "restore" | "handoff" | "task" | "payload" | "pick" | "project" | "record" | "profile", startedAt: number, signal: AbortSignal, framework?: TraceSiftFramework): CallToolResult {
+  recordTraceSiftOperation(operation, "failed", performance.now() - startedAt, framework);
   captureServerError(error, `tracesift.${operation}`, { signal });
   return { isError: true, content: [{ type: "text", text: errorMessage(error) }] };
 }
@@ -39,6 +44,9 @@ function failure(error: unknown, operation: "ready" | "install" | "init" | "anal
 export function registerTraceSiftTools(server: McpServer, client: TraceSiftClient) {
   type Build = { id: string; projectPath: string; status: "running" | "completed" | "failed"; log?: string; error?: string };
   let build: Build | undefined;
+  // Without a project there is nothing to detect, so auto keeps the React Native behavior.
+  const resolveFramework = async (framework: TraceSiftFramework | "auto", projectPath?: string): Promise<TraceSiftFramework> =>
+    framework !== "auto" ? framework : projectPath ? client.detectFramework(projectPath) : "react-native";
   registerAppTool(server, "mobile_tracesift_status", {
     title: "Check TraceSift readiness",
     description: "Check whether TraceSift is installed, initialized, compatible, and ready for profile analysis. Reuses a compatible local service or starts `tracesift start --no-open`. Call this before asking the user to capture or choose a profile when no profile path has been provided yet. Setup requirements are returned as a normal structured status with the exact next step.",
@@ -219,7 +227,7 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
 
   registerAppTool(server, "mobile_tracesift_stop_recording", {
     title: "Stop recording and keep the trace",
-    description: "End the running recording, wait for the trace to be written, and return the file it wrote. Stops whichever recording is running, React Native or Chrome. Pass the returned path to mobile_analyze_profile to read it. A launched browser stays open, so another recording can follow from the same signed-in session.",
+    description: "End the running recording, wait for the trace to be written, and return the file it wrote. Stops whichever recording is running, React Native, NitroUI or Chrome. Pass the returned path to mobile_analyze_profile to read it. A launched browser stays open, so another recording can follow from the same signed-in session.",
     inputSchema: {},
     outputSchema: { path: z.string(), sizeBytes: z.number(), eventCount: z.number() }, annotations: persist,
     _meta: { ui: { visibility } },
@@ -278,70 +286,89 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
   });
 
   registerAppTool(server, "mobile_tracesift_list_react_native_targets", {
-    title: "List the React Native apps TraceSift could record",
-    description: "Return the React Native apps that can be recorded, each with the id that names it and which one would be recorded by default. Use before recording to confirm an app is reachable, or to pick between several. Starts nothing. Finds a debug build through Metro's inspector, which needs Metro running, and a release or profiling build through the @callstack/tracesift-profiler package it carries, which needs no Metro.",
-    inputSchema: { metro: traceSiftMetroUrlSchema.optional() },
+    title: "List the React Native or NitroUI apps TraceSift could record",
+    description: `Return the React Native or NitroUI apps that can be recorded, each with the id that names it and which one would be recorded by default. Use before recording to confirm an app is reachable, or to pick between several. Starts nothing. Pass projectPath so a NitroUI project is detected. For React Native, finds a debug build through Metro's inspector, which needs Metro running, and a release or profiling build through the @callstack/tracesift-profiler package it carries, which needs no Metro. NitroUI has no Metro: its release builds connect to the profiler on port ${NITRO_PROFILER_PORT} through @callstack/tracesift-profiler-nitro.`,
+    inputSchema: { framework: frameworkInput, metro: traceSiftMetroUrlSchema.optional(), projectPath: z.string().min(1).max(4096).optional() },
     outputSchema: traceSiftRnTargetsSchema.shape, annotations: read,
     _meta: { ui: { visibility } },
-  }, async ({ metro }, context) => {
+  }, async ({ framework: requested, metro, projectPath }, context) => {
     const startedAt = performance.now();
+    let framework: TraceSiftFramework | undefined;
     try {
-      const targets = await client.reactNativeTargets(metro, context.signal);
-      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
+      framework = await resolveFramework(requested, projectPath);
+      const targets = await client.reactNativeTargets(metro, context.signal, { framework, projectPath });
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt, framework);
+      const name = frameworkName(framework);
+      const none = framework === "nitro"
+        ? `No NitroUI app is reachable: no release build dialled in on port ${targets.profilerPort ?? NITRO_PROFILER_PORT}. Check that the app's entry imports @callstack/tracesift-profiler-nitro.`
+        : `No React Native app is reachable: none connected to Metro${targets.metro ? ` on ${targets.metro}` : ""}, and no release build dialled in.${requested === "auto" && !projectPath ? " For a NitroUI app, pass its projectPath or set framework to nitro." : ""}`;
       const text = targets.targets.length
-        ? `${targets.targets.length} React Native app(s) can be recorded: ${targets.targets.map(target => `${target.title}${target.transport === "release" ? " (release build)" : ""}${target.recommended ? " (default)" : ""} [${target.id}]`).join("; ")}.`
-        : `No React Native app is reachable: none connected to Metro${targets.metro ? ` on ${targets.metro}` : ""}, and no release build dialled in.`;
+        ? `${targets.targets.length} ${name} app(s) can be recorded: ${targets.targets.map(target => `${target.title}${target.transport === "release" ? " (release build)" : ""}${target.recommended ? " (default)" : ""} [${target.id}]`).join("; ")}.`
+        : none;
       return { content: [{ type: "text", text }], structuredContent: targets };
-    } catch (error) { return failure(error, "record", startedAt, context.signal); }
+    } catch (error) { return failure(error, "record", startedAt, context.signal, framework); }
   });
 
   registerAppTool(server, "mobile_tracesift_record_react_native", {
-    title: "Start recording a running React Native app",
-    description: "Begin a Hermes CPU profile of a running React Native app. For agent calls, require a project directory selected in this chat and pass it as projectPath; if none is selected, tell the user: Please select a project in this chat first. Start it, exercise the app, then stop it with mobile_tracesift_stop_recording. Debug builds use Metro; release builds use @callstack/tracesift-profiler and need projectPath so the CLI can find the build's source map. Picks the recommended app unless targetId names one. Refuses while React Native DevTools or another recording is attached.",
-    inputSchema: { metro: traceSiftMetroUrlSchema.optional(), targetId: z.string().min(1).max(512).optional(), projectPath: z.string().min(1).max(4096).optional() },
-    outputSchema: { recording: z.literal(true) }, annotations: localService,
+    title: "Start recording a running React Native or NitroUI app",
+    description: `Begin a Hermes CPU profile of a running React Native or NitroUI app. For agent calls, require a project directory selected in this chat and pass it as projectPath; if none is selected, tell the user: Please select a project in this chat first. Start it, exercise the app, then stop it with mobile_tracesift_stop_recording. React Native debug builds use Metro; release builds use @callstack/tracesift-profiler and need projectPath so the CLI can find the build's source map. NitroUI has no Metro: release builds connect to the profiler on port ${NITRO_PROFILER_PORT}, and projectPath is required because their source maps are read relative to the project. Picks the recommended app unless targetId names one. Refuses while React Native DevTools or another recording is attached.`,
+    inputSchema: { framework: frameworkInput, metro: traceSiftMetroUrlSchema.optional(), targetId: z.string().min(1).max(512).optional(), projectPath: z.string().min(1).max(4096).optional() },
+    outputSchema: { recording: z.literal(true), note: z.string().optional() }, annotations: localService,
     _meta: { ui: { visibility } },
-  }, async ({ metro, targetId, projectPath }, context) => {
+  }, async ({ framework: requested, metro, targetId, projectPath }, context) => {
     const startedAt = performance.now();
+    let framework: TraceSiftFramework | undefined;
     try {
-      await client.startReactNativeRecording({ metro, targetId, projectPath }, context.signal);
-      recordTraceSiftOperation("record", "success", performance.now() - startedAt);
-      return { content: [{ type: "text", text: "Recording. Use the app, then stop the recording." }], structuredContent: { recording: true as const } };
-    } catch (error) { return failure(error, "record", startedAt, context.signal); }
+      framework = await resolveFramework(requested, projectPath);
+      const { note } = await client.startReactNativeRecording({ framework, metro, targetId, projectPath }, context.signal);
+      recordTraceSiftOperation("record", "success", performance.now() - startedAt, framework);
+      // The recorder is running either way, so a note is a warning rather than an error.
+      const text = note
+        ? `Warning: ${note} A recording is running; stop it with mobile_tracesift_stop_recording.`
+        : "Recording. Use the app, then stop the recording.";
+      return { content: [{ type: "text", text }], structuredContent: { recording: true as const, ...(note ? { note } : {}) } };
+    } catch (error) { return failure(error, "record", startedAt, context.signal, framework); }
   });
 
   // Producing a profiling build. The agent uses the same steps as the panel:
   // inspect the project, install if needed, list devices, build, then poll.
   registerAppTool(server, "mobile_tracesift_profiler_setup", {
     title: "Check whether a project carries the TraceSift profiler",
-    description: "Report whether the chosen React Native project already has @callstack/tracesift-profiler installed (the check `tracesift profile build` makes), which platforms it has, and the exact install command for its package manager. Reads the project folder only.",
-    inputSchema: { projectPath: z.string().min(1).max(4096) },
+    description: "Report whether the chosen React Native or NitroUI project already has its profiler package installed (the check `tracesift profile build` makes), which platforms it has, and the exact install command for its package manager. React Native uses @callstack/tracesift-profiler. NitroUI uses @callstack/tracesift-profiler-nitro, a regular dependency whose entry must also be imported, reported as entryImported. Reads the project folder only.",
+    inputSchema: { framework: frameworkInput, projectPath: z.string().min(1).max(4096) },
     outputSchema: { framework: traceSiftFrameworkSchema, entryImported: z.boolean().optional(), installed: z.boolean(), manager: z.enum(["npm", "yarn", "pnpm", "bun"]), command: z.string(), platforms: z.array(z.enum(["ios", "android"])), version: z.string().optional(), outdated: z.boolean().optional() },
     annotations: read,
     _meta: { ui: { visibility } },
-  }, async ({ projectPath }, context) => {
+  }, async ({ framework: requested, projectPath }, context) => {
     const startedAt = performance.now();
+    let framework: TraceSiftFramework | undefined;
     try {
-      const setup = await client.profilerSetup(projectPath);
-      recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
-      return { content: [{ type: "text", text: setup.outdated ? `The profiler package ${setup.version} is older than the TraceSift CLI. Reinstall it with mobile_tracesift_install_profiler.` : setup.installed ? "The profiler package is installed." : `The profiler package is not installed. Run: ${setup.command}` }], structuredContent: setup };
-    } catch (error) { return failure(error, "profile", startedAt, context.signal); }
+      framework = await resolveFramework(requested, projectPath);
+      const setup = await client.profilerSetup(projectPath, framework);
+      recordTraceSiftOperation("profile", "success", performance.now() - startedAt, framework);
+      const status = setup.outdated ? `The profiler package ${setup.version} is older than the TraceSift CLI. Reinstall it with mobile_tracesift_install_profiler.` : setup.installed ? "The profiler package is installed." : `The profiler package is not installed. Run: ${setup.command}`;
+      const entry = setup.entryImported === false ? " The app's entry does not import @callstack/tracesift-profiler-nitro; add that import before building." : "";
+      return { content: [{ type: "text", text: `${frameworkName(framework)} project. ${status}${entry}` }], structuredContent: setup };
+    } catch (error) { return failure(error, "profile", startedAt, context.signal, framework); }
   });
 
   registerAppTool(server, "mobile_tracesift_install_profiler", {
     title: "Install the TraceSift profiler package in a project",
-    description: `Add @callstack/tracesift-profiler@${TRACESIFT_VERSION} (or the newer release matching the CLI) as a dev dependency of the chosen project with its own package manager. The optional packagePath accepts a local @callstack/tracesift-profiler package folder. Modifies the project's package.json and lockfile; registry installation may contact npm.`,
-    inputSchema: { projectPath: z.string().min(1).max(4096), packagePath: z.string().min(1).max(4096).optional() },
+    description: `Add the TraceSift profiler at ${TRACESIFT_VERSION} (or the newer release matching the CLI) to the chosen project with its own package manager: @callstack/tracesift-profiler as a dev dependency for React Native, or @callstack/tracesift-profiler-nitro as a regular dependency for NitroUI, whose entry the app must then import. The optional packagePath accepts a local folder of the matching package. Modifies the project's package.json and lockfile; registry installation may contact npm.`,
+    inputSchema: { framework: frameworkInput, projectPath: z.string().min(1).max(4096), packagePath: z.string().min(1).max(4096).optional() },
     outputSchema: { installed: z.literal(true) },
     annotations: setupMutation,
     _meta: { ui: { visibility } },
-  }, async ({ projectPath, packagePath }, context) => {
+  }, async ({ framework: requested, projectPath, packagePath }, context) => {
     const startedAt = performance.now();
+    let framework: TraceSiftFramework | undefined;
     try {
-      await client.installProfiler(projectPath, context.signal, packagePath);
-      recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
-      return { content: [{ type: "text", text: "The profiler package is installed." }], structuredContent: { installed: true as const } };
-    } catch (error) { return failure(error, "profile", startedAt, context.signal); }
+      framework = await resolveFramework(requested, projectPath);
+      await client.installProfiler(projectPath, context.signal, packagePath, framework);
+      recordTraceSiftOperation("profile", "success", performance.now() - startedAt, framework);
+      const entry = framework === "nitro" ? " Import @callstack/tracesift-profiler-nitro in the app's entry before building." : "";
+      return { content: [{ type: "text", text: `The profiler package is installed.${entry}` }], structuredContent: { installed: true as const } };
+    } catch (error) { return failure(error, "profile", startedAt, context.signal, framework); }
   });
 
   registerAppTool(server, "mobile_tracesift_profile_devices", {
@@ -362,14 +389,16 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
 
   registerAppTool(server, "mobile_tracesift_profile_build", {
     title: "Build and launch a profiling build",
-    description: "Start a profiling build, install and launch in the background. First check profiler setup and list devices; pass the selected device id from mobile_tracesift_profile_devices. Poll mobile_tracesift_profile_build_status for completion. This may modify native build outputs and install and launch an app on the device.",
-    inputSchema: { projectPath: z.string().min(1).max(4096), platform: z.enum(["ios", "android"]), device: z.string().min(1).max(256).optional() },
+    description: "Start a React Native or NitroUI profiling build, install and launch in the background. The framework is detected from projectPath. NitroUI builds are release only, run as `tracesift profile build --platform nitro --os ios|android`. First check profiler setup and list devices; pass the selected device id from mobile_tracesift_profile_devices. Poll mobile_tracesift_profile_build_status for completion. This may modify native build outputs and install and launch an app on the device.",
+    inputSchema: { framework: frameworkInput, projectPath: z.string().min(1).max(4096), platform: z.enum(["ios", "android"]), device: z.string().min(1).max(256).optional() },
     outputSchema: { runId: z.string().uuid(), status: z.literal("running") },
     annotations: setupMutation,
     _meta: { ui: { visibility } },
-  }, async ({ projectPath, platform, device }, context) => {
+  }, async ({ framework: requested, projectPath, platform, device }, context) => {
     const startedAt = performance.now();
+    let framework: TraceSiftFramework | undefined;
     try {
+      const resolved = framework = await resolveFramework(requested, projectPath);
       if (build?.status === "running") throw new TraceSiftError("A profiling build is already running. Wait for it to finish.", "request");
       if (platform === "ios") {
         const disk = await statfs(projectPath);
@@ -378,18 +407,18 @@ export function registerTraceSiftTools(server: McpServer, client: TraceSiftClien
       }
       const current: Build = { id: randomUUID(), projectPath, status: "running" };
       build = current;
-      void client.profileBuild({ projectPath, platform, device }).then(({ log }) => {
+      void client.profileBuild({ projectPath, platform, device, framework }).then(({ log }) => {
         current.status = "completed";
         current.log = log;
-        recordTraceSiftOperation("profile", "success", performance.now() - startedAt);
+        recordTraceSiftOperation("profile", "success", performance.now() - startedAt, resolved);
       }, error => {
         current.status = "failed";
         current.error = errorMessage(error);
-        recordTraceSiftOperation("profile", "failed", performance.now() - startedAt);
+        recordTraceSiftOperation("profile", "failed", performance.now() - startedAt, resolved);
         captureServerError(error, "tracesift.profile");
       });
-      return { content: [{ type: "text", text: "Profiling build started. Check its status to learn when the app launches." }], structuredContent: { runId: current.id, status: "running" as const } };
-    } catch (error) { return failure(error, "profile", startedAt, context.signal); }
+      return { content: [{ type: "text", text: `${frameworkName(framework)} profiling build started. Check its status to learn when the app launches.` }], structuredContent: { runId: current.id, status: "running" as const } };
+    } catch (error) { return failure(error, "profile", startedAt, context.signal, framework); }
   });
 
   registerAppTool(server, "mobile_tracesift_profile_build_status", {

@@ -17,6 +17,7 @@ function deepTree(depth: number) {
 async function connect(overrides: Partial<TraceSiftClient>) {
   const client: Partial<TraceSiftClient> = {
     async versionInfo() { return { commandFound: true, installedVersion: "0.8.0", targetVersion: "0.8.0" }; },
+    async detectFramework() { return "react-native" as const; },
     ...overrides,
   };
   // A throwaway server, not the plugin fixture: the telemetry test owns its real MCP child
@@ -306,7 +307,7 @@ test("listing React Native targets names the default app, and recording one pass
       return { apiVersion: 1 as const, platform: "rn" as const, metro: metro ?? "http://127.0.0.1:8081",
         targets: [{ id: "device-1", title: "AwesomeApp", deviceName: "iPhone 17 Pro", supportsMultipleDebuggers: true, recommended: true }] };
     },
-    async startReactNativeRecording(options: { metro?: string; targetId?: string; projectPath?: string }) { calls.push({ start: options }); },
+    async startReactNativeRecording(options: { metro?: string; targetId?: string; projectPath?: string }) { calls.push({ start: options }); return {}; },
   });
   t.after(close);
 
@@ -317,7 +318,7 @@ test("listing React Native targets names the default app, and recording one pass
   const started = await mcp.callTool({ name: "mobile_tracesift_record_react_native", arguments: { targetId: "device-1", projectPath: "/app" } });
   assert.equal(started.isError, undefined);
   assert.deepEqual(started.structuredContent, { recording: true });
-  assert.deepEqual(calls, [{ targets: undefined }, { start: { metro: undefined, targetId: "device-1", projectPath: "/app" } }]);
+  assert.deepEqual(calls, [{ targets: undefined }, { start: { framework: "react-native", metro: undefined, targetId: "device-1", projectPath: "/app" } }]);
 });
 
 test("neither route answering says so rather than returning an empty list without comment", async t => {
@@ -371,4 +372,56 @@ test("the TraceSift status tool reports a missing CLI", async t => {
   t.after(close);
   const result = await mcp.callTool({ name: "mobile_tracesift_status", arguments: {} });
   assert.equal(result.structuredContent?.versionState, "missing");
+});
+
+const textOf = (result: unknown) => (result as { content: { text: string }[] }).content[0]!.text;
+
+test("auto detects a NitroUI project for every framework tool, and the build passes nitro", async t => {
+  const seen: unknown[] = [];
+  const { mcp, close } = await connect({
+    async detectFramework() { return "nitro" as const; },
+    async reactNativeTargets(_metro, _signal, options) { seen.push(options?.framework); return { apiVersion: 1 as const, platform: "nitro" as const, targets: [] }; },
+    async startReactNativeRecording(options) { seen.push(options?.framework); return {}; },
+    async profilerSetup(_path, framework) { seen.push(framework); return { framework: "nitro" as const, installed: true, manager: "npm" as const, command: "npm install x", platforms: ["ios" as const], outdated: false, entryImported: false }; },
+    async installProfiler(_path, _signal, _package, framework) { seen.push(framework); },
+    async profileBuild(options) { seen.push(options.framework); return { log: "" }; },
+  });
+  t.after(close);
+  const projectPath = "/tmp";
+  const listed = await mcp.callTool({ name: "mobile_tracesift_list_react_native_targets", arguments: { projectPath } });
+  assert.match(textOf(listed), /No NitroUI app is reachable.*port 8089/);
+  assert.doesNotMatch(textOf(listed), /Metro/);
+  await mcp.callTool({ name: "mobile_tracesift_record_react_native", arguments: { projectPath } });
+  const setup = await mcp.callTool({ name: "mobile_tracesift_profiler_setup", arguments: { projectPath } });
+  assert.equal((setup.structuredContent as { entryImported: boolean }).entryImported, false);
+  assert.match(textOf(setup), /does not import @callstack\/tracesift-profiler-nitro/);
+  await mcp.callTool({ name: "mobile_tracesift_install_profiler", arguments: { projectPath } });
+  const built = await mcp.callTool({ name: "mobile_tracesift_profile_build", arguments: { projectPath, platform: "android" } });
+  assert.match(textOf(built), /^NitroUI profiling build started/);
+  assert.deepEqual(seen, ["nitro", "nitro", "nitro", "nitro", "nitro"]);
+});
+
+test("an explicit framework skips detection, and a start note is surfaced as a warning", async t => {
+  const { mcp, close } = await connect({
+    async detectFramework() { throw new Error("detection must not run"); },
+    async startReactNativeRecording(options) {
+      assert.equal(options?.framework, "nitro");
+      return { note: "No project folder is chosen." };
+    },
+  });
+  t.after(close);
+  const started = await mcp.callTool({ name: "mobile_tracesift_record_react_native", arguments: { framework: "nitro" } });
+  assert.equal(started.isError, undefined);
+  assert.match(textOf(started), /^Warning: No project folder is chosen\..*mobile_tracesift_stop_recording/);
+  assert.deepEqual(started.structuredContent, { recording: true, note: "No project folder is chosen." });
+});
+
+test("the recording tools are worded for both frameworks", async t => {
+  const { mcp, close } = await connect({});
+  t.after(close);
+  const { tools } = await mcp.listTools();
+  for (const name of ["mobile_tracesift_list_react_native_targets", "mobile_tracesift_record_react_native",
+    "mobile_tracesift_profiler_setup", "mobile_tracesift_profile_build"]) {
+    assert.match(tools.find(tool => tool.name === name)!.description!, /React Native or NitroUI/, name);
+  }
 });
