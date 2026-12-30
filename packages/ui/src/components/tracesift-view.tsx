@@ -1,9 +1,11 @@
 import { useEffect, useState, useSyncExternalStore, type DragEvent } from "react";
 import { CheckIcon, ChevronRightIcon, CircleDotIcon, CopyIcon, FolderOpenIcon, HardDriveIcon, LoaderCircleIcon, MonitorSmartphoneIcon, PlayIcon, RocketIcon, SmartphoneIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import type { TraceSiftPanel } from "../tracesift-panel.ts";
-import type { TraceSiftController, TraceSiftRunTarget } from "../tracesift-controller.ts";
-import type { TraceSiftProfileType, TraceSiftRnTarget } from "@mobile-dev/shared/tracesift.ts";
+import { traceSiftFrameworkName, type TraceSiftController, type TraceSiftRunTarget } from "../tracesift-controller.ts";
+import type { TraceSiftFramework, TraceSiftProfileType, TraceSiftRnTarget } from "@mobile-dev/shared/tracesift.ts";
+import { NITRO_UPDATE_REQUIRED_MESSAGE, TRACESIFT_VERSION } from "@mobile-dev/shared/tracesift-version.ts";
 import { TraceSiftCards } from "./tracesift-cards.tsx";
+import { Alert, AlertDescription } from "./ui/alert.tsx";
 import { Button } from "./ui/button.tsx";
 import { Tabs, TabsList, TabsTrigger } from "./ui/base-tabs.tsx";
 import { setUiTelemetryContext } from "../telemetry.ts";
@@ -22,6 +24,13 @@ const modes: { value: WorkMode; title: string; detail: string }[] = [
 ];
 
 type CaptureState = ReturnType<TraceSiftController["getSnapshot"]>["capture"];
+
+const FrameworkBadge = ({ framework }: { framework: TraceSiftFramework | undefined }) =>
+  framework ? <span className="tracesift-rn-badge">{traceSiftFrameworkName(framework)}</span> : null;
+
+function Warning({ children }: { children: string }) {
+  return <Alert className="border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-100"><AlertDescription className="text-xs wrap-anywhere text-inherit">{children}</AlertDescription></Alert>;
+}
 
 function CopyCommand({ command, action }: { command: string; action: { label: string; disabled: boolean; running: boolean; run: () => void } }) {
   const [status, setStatus] = useState("");
@@ -98,8 +107,11 @@ function deviceTitle(target: TraceSiftRnTarget) {
 }
 
 /** The app on that device, and which build it is: a release build and a Metro one record differently. */
-function appLine(target: TraceSiftRnTarget, metro: string) {
-  const build = target.transport === "release"
+function appLine(target: TraceSiftRnTarget, metro: string, framework: TraceSiftFramework | undefined) {
+  // NitroUI has no Metro, and its debug runs dial in the same way release builds do.
+  const build = framework === "nitro"
+    ? target.port ? `profiler port ${target.port}` : "profiler"
+    : target.transport === "release"
     ? target.port ? `release build on port ${target.port}` : "release build"
     : metro ? `Metro on ${metro}` : "Metro";
   return [target.appId ?? target.title, build].filter(Boolean).join(" · ");
@@ -111,8 +123,8 @@ function appLine(target: TraceSiftRnTarget, metro: string) {
  * A running React Native app can be recorded directly. The setup flow above
  * handles preparing and launching a profiling build when none is connected.
  */
-function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftController; capture: CaptureState; busy: boolean }) {
-  const { step, targets, targetId, metro, loadingTargets } = capture;
+function ReactNativePane({ controller, capture, projectFramework, busy }: { controller: TraceSiftController; capture: CaptureState; projectFramework: TraceSiftFramework | undefined; busy: boolean }) {
+  const { step, targets, targetId, metro, loadingTargets, framework, profilerPort } = capture;
   const recording = step === "recording" || step === "stopping";
   const working = step === "starting" || step === "stopping";
   const selected = targets.find(target => target.id === targetId) ?? targets[0];
@@ -133,7 +145,9 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
       <p className="capture-status" role="status">
         {loadingTargets
           ? "Looking for running apps…"
-          : "Build and launch a profiling app, then refresh."}
+          : framework === "nitro"
+            ? `No NitroUI app dialled in on profiler port ${profilerPort ?? 8089}. Check that the app's entry imports @callstack/tracesift-profiler-nitro, then refresh.`
+            : "Build and launch a profiling app, then refresh."}
       </p>
       <button type="button" className="capture-close" disabled={busy || loadingTargets} onClick={() => void controller.loadReactNativeTargets()}>
         {loadingTargets ? "Looking…" : "Refresh"}
@@ -147,7 +161,9 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
       onChange={event => controller.setCaptureTarget(event.target.value)}>
       {targets.map(target => <option key={target.id} value={target.id}>{deviceTitle(target)} · {target.appId ?? target.title}</option>)}
     </select>
-    {selected && <p className="tracesift-muted">{appLine(selected, metro)}</p>}
+    {selected && <p className="tracesift-muted">{appLine(selected, metro, selected.framework ?? framework)}</p>}
+    {selected?.framework && projectFramework && selected.framework !== projectFramework
+      && <Warning>This app is {traceSiftFrameworkName(selected.framework)}, but the chosen project is {traceSiftFrameworkName(projectFramework)}. Choose the app's project so source maps resolve.</Warning>}
     <div className="capture-actions">
       <button type="button" className="capture-button" disabled={busy || working || !selected} onClick={() => void controller.startReactNativeCapture()}>
         <CircleDotIcon />{step === "starting" ? "Starting…" : "Start recording"}
@@ -161,7 +177,7 @@ function ReactNativePane({ controller, capture, busy }: { controller: TraceSiftC
 
 /** Record a running React Native app. An already active browser session stays controllable until it ends. */
 function CapturePane({ controller, busy }: { controller: TraceSiftController; busy: boolean }) {
-  const { capture } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const { capture, run } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const { step, source } = capture;
   const working = step === "launching" || step === "starting" || step === "stopping" || step === "closing";
   const legacyBrowserSession = source === "chrome" && step !== "idle";
@@ -183,7 +199,8 @@ function CapturePane({ controller, busy }: { controller: TraceSiftController; bu
           {step === "closing" ? "Closing…" : "Close browser"}
         </button>
       </div>
-      : <ReactNativePane controller={controller} capture={capture} busy={busy} />}
+      : <ReactNativePane controller={controller} capture={capture} projectFramework={run.setup?.framework} busy={busy} />}
+    {capture.note && (step === "recording" || step === "stopping") && <Warning>{capture.note}</Warning>}
     {capture.error && <p className="tracesift-error" role="alert">{capture.error}</p>}
   </div>;
 }
@@ -206,21 +223,22 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
     <div className="tracesift-run-step">
       <div className="tracesift-run-step-content"><strong>Project</strong></div>
       <Button type="button" variant="outline" size="sm" className="min-w-0 max-w-56 gap-1.5" data-project-picker
-        aria-label="TraceSift project" title={run.projectPath || "Choose a React Native project"}
+        aria-label="TraceSift project" title={run.projectPath || "Choose a React Native or NitroUI project"}
         disabled={busy || working || Boolean(run.building)} onClick={() => void controller.pickRunProject()}>
         {run.pickingProject ? <LoaderCircleIcon className="tracesift-command-spinner" /> : <FolderOpenIcon />}
         <span className="min-w-0 truncate">{run.projectPath ? folderName(run.projectPath) : "Choose project"}</span>
       </Button>
     </div>
     {run.checking && <p className="tracesift-run-progress" role="status"><LoaderCircleIcon className="tracesift-command-spinner" /> Checking the project…</p>}
-    {setup && !setup.installed && <div className="tracesift-run-step">
-      <div className="tracesift-run-step-content"><strong>Install TraceSift profiler</strong><CopyCommand key={setup.command} command={setup.command} action={{ label: "Install TraceSift profiler", disabled: busy || working || Boolean(run.building), running: run.installing, run: () => { void controller.installRunProfiler(); } }} /></div>
+    {setup?.entryImported === false && <Warning>The app's entry does not import @callstack/tracesift-profiler-nitro. Add that import before building.</Warning>}
+    {setup && (!setup.installed || setup.outdated) && <div className="tracesift-run-step">
+      <div className="tracesift-run-step-content"><strong>{setup.installed ? "Update TraceSift profiler" : "Install TraceSift profiler"}</strong>{setup.installed && <small>The installed package is older than the TraceSift CLI.</small>}<CopyCommand key={setup.command} command={setup.command} action={{ label: setup.installed ? "Update TraceSift profiler" : "Install TraceSift profiler", disabled: busy || working || Boolean(run.building), running: run.installing, run: () => { void controller.installRunProfiler(); } }} /></div>
     </div>}
     {run.projectPath && <div className="tracesift-run-step">
       <div className="tracesift-run-step-content"><small>{setup?.installed ? "✓ Profiler installed" : "Install the profiler to build"}</small></div>
       <Popover open={run.open} onOpenChange={open => { if (open) void controller.openRun(); else controller.closeRun(); }}>
         <PopoverTrigger asChild>
-          <Button type="button" size="sm" variant="outline" disabled={busy || working || !setup?.installed || Boolean(run.building)}>
+          <Button type="button" size="sm" className="tracesift-build-launch" disabled={busy || working || !setup?.installed || Boolean(run.building)}>
             {run.building ? <LoaderCircleIcon className="tracesift-command-spinner" /> : <RocketIcon />}
             {run.building ? "Building…" : "Build & launch"}
           </Button>
@@ -279,6 +297,12 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
   const [profileType, setProfileType] = useState<TraceSiftProfileType>("cpu");
   const { available } = useSyncExternalStore(panel.subscribe, panel.getSnapshot);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const projectFramework = state.run.setup?.framework;
+  const appFramework = (state.capture.targets.find(target => target.id === state.capture.targetId) ?? state.capture.targets[0])?.framework;
+  const framework = appFramework ?? projectFramework ?? state.capture.framework;
+  const readiness = state.readiness;
+  const updateState = readiness?.versionState === "update_available" || readiness?.versionState === "update_required" ? readiness.versionState : undefined;
+  const targetVersion = readiness?.targetVersion ?? TRACESIFT_VERSION;
   const reading = Boolean(state.analysis || state.explorer);
   const ready = state.readiness?.status === "ready";
   const setup = state.readiness?.status === "setup_required" ? state.readiness : undefined;
@@ -315,17 +339,27 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
         {modes.map(option => <TabsTrigger key={option.value} value={option.value} disabled={locked} title={option.detail}>{option.title}</TabsTrigger>)}
       </TabsList>
     </Tabs>
+    {available && updateState && <div className="tracesift-update-banner flex items-center justify-between gap-3 rounded-md border p-3 text-sm" role={updateState === "update_required" ? "alert" : "status"}>
+      <p>{updateState === "update_required" ? NITRO_UPDATE_REQUIRED_MESSAGE
+        : `TraceSift ${targetVersion} is available.`}{readiness?.installedVersion && ` Installed: ${readiness.installedVersion}.`}
+        {state.error && <span className="tracesift-error block">{state.error}</span>}</p>
+      <Button type="button" size="sm" disabled={controlsDisabled} onClick={() => void controller.runSetup("install")}>
+        {state.setupAction === "install" ? <LoaderCircleIcon className="tracesift-command-spinner" /> : null}
+        {state.setupAction === "install" ? "Updating…" : "Update"}
+      </Button>
+    </div>}
     {reading ? <div className="tracesift-focus-reading"><TraceSiftCards controller={controller} onReset={() => { controller.reset(); setMode("profiles"); }} /></div> : <div className={`tracesift-upload tracesift-focus-content${mode === "profiles" ? " is-library" : ""}`}>
       <div className="intro"><h1 className="results-title">{mode === "record" ? "Record a profile" : mode === "upload" ? "Import a profile" : "Profiles"}</h1><p>{mode === "record" ? "Capture JavaScript activity from your running app." : mode === "upload" ? "Open a profile from your machine to start analyzing." : "Your recorded profiles, saved on this machine."}</p></div>
       {!available && <p className="tracesift-error" role="status">This host cannot call the plugin's TraceSift tools.</p>}
       {available && state.checkingReadiness && <p className="tracesift-muted" role="status">Checking TraceSift setup…</p>}
       {available && setup && <section className="tracesift-focus-setup" aria-label="TraceSift setup">
         <h2>TraceSift setup</h2><p>{setup.reason === "missing_cli" ? "Install TraceSift, then initialize the service to start recording." : setup.message}</p>
-        {setup.reason === "missing_cli" && command("Install TraceSift", "npm install -g @callstack/tracesift@0.7.0", "install")}
+        {setup.reason === "missing_cli" && command("Install TraceSift", `npm install -g @callstack/tracesift@${targetVersion}`, "install")}
         {(setup.reason === "missing_cli" || setup.reason === "needs_init") && command("Initialize service", "tracesift init", "init")}
         <div className="tracesift-setup-actions"><Button type="button" size="sm" variant="outline" disabled={controlsDisabled} onClick={() => void controller.checkReadiness()}>Check again</Button><a href="https://github.com/callstackincubator/tracesift#usage" target="_blank" rel="noreferrer">Installation guide ↗</a></div>
       </section>}
       {mode === "record" ? <>
+        <div className="tracesift-record-intro"><FrameworkBadge framework={framework} /><span>{framework === "nitro" ? "JavaScript CPU Profile" : "Hermes CPU Profile"}</span></div>
         <RunWithTraceSift controller={controller} busy={busy || capturing} />
         <section className="tracesift-running" aria-label="Running app"><h2>Running app</h2>
           {state.run.notice && <p className="tracesift-muted" role="status">{state.run.notice}</p>}
@@ -342,7 +376,7 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
         <SavedProfiles controller={controller} disabled={busy} canDelete={available && !state.analyzing} />
       </>}
       {state.setupNotice && <p className="tracesift-notice" role="status">{state.setupNotice}</p>}
-      {state.error && <p className="tracesift-error" role="alert">{state.error}</p>}
+      {state.error && !(available && updateState) && <p className="tracesift-error" role="alert">{state.error}</p>}
     </div>}
   </main>;
 }

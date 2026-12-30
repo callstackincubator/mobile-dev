@@ -819,3 +819,41 @@ test("Testing Studio timings and press counts split by OS family as bounded aggr
   assert.equal(find("ui.testing.press_until_focused.found", "tvos")[0]?.value, 1);
   assert.equal(find("ui.testing.press_until_focused.exhausted", "tvos")[0]?.value, 1);
 });
+
+test("TraceSift tags its own capture measurements with the framework and nothing after them", async t => {
+  const built = await build({
+    stdin: { contents: 'export * from "./packages/ui/src/telemetry.ts"; export { TraceSiftController } from "./packages/ui/src/tracesift-controller.ts";', resolveDir: process.cwd(), loader: "ts" },
+    bundle: true, write: false, format: "iife", globalName: "Telemetry", platform: "browser", target: "chrome120",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const dom = new JSDOM(`<html><head><meta name="mobile-dev-environment" content="development">${identityMeta}</head></html>`, { pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/" });
+  t.after(() => dom.window.close());
+  dom.window.Math.random = () => 0;
+  Object.defineProperty(dom.window.performance, "getEntriesByType", { value: () => [] });
+  Object.defineProperty(dom.window.performance, "getEntries", { value: () => [] });
+  const bodies: string[] = [];
+  dom.window.fetch = async (_url, options) => { bodies.push(String(options?.body ?? "")); return new Response("", { status: 200 }); };
+  dom.window.eval(built.outputFiles[0].text);
+  const api = dom.window.Telemetry;
+  const app = { async callServerTool(input: { name: string }) {
+    return { content: [], structuredContent: input.name === "mobile_tracesift_list_react_native_targets"
+      ? { apiVersion: 1, platform: "nitro", targets: [{ id: "private-target", title: "App", transport: "release" }] }
+      : { recording: true } };
+  } };
+  api.startUiTelemetry(app);
+  api.setUiSurface("tracesift");
+  const controller = new api.TraceSiftController(app);
+  await controller.loadReactNativeTargets();
+  await controller.startReactNativeCapture();
+  api.countUiEvent("ui.tracesift.reset");
+  controller.dispose();
+  await api.stopUiTelemetry();
+  const metrics = bodies.join("\n").split("\n").filter(line => line.includes('"items"')).flatMap(line => JSON.parse(line).items);
+  const framework = (name: string) => metrics.find(metric => metric.name === name)?.attributes.framework?.value;
+  assert.equal(framework("ui.tracesift.capture_rn_targets.samples"), "nitro");
+  assert.equal(framework("ui.tracesift.capture_rn_start"), "nitro");
+  assert.equal(framework("ui.tracesift.capture_rn_start.samples"), "nitro");
+  assert.ok(metrics.some(metric => metric.name === "ui.tracesift.reset"));
+  assert.equal(framework("ui.tracesift.reset"), undefined);
+  contains(bodies.join("\n"), "private-target", false);
+});

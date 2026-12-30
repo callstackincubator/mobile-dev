@@ -8,6 +8,15 @@ export const traceSiftProfileInputSchema = z.object({
   path: z.string().min(1).max(16_384), profileType: traceSiftProfileTypeSchema.default("auto"),
 });
 
+/** The UI frameworks TraceSift can record a running app of. */
+export const traceSiftFrameworkSchema = z.enum(["react-native", "nitro"]);
+export type TraceSiftFramework = z.infer<typeof traceSiftFrameworkSchema>;
+/** What the CLI's `--platform` flag and its targets JSON call a framework. */
+export const traceSiftCliPlatformSchema = z.enum(["rn", "nitro"]);
+export type TraceSiftCliPlatform = z.infer<typeof traceSiftCliPlatformSchema>;
+export const traceSiftCliPlatform = (framework: TraceSiftFramework): TraceSiftCliPlatform => framework === "nitro" ? "nitro" : "rn";
+export const traceSiftPlatformFramework = (platform: TraceSiftCliPlatform): TraceSiftFramework => platform === "nitro" ? "nitro" : "react-native";
+
 /**
  * A web address the panel may ask TraceSift to record.
  *
@@ -35,7 +44,11 @@ export const traceSiftMetroUrlSchema = z.string().trim().min(1).max(2048).refine
   } catch { return false; }
 }, "Enter a Metro address such as http://127.0.0.1:8081.");
 
-/** One recordable React Native app, as `record targets --platform rn --json` reports it. */
+/**
+ * One recordable app, as `record targets --platform rn|nitro --json` reports it.
+ * NitroUI has no Metro, so its targets are always on the `release` transport,
+ * debug runs included.
+ */
 export const traceSiftRnTargetSchema = z.object({
   id: z.string(), title: z.string(),
   appId: z.string().optional(), deviceName: z.string().optional(), deviceId: z.string().optional(),
@@ -48,6 +61,8 @@ export const traceSiftRnTargetSchema = z.object({
    * field, and everything they do report is a Metro target.
    */
   transport: z.enum(["metro", "release"]).default("metro"),
+  /** The app's own framework. A React Native listing includes NitroUI builds, which dial the same port. */
+  framework: traceSiftFrameworkSchema.optional(),
   /** What kind of device a release build is running on, when the CLI could tell. */
   deviceKind: z.enum(["simulator", "device", "emulator"]).optional(),
   /** The loopback port a release build dialled in on. */
@@ -59,7 +74,9 @@ export const traceSiftRnTargetSchema = z.object({
 export type TraceSiftRnTarget = z.infer<typeof traceSiftRnTargetSchema>;
 
 export const traceSiftRnTargetsSchema = z.object({
-  apiVersion: z.literal(1), platform: z.literal("rn"), metro: z.string(),
+  apiVersion: z.literal(1), platform: traceSiftCliPlatformSchema,
+  /** The Metro origin that was asked; NitroUI has no Metro and omits it. */
+  metro: z.string().optional(),
   /** The loopback port a release build would have dialled; absent on older CLIs. */
   profilerPort: z.number().optional(),
   targets: z.array(traceSiftRnTargetSchema),
@@ -88,10 +105,16 @@ export const traceSiftCaptureSchema = z.object({
 });
 export type TraceSiftCapture = z.infer<typeof traceSiftCaptureSchema>;
 export const traceSiftSetupReasonSchema = z.enum(["missing_cli", "needs_init", "unsupported", "startup_failed"]);
+export const traceSiftVersionStateSchema = z.enum(["ok", "update_available", "update_required", "missing", "needs_init"]);
+export const traceSiftVersionFields = {
+  versionState: traceSiftVersionStateSchema.optional(),
+  installedVersion: z.string().optional(), latestVersion: z.string().optional(),
+  targetVersion: z.string().optional(), minimumVersion: z.string().optional(),
+};
 export const traceSiftReadinessSchema = z.discriminatedUnion("status", [
-  z.object({ apiVersion: z.literal(1), status: z.literal("ready") }),
+  z.object({ apiVersion: z.literal(1), status: z.literal("ready"), ...traceSiftVersionFields }),
   z.object({
-    apiVersion: z.literal(1), status: z.literal("setup_required"),
+    apiVersion: z.literal(1), status: z.literal("setup_required"), ...traceSiftVersionFields,
     reason: traceSiftSetupReasonSchema, message: z.string().min(1),
   }),
 ]);

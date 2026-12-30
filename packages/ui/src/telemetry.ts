@@ -181,8 +181,11 @@ export function setUiTelemetryContext(next: Partial<TelemetryAttributes>) {
   flushUiMeasurements();
   attributes = { ...attributes };
   for (const [key, value] of Object.entries(next)) {
-    if (value === undefined) delete attributes[key];
-    else attributes[key] = value;
+    if (value === undefined) {
+      delete attributes[key];
+      // `setAttributes` only merges, so a dropped attribute would stay on Sentry's scope.
+      if (running) Sentry.getIsolationScope().removeAttribute(key);
+    } else attributes[key] = value;
   }
   if (running) Sentry.setAttributes(attributes);
 }

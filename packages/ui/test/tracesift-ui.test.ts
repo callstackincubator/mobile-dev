@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
+import { canRecordNitro } from "@mobile-dev/shared/tracesift-version.ts";
 import { TraceSiftController } from "../src/tracesift-controller.ts";
 import { TraceSiftPanel } from "../src/tracesift-panel.ts";
 import { getUiTelemetryAttributes } from "../src/telemetry.ts";
@@ -75,24 +76,26 @@ test("TraceSift setup actions run from the panel and re-check readiness", async 
   controller.dispose();
 });
 
-test("installing the CLI prompts for initialization without starting the service", async () => {
+test("installing or updating the CLI re-checks readiness", async () => {
   const calls: string[] = [];
+  let versionState = "update_required";
   const app = {
     getHostCapabilities: () => ({ serverTools: {} }), getHostContext: () => hostContext,
     async callServerTool(input: { name: string }) {
       calls.push(input.name);
-      return { content: [], structuredContent: {
-        apiVersion: 1, action: "install", completed: true,
-        message: "TraceSift CLI installed. Initialize the service to finish setup.",
-      } };
+      if (input.name === "mobile_install_tracesift_cli") {
+        versionState = "ok";
+        return { content: [], structuredContent: { apiVersion: 1, action: "install", completed: true, message: "Installed." } };
+      }
+      return { content: [], structuredContent: { apiVersion: 1, status: "ready", versionState } };
     },
   };
   const controller = new TraceSiftController(app as never);
+  await controller.checkReadiness();
+  assert.equal(canRecordNitro(controller.getSnapshot().readiness), false);
   await controller.runSetup("install");
-  assert.deepEqual(calls, ["mobile_install_tracesift_cli"]);
-  assert.equal(controller.getSnapshot().readiness?.status, "setup_required");
-  assert.equal(controller.getSnapshot().readiness?.reason, "needs_init");
-  assert.equal(controller.getSnapshot().checkingReadiness, false);
+  assert.deepEqual(calls, ["mobile_tracesift_status", "mobile_install_tracesift_cli", "mobile_tracesift_status"]);
+  assert.equal(canRecordNitro(controller.getSnapshot().readiness), true);
   controller.dispose();
 });
 

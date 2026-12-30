@@ -28,6 +28,7 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
   let copied = "", copyFails = false;
   Object.defineProperty(dom.window.navigator, "clipboard", { value: { async writeText(value: string) { if (copyFails) throw new Error("denied"); copied = value; } } });
   let ready = false, installed = false, listFailed = false;
+  let versionState = "ok";
   const calls: { name: string; arguments?: unknown }[] = [];
   const profiles = [{ path: "/saved/profile.json.gz", name: "profile.json.gz", recordedAt: "2026-11-25T08:00:00.000Z", sizeBytes: 100, projectName: "expoapp57" }];
   const analysis = { apiVersion: 1, analysisId: "saved", profileType: "cpu", title: "Saved CPU", summary: { totalMs: 0, callCountIsExact: true }, cards: [] };
@@ -49,7 +50,7 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
         case "mobile_tracesift_stop_recording": return result({ path: profiles[0].path, sizeBytes: 100, eventCount: 10 });
         case "mobile_pick_profile_file": return result({ picked: true, path: "/external/react.json" });
         case "mobile_analyze_profile": return result(analysis);
-        default: return result(ready ? { apiVersion: 1, status: "ready" } : { apiVersion: 1, status: "setup_required", reason: "missing_cli", message: "Install TraceSift." });
+        default: return result(ready ? { apiVersion: 1, status: "ready", versionState } : { apiVersion: 1, status: "setup_required", reason: "missing_cli", message: "Install TraceSift." });
       }
     },
   };
@@ -87,15 +88,31 @@ test("TraceSift Focus separates capture, import and saved profiles through setup
   assert.match(text(), /No saved recordings yet/);
   profiles.push(savedProfile);
   await mounted.panel.controller.loadRecordedProfiles(); await settle();
-  ready = true; await mounted.panel.controller.checkReadiness(); await settle();
+  assert.equal(doc.querySelector(".tracesift-update-banner"), null);
+  ready = true;
+  versionState = "update_required";
+  await mounted.panel.controller.checkReadiness(); await settle();
+  assert.match(doc.querySelector(".tracesift-update-banner")?.textContent ?? "", /NitroUI recording needs TraceSift 0\.8\.0.*Update/);
+  versionState = "ok";
+  await mounted.panel.controller.checkReadiness(); await settle();
+  assert.equal(doc.querySelector(".tracesift-update-banner"), null);
   click(tab("Capture")); await settle();
   assert.doesNotMatch(text(), /Recent profiles|profile.json.gz/);
+  assert.deepEqual([...doc.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["React Native"]);
   assert.match(text(), /Install TraceSift profiler/);
   click(doc.querySelector<HTMLButtonElement>('[aria-label="Install TraceSift profiler"]')!); await settle(); await settle();
   assert.doesNotMatch(text(), /Install TraceSift profiler/);
   assert.equal(button("Build & launch").disabled, false);
   click(tab("Import")); await settle();
   assert.match(text(), /Recent profiles/);
+  profiles.push(...[1, 2, 3].map(index => ({ ...savedProfile, path: `/saved/older-${index}.json.gz`, name: `older-${index}.json.gz` })));
+  await mounted.panel.controller.loadRecordedProfiles(); await settle();
+  assert.deepEqual([...doc.querySelectorAll(".tracesift-profile-name")].map(name => name.firstChild?.textContent), ["profile.json.gz", "older-1.json.gz", "older-2.json.gz"]);
+  click(button("View all →")); await settle();
+  assert.equal(doc.querySelectorAll(".tracesift-profile-open").length, 4);
+  profiles.splice(1);
+  await mounted.panel.controller.loadRecordedProfiles(); await settle();
+  click(tab("Import")); await settle();
   assert.equal(doc.querySelector("#tracesift-profile-type")?.tagName, "SELECT");
   const select = doc.querySelector<HTMLSelectElement>("#tracesift-profile-type")!;
   mounted.flushSync(() => { select.value = "react"; select.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });

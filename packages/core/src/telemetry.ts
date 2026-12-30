@@ -155,11 +155,18 @@ export function recordTestingSetupOperation(operation: "plan" | "apply" | "login
   Sentry.metrics.count("testing.setup.operation.samples", 1, { attributes });
 }
 
-export function recordTraceSiftOperation(operation: "ready" | "install" | "init" | "analyze" | "remember" | "restore" | "handoff" | "task" | "payload" | "pick" | "project" | "record" | "profile", outcome: "success" | "failed", duration: number) {
+export function recordTraceSiftOperation(operation: "ready" | "install" | "init" | "analyze" | "remember" | "restore" | "handoff" | "task" | "payload" | "pick" | "project" | "record" | "profile", outcome: "success" | "failed", duration: number, framework?: "react-native" | "nitro") {
   if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
-  const attributes = { component: "server", surface: "tracesift", operation, outcome };
+  const attributes = { component: "server", surface: "tracesift", operation, outcome, ...(framework ? { framework } : {}) };
   Sentry.metrics.count("tracesift.operation.samples", 1, { attributes });
   Sentry.metrics.gauge("tracesift.operation.duration", duration, { unit: "millisecond", attributes });
+}
+
+/** A CLI update offered by a status check (no outcome), or the result of running one. */
+export function recordTraceSiftUpdate(state: string, outcome?: "success" | "failure") {
+  if (process.env.MOBILE_DEV_TELEMETRY === "off") return;
+  const attributes = { component: "server", surface: "tracesift", state, ...(outcome ? { outcome } : {}) };
+  Sentry.metrics.count(outcome ? "tracesift.update.samples" : "tracesift.update.offered", 1, { attributes });
 }
 
 /**

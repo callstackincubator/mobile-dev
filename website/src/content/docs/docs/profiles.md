@@ -1,9 +1,9 @@
 ---
 title: Profiles
-description: Record a React Native CPU profile or analyze an existing CPU or React profile with TraceSift, then investigate measured findings.
+description: Record a React Native or NitroUI CPU profile, or analyze an existing CPU or React profile with TraceSift, then investigate measured findings.
 ---
 
-Use **TraceSift** in Mobile Dev to record a running React Native app or analyze a local CPU profile or React DevTools profiling export. The results connect measured work to the app's features and give your agent context for an investigation.
+Use **TraceSift** in Mobile Dev to record a running React Native or NitroUI app, or analyze a local CPU profile or React DevTools profiling export. The results connect measured work to the app's features and give your agent context for an investigation.
 
 ## Requirements
 
@@ -17,7 +17,29 @@ Recording a React Native app requires a reachable Hermes profiler. Debug builds 
 2. Under **Select a running app**, refresh the list if needed, choose the app, and select **Start profile**. Exercise the interaction you want to measure.
 3. Select **Stop and analyze**. TraceSift saves the Hermes CPU profile and opens its findings. On iOS, the profiling build generates source maps automatically; on Android, source maps require app configuration.
 
-An agent can also record a reachable React Native app when this chat has a selected project directory. A profiling build can replace the installed app on the chosen device.
+An agent can also record a reachable React Native or NitroUI app when this chat has a selected project directory. A profiling build can replace the installed app on the chosen device.
+
+## Record a NitroUI app
+
+NitroUI recording needs TraceSift CLI 0.8.0 or newer. There is no Metro, and only release builds can be profiled. The app connects to the profiler on port 8089 through `@callstack/tracesift-profiler-nitro`. Building needs Bun.
+
+1. Open **TraceSift** in the device panel, choose **Record**, and select the NitroUI project.
+2. Install the profiler if prompted. It is added as a regular dependency, and your app's entry file must import it:
+
+   ```ts
+   import "@callstack/tracesift-profiler-nitro";
+   ```
+
+3. Use **Run with TraceSift** to build and launch a release build for iOS or Android.
+4. Select the running app, choose **Start profile**, exercise the interaction, then choose **Stop and analyze**.
+
+An agent follows the same steps with the project selected in the chat. It detects NitroUI from that project folder.
+
+### Troubleshooting
+
+- **An update banner appears.** Choose **Update**. A TraceSift CLI older than 0.8.0 cannot record NitroUI; React Native recording still works.
+- **No app is listed.** Check that the entry file imports the profiler, then build again with **Run with TraceSift**. A debug build is never listed.
+- **Findings are not mapped to your source.** Select the project folder before recording. Release source maps are read relative to it.
 
 ## Analyze a profile
 

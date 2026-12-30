@@ -177,6 +177,21 @@ footer buttons from a design mockup. Thumbnails are illustrations, not captured 
 screens. An inline devices card was removed before it shipped in a release: listing
 belongs to the panel or the host's simulator views, and choices to forms.
 
+## TraceSift frameworks
+
+TraceSift records React Native and NitroUI apps through the same tools.
+`detectFramework` in `packages/core/src/tracesift-client.ts` reports NitroUI when
+the project has `node_modules/.bin/nitro-ui` and `app.json`, or depends on
+`nitro-ui-cli` or `nitro-ui-core`, and React Native otherwise. The CLI names them
+differently:
+
+| Framework | `record` | `profile build` |
+| --- | --- | --- |
+| `react-native` | `--platform rn` (`--metro` optional) | `--platform ios\|android` |
+| `nitro` | `--platform nitro` (no Metro) | `--platform nitro --os ios\|android` |
+
+Recording runs in the project folder so release source maps resolve.
+
 ## Embedded TraceSift explorer
 
 Pressing **Explore** on a card opens TraceSift's full explorer in the card's own

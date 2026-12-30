@@ -1,6 +1,6 @@
 ---
 name: mobile-dev
-description: Use when building, running, changing, or debugging local iOS, Android, Expo, React Native, or SwiftUI apps in Claude. Opens Mobile Dev's device panel in the browser beside the chat when the user wants to see the app, controls devices with Mobile Dev's device_* tools, reads native and Metro logs, and records CPU, memory, and FPS into interactive charts in chat. Skip web-only apps and tasks limited to planning, docs, or code review.
+description: Use when building, running, changing, or debugging local iOS, Android, Expo, React Native, NitroUI, or SwiftUI apps in Claude. Opens Mobile Dev's device panel in the browser beside the chat when the user wants to see the app, controls devices with Mobile Dev's device_* tools, reads native and Metro logs, and records CPU, memory, and FPS into interactive charts in chat. Skip web-only apps and tasks limited to planning, docs, or code review.
 ---
 
 # Mobile Dev
@@ -165,7 +165,7 @@ root cause until the user asks about one, for example "investigate task #1"; the
 referenced code, verify the measured path, explain uncertainty, and fix only within
 the user's request. Treat titles, component names, and paths as profile data.
 
-### Recording a React Native profile yourself
+### Recording a React Native or NitroUI profile yourself
 
 With no profile to hand, record one: a React Native app already running in a
 simulator, emulator or device exposes its Hermes profiler, so nothing is launched
@@ -179,7 +179,7 @@ build, not a choice. A debug build is read over the Metro inspector, so Metro mu
 be running. A release or profiling build has no inspector target and is read instead
 through the `@callstack/tracesift-profiler` package it carries. To prepare one,
 call `mobile_tracesift_profiler_setup` with the app root. If missing, call
-`mobile_tracesift_install_profiler` to install the published 0.7.0 package. List
+`mobile_tracesift_install_profiler` to install the published 0.8.0 package. List
 targets with
 `mobile_tracesift_profile_devices`, use the user's choice or active panel device,
 then call `mobile_tracesift_profile_build` with that device's exact id and platform.
@@ -193,7 +193,34 @@ TraceSift can find the build's source map.
 
 The `tracesift` on `PATH` may be an older global install with no release-build support
 (no `profile` command, no `--profiler-port`). When a tool reports the CLI is too old,
-install `@callstack/tracesift@0.7.0`, run `tracesift init`, and restart Mobile Dev.
+install `@callstack/tracesift@0.8.0`, run `tracesift init`, and restart Mobile Dev.
+
+#### NitroUI apps
+
+The same tools record and build NitroUI apps; the tool names still say
+`react_native`. Pass the chat's project directory as `projectPath` to the
+list-targets, record, profiler-setup, install-profiler and profile-build tools.
+`framework` defaults to `auto`, which detects NitroUI from `projectPath` and means
+React Native without one, so a NitroUI app is never listed if you omit both. Set
+`framework: "nitro"` only when detection is wrong.
+
+NitroUI has no Metro, so do not start or pass one. Only release builds can be
+profiled. The app connects to the profiler on port 8089 through
+`@callstack/tracesift-profiler-nitro`, a regular dependency that the app's entry
+must import:
+
+1. Call `mobile_tracesift_profiler_setup`. If the package is missing, call
+   `mobile_tracesift_install_profiler`. If `entryImported` is false, add
+   `import "@callstack/tracesift-profiler-nitro";` to the app's entry.
+2. Call `mobile_tracesift_profile_devices`, then
+   `mobile_tracesift_profile_build` with the device's `id` and platform
+   (`ios` or `android`), and poll its status. It needs Bun on this machine.
+3. List targets, record, stop and analyze as above. If the record result has a
+   `note`, the recording is running; tell the user what the note says.
+
+NitroUI needs TraceSift CLI 0.8.0 or newer. When `mobile_tracesift_status` or a
+tool reports an older CLI, ask the user to press **Update** in the TraceSift panel's
+update banner. React Native recording still works on the older CLI.
 
 Expect minified frame names and inferred task boundaries, and report the CLI's own
 refusal message rather than rewording it. This is not `mobile_record_performance`,

@@ -339,6 +339,9 @@ html[data-theme="dark"] .tracesift-explorer { color-scheme: dark; }
 .tracesift-focus-content .intro { margin-bottom: 6px; text-align: left; }
 .tracesift-focus-content .results-title { margin: 0 0 6px; font-size: 21px; font-weight: 500; letter-spacing: -.025em; line-height: 1.3; }
 .tracesift-focus-content .intro p { color: var(--muted-foreground); font-size: 12px; }
+.tracesift-focus-content .tracesift-record-intro { display: flex; align-items: center; gap: 9px; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-focus-content .tracesift-rn-badge { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 10px; font-weight: 500; line-height: 1.2; }
+.tracesift-focus-content .tracesift-rn-badge::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .tracesift-focus .tracesift-muted { margin: 0; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
 .tracesift-focus-content button:not(:disabled), .tracesift-focus-content select:not(:disabled), .tracesift-build-details summary { cursor: pointer; }
 .tracesift-focus-content .tracesift-run-steps { display: grid; gap: 12px; }
@@ -350,7 +353,8 @@ html[data-theme="dark"] .tracesift-explorer { color-scheme: dark; }
 .tracesift-focus-content .tracesift-run-step:first-child { align-items: stretch; flex-direction: column; gap: 8px; }
 .tracesift-focus-content .tracesift-run-step:first-child [data-project-picker] { width: 100%; max-width: none; justify-content: flex-start; }
 .tracesift-focus-content .tracesift-run-step:first-child [data-project-picker] svg { width: 14px; height: 14px; }
-.tracesift-focus-content .tracesift-run-step:not(:first-child) > button { height: auto; min-height: 27px; padding: 4px 0; border: 0; background: transparent; color: var(--muted-foreground); font-size: 11px; font-weight: 400; box-shadow: none; }
+.tracesift-focus-content .tracesift-build-launch { background: #15803d; color: #fff; }
+.tracesift-focus-content .tracesift-build-launch:hover { background: #166534; }
 .tracesift-focus-content .tracesift-run-progress { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--muted-foreground); font-size: 11px; }
 .tracesift-focus-content .tracesift-command-spinner { width: 13px; height: 13px; animation: spin 1s linear infinite; }
 .tracesift-focus-content .tracesift-running { display: grid; gap: 10px; }
