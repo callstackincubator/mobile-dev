@@ -3,7 +3,9 @@ import test from "node:test";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
-test("TraceSift keeps one workspace while readiness changes its inspector", async t => {
+// Mount the real view and controller: tabs must not strand a live recorder, and
+// returning from a reading must land in the library rather than another import.
+test("TraceSift Focus separates capture, import and saved profiles through setup and recording", async t => {
   const built = await build({
     stdin: { contents: `
       import { createRoot } from "react-dom/client";
@@ -12,8 +14,7 @@ test("TraceSift keeps one workspace while readiness changes its inspector", asyn
       import { TraceSiftPanel } from "./packages/ui/src/tracesift-panel.ts";
       export function mount(app) {
         const panel = new TraceSiftPanel(app);
-        panel.setAvailable(true);
-        panel.show();
+        panel.setAvailable(true); panel.show();
         const root = createRoot(document.getElementById("root"));
         flushSync(() => root.render(<TraceSiftView panel={panel} />));
         return { panel, flushSync, close() { root.unmount(); panel.dispose(); } };
@@ -21,154 +22,114 @@ test("TraceSift keeps one workspace while readiness changes its inspector", asyn
     bundle: true, write: false, format: "iife", globalName: "TraceSiftUploadTest", platform: "browser", jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
   });
-  const dom = new JSDOM('<html><body><div id="root"></div></body></html>', {
-    pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/",
-  });
+  const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { pretendToBeVisual: true, runScripts: "outside-only", url: "https://mobile-dev.test/" });
   t.after(() => dom.window.close());
-  dom.window.localStorage.setItem("tracesift.detailsHidden", "1");
   dom.window.eval(built.outputFiles[0].text);
-
-  let status: "setup_required" | "ready" = "setup_required";
-  let profilerInstalled = false;
+  let copied = "", copyFails = false;
+  Object.defineProperty(dom.window.navigator, "clipboard", { value: { async writeText(value: string) { if (copyFails) throw new Error("denied"); copied = value; } } });
+  let ready = false, installed = false, listFailed = false;
   let versionState = "ok";
-  let appLaunched = false;
+  const calls: { name: string; arguments?: unknown }[] = [];
+  const profiles = [{ path: "/saved/profile.json.gz", name: "profile.json.gz", recordedAt: "2026-11-25T08:00:00.000Z", sizeBytes: 100, projectName: "expoapp57" }];
+  const analysis = { apiVersion: 1, analysisId: "saved", profileType: "cpu", title: "Saved CPU", summary: { totalMs: 0, callCountIsExact: true }, cards: [] };
+  const result = (structuredContent: unknown) => ({ content: [], structuredContent });
   const app = {
     getHostCapabilities: () => ({ serverTools: {} }),
     getHostContext: () => ({ theme: "dark", availableDisplayModes: ["inline", "fullscreen"] }),
-    async callServerTool(input: { name: string }) {
-      if (input.name === "mobile_tracesift_recorded_profiles") return { content: [], structuredContent: { profiles: [{ path: "/saved/profile.json.gz", name: "profile.json.gz", recordedAt: "2026-11-25T08:00:00.000Z", sizeBytes: 100, projectName: "expoapp57" }] } };
-      if (input.name === "mobile_tracesift_delete_recorded_profile") return { content: [], structuredContent: { deleted: true } };
-      if (input.name === "mobile_get_tracesift_project") return { content: [], structuredContent: { path: "/project/expoapp57" } };
-      if (input.name === "mobile_tracesift_profiler_setup") return { content: [], structuredContent: { installed: profilerInstalled, command: "npm install --save-dev @callstack/tracesift-profiler@0.7.0", platforms: ["ios"] } };
-      if (input.name === "mobile_tracesift_install_profiler") { profilerInstalled = true; return { content: [], structuredContent: {} }; }
-      if (input.name === "mobile_tracesift_profile_devices") return { content: [], structuredContent: { devices: [{ kind: "simulator", id: "sim-1", name: "iPhone Simulator", note: "booted" }] } };
-      if (input.name === "mobile_tracesift_profile_build") return { content: [], structuredContent: { runId: "build-1", status: "running" } };
-      if (input.name === "mobile_tracesift_profile_build_status") { appLaunched = true; return { content: [], structuredContent: { runId: "build-1", status: "completed" } }; }
-      if (input.name === "mobile_tracesift_list_react_native_targets") return { content: [], structuredContent: {
-        apiVersion: 1, platform: "rn", metro: "http://127.0.0.1:8081",
-        targets: appLaunched ? [{ id: "running-app", title: "Test app", deviceName: "iPhone Simulator", supportsMultipleDebuggers: true, recommended: true }] : [],
-      } };
-      return status === "ready"
-        ? { content: [], structuredContent: { apiVersion: 1, status: "ready", versionState } }
-        : { content: [], structuredContent: { apiVersion: 1, status: "setup_required", reason: "missing_cli", message: "Install TraceSift." } };
+    async callServerTool(input: { name: string; arguments?: unknown }) {
+      calls.push(input);
+      switch (input.name) {
+        case "mobile_tracesift_recorded_profiles": if (listFailed) throw new Error("private disk error"); return result({ profiles: [...profiles] });
+        case "mobile_tracesift_delete_recorded_profile": profiles.length = 0; return result({ deleted: true });
+        case "mobile_get_tracesift_project": return result({ path: "/project/expoapp57" });
+        case "mobile_tracesift_profiler_setup": return result({ installed, command: "npm install --save-dev @callstack/tracesift-profiler@0.7.0", platforms: ["ios"] });
+        case "mobile_tracesift_install_profiler": installed = true; return result({});
+        case "mobile_tracesift_capture_state": return result({ apiVersion: 1, recording: false });
+        case "mobile_tracesift_list_react_native_targets": return result({ apiVersion: 1, platform: "rn", metro: "http://127.0.0.1:8081", targets: [{ id: "app", title: "Test app", deviceName: "iPhone Simulator", recommended: true, supportsMultipleDebuggers: true }] });
+        case "mobile_tracesift_record_react_native": return result({ recording: true });
+        case "mobile_tracesift_stop_recording": return result({ path: profiles[0].path, sizeBytes: 100, eventCount: 10 });
+        case "mobile_pick_profile_file": return result({ picked: true, path: "/external/react.json" });
+        case "mobile_analyze_profile": return result(analysis);
+        default: return result(ready ? { apiVersion: 1, status: "ready", versionState } : { apiVersion: 1, status: "setup_required", reason: "missing_cli", message: "Install TraceSift." });
+      }
     },
   };
   const mounted = dom.window.TraceSiftUploadTest.mount(app);
   t.after(() => mounted.close());
-  const settle = async () => {
-    await new Promise(resolve => dom.window.setTimeout(resolve, 0));
-    mounted.flushSync(() => undefined);
-  };
-
+  const doc = dom.window.document;
+  const settle = async () => { await new Promise(resolve => dom.window.setTimeout(resolve, 0)); mounted.flushSync(() => undefined); };
+  const tabs = () => [...doc.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const tab = (label: string) => tabs().find(b => b.textContent?.trim() === label)!;
+  const button = (text: string) => [...doc.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === text)!;
+  const click = (b: HTMLButtonElement) => mounted.flushSync(() => b.click());
+  const text = () => doc.querySelector(".tracesift-focus")!.textContent ?? "";
   await settle();
-  let workspace = dom.window.document.querySelector(".tracesift-workspace");
-  assert.ok(workspace);
-  assert.equal(workspace.getAttribute("data-inspector"), "shown");
-  assert.match(workspace.textContent ?? "", /Finish setup to add a profile/);
-  assert.match(workspace.textContent ?? "", /TraceSift setup/);
-  assert.equal(dom.window.document.querySelectorAll(".tracesift-workspace").length, 1);
-  // The panel opens on Record, so the mode pair is what readiness gates here.
-  const tabs = () => [...dom.window.document.querySelectorAll<HTMLElement>('[role="tab"]')];
-  const disabled = (tab: HTMLElement) => tab.hasAttribute("disabled") || tab.getAttribute("aria-disabled") === "true";
-  assert.equal(tabs().length, 2);
-  assert.equal(tabs().filter(disabled).length, 2);
-
-  assert.equal(dom.window.document.querySelector(".tracesift-update-banner"), null);
-  status = "ready";
+  assert.deepEqual(tabs().map(b => b.textContent?.trim()), ["Capture", "Import", "Profiles"]);
+  assert.match(text(), /TraceSift setup/);
+  assert.equal(doc.querySelector(".tracesift-inspector"), null);
+  const commandButtons = [...doc.querySelectorAll<HTMLButtonElement>(".tracesift-command-copy")];
+  assert.equal(commandButtons.length, 3);
+  for (const command of commandButtons) {
+    click(command); await settle(); await settle();
+    assert.equal(copied, command.querySelector("code")!.textContent);
+    assert.equal(command.closest(".tracesift-copy-command")!.querySelector('[role="status"]')!.textContent, "Copied");
+  }
+  copyFails = true;
+  click(commandButtons[0]); await settle(); await settle();
+  assert.match(commandButtons[0].closest(".tracesift-copy-command")!.textContent!, /Could not copy/);
+  click(tab("Profiles")); await settle();
+  assert.match(text(), /Your recorded profiles/);
+  assert.equal(doc.querySelector<HTMLButtonElement>(".tracesift-profile-open")!.disabled, true, "list is readable before setup, opening still requires readiness");
+  const deleteBeforeSetup = doc.querySelector<HTMLButtonElement>('button[aria-label="Delete profile.json.gz"]')!;
+  assert.equal(deleteBeforeSetup.disabled, false, "deleting local recordings does not require TraceSift readiness");
+  const savedProfile = profiles[0];
+  click(deleteBeforeSetup); await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.find(c => c.name === "mobile_tracesift_delete_recorded_profile")?.arguments)), { path: savedProfile.path });
+  assert.match(text(), /No saved recordings yet/);
+  profiles.push(savedProfile);
+  await mounted.panel.controller.loadRecordedProfiles(); await settle();
+  assert.equal(doc.querySelector(".tracesift-update-banner"), null);
+  ready = true;
   versionState = "update_required";
-  await mounted.panel.controller.checkReadiness();
-  await settle();
-  assert.match(dom.window.document.querySelector(".tracesift-update-banner")?.textContent ?? "", /NitroUI recording needs TraceSift 0\.8\.0.*Update/);
+  await mounted.panel.controller.checkReadiness(); await settle();
+  assert.match(doc.querySelector(".tracesift-update-banner")?.textContent ?? "", /NitroUI recording needs TraceSift 0\.8\.0.*Update/);
   versionState = "ok";
-  await mounted.panel.controller.checkReadiness();
-  await settle();
-  assert.equal(dom.window.document.querySelector(".tracesift-workspace"), workspace);
-  assert.match(workspace.textContent ?? "", /TraceSift ready/);
-  assert.match(workspace.textContent ?? "", /Before you record/);
-  assert.match(workspace.textContent ?? "", /A profileable running app/);
-  assert.match(workspace.textContent ?? "", /Prepare a profiling build/);
-  assert.match(workspace.textContent ?? "", /Select a running app/);
-  assert.match(workspace.textContent ?? "", /Follow the steps above to prepare and run a profiling app, then refresh/);
-  assert.doesNotMatch(workspace.textContent ?? "", /TraceSift returned an invalid React Native target list/);
-  assert.match(workspace.textContent ?? "", /React Native/);
-  assert.doesNotMatch(workspace.textContent ?? "", /Web app/);
-  assert.match(workspace.textContent ?? "", /Install TraceSift profiler/);
-  const runButton = () => [...dom.window.document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Run with TraceSift"));
-  assert.ok(runButton()?.disabled);
-  const installButton = [...dom.window.document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "Install");
-  assert.ok(installButton);
-  mounted.flushSync(() => installButton.click());
-  await settle();
-  await settle();
-  assert.doesNotMatch(workspace.textContent ?? "", /Install TraceSift profiler/);
-  assert.equal(runButton()?.disabled, false);
-  assert.match(workspace.textContent ?? "", /Read about TraceSift/);
-  assert.doesNotMatch(workspace.textContent ?? "", /How to export a profile/);
-  assert.deepEqual(tabs().map(tab => tab.textContent?.trim()), ["Record", "Upload"]);
-  assert.equal(tabs().filter(disabled).length, 0);
-  mounted.flushSync(() => tabs()[1]!.click());
-  assert.match(workspace.textContent ?? "", /Recorded profiles/);
-  assert.match(workspace.querySelector("#tracesift-saved-profile")?.textContent ?? "", /Choose a saved profile/);
-  assert.equal(workspace.querySelector("#tracesift-saved-profile")?.tagName, "BUTTON");
-  assert.equal(mounted.panel.controller.getSnapshot().recordedProfiles[0]?.name, "profile.json.gz");
-  assert.equal(mounted.panel.controller.getSnapshot().recordedProfiles[0]?.projectName, "expoapp57");
-  mounted.flushSync(() => (workspace!.querySelector("#tracesift-saved-profile") as HTMLButtonElement).click());
-  assert.match(dom.window.document.body.textContent ?? "", /expoapp57 · profile.json.gz/);
-  const deleteButton = dom.window.document.querySelector<HTMLButtonElement>('button[aria-label="Delete profile.json.gz"]');
-  assert.ok(deleteButton);
-  mounted.flushSync(() => deleteButton.click());
-  await settle();
-  assert.equal(mounted.panel.controller.getSnapshot().recordedProfiles.length, 0);
-  mounted.panel.controller.accept({ content: [], structuredContent: {
-    apiVersion: 1, analysisId: "saved", profileType: "cpu", title: "Saved CPU",
-    summary: { totalMs: 0, callCountIsExact: true }, cards: [],
-  } });
-  await settle();
-  mounted.flushSync(() => [...dom.window.document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Back to profiles"))!.click());
-  assert.match(dom.window.document.querySelector(".tracesift-upload")?.textContent ?? "", /Analyze an existing profile/);
-  const reactOption = dom.window.document.querySelector<HTMLButtonElement>('.profile-chip[title="Find expensive commits, wasted re-renders and cascades"]');
-  assert.ok(reactOption);
-  mounted.flushSync(() => reactOption.click());
-  mounted.panel.controller.accept({ content: [], structuredContent: {
-    apiVersion: 1, analysisId: "uploaded", profileType: "react", title: "Uploaded React",
-    summary: { rootCount: 0, commitCount: 0, totalCommitRenderDurationMs: 0, peakCommitDurationMs: 0, commitsOverBudget: 0, omittedEvidenceCommitCount: 0 }, cards: [],
-  } });
-  await settle();
-  mounted.flushSync(() => [...dom.window.document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.includes("Back to profiles"))!.click());
-  assert.equal(dom.window.document.querySelector<HTMLButtonElement>('.profile-chip[aria-checked="true"]')?.textContent?.includes("React components"), true);
-  workspace = dom.window.document.querySelector(".tracesift-workspace");
-  assert.ok(workspace);
-  mounted.flushSync(() => tabs()[0]!.click());
-
-  const sections = () => [...dom.window.document.querySelectorAll<HTMLButtonElement>(".tracesift-record-section-toggle")];
-  assert.equal(sections().length, 2);
-  assert.deepEqual(sections().map(button => button.getAttribute("aria-expanded")), ["true", "true"]);
-  mounted.flushSync(() => sections()[0]!.click());
-  assert.deepEqual(sections().map(button => button.getAttribute("aria-expanded")), ["false", "true"]);
-  assert.equal(dom.window.document.querySelector("#tracesift-build-steps"), null);
-  mounted.flushSync(() => sections()[0]!.click());
-  mounted.flushSync(() => sections()[1]!.click());
-  assert.equal(dom.window.document.querySelector("#tracesift-running-app"), null);
-
-  // The side panel closes to the right rather than unmounting, so what it holds
-  // stays in the document; the choice is remembered for the next time the panel opens.
-  const toggle = dom.window.document.querySelector<HTMLButtonElement>(".tracesift-inspector-toggle");
-  assert.ok(toggle);
-  assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  assert.equal(workspace.getAttribute("data-inspector"), "shown");
-  mounted.flushSync(() => toggle.click());
-  assert.equal(workspace.getAttribute("data-inspector"), "hidden");
-  assert.equal(toggle.getAttribute("aria-expanded"), "false");
-  assert.equal(dom.window.document.querySelector("#tracesift-inspector")?.getAttribute("aria-hidden"), "true");
-  assert.match(workspace.textContent ?? "", /TraceSift ready/);
-  assert.equal(dom.window.localStorage.getItem("tracesift.detailsHidden"), "1");
-
-  await mounted.panel.controller.openRun();
-  assert.equal(mounted.panel.controller.getSnapshot().run.open, true);
-  await mounted.panel.controller.buildForTarget({ platform: "ios", kind: "simulator", id: "sim-1", name: "iPhone Simulator", note: "booted" });
-  await settle();
-  assert.equal(mounted.panel.controller.getSnapshot().run.open, false);
-  assert.deepEqual(sections().map(button => button.getAttribute("aria-expanded")), ["false", "true"]);
-  assert.match(dom.window.document.querySelector("#tracesift-running-app")?.textContent ?? "", /Launched on iPhone Simulator/);
-  assert.match(dom.window.document.querySelector("#tracesift-running-app")?.textContent ?? "", /Test app/);
+  await mounted.panel.controller.checkReadiness(); await settle();
+  assert.equal(doc.querySelector(".tracesift-update-banner"), null);
+  click(tab("Capture")); await settle();
+  assert.doesNotMatch(text(), /Recent profiles|profile.json.gz/);
+  assert.match(text(), /Install TraceSift profiler/);
+  click(doc.querySelector<HTMLButtonElement>('[aria-label="Install TraceSift profiler"]')!); await settle(); await settle();
+  assert.doesNotMatch(text(), /Install TraceSift profiler/);
+  assert.equal(button("Build & launch").disabled, false);
+  click(tab("Import")); await settle();
+  assert.match(text(), /Recent profiles/);
+  assert.equal(doc.querySelector("#tracesift-profile-type")?.tagName, "SELECT");
+  const select = doc.querySelector<HTMLSelectElement>("#tracesift-profile-type")!;
+  mounted.flushSync(() => { select.value = "react"; select.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+  assert.match(text(), /Drop a React components profile/);
+  click(doc.querySelector<HTMLButtonElement>(".upload-pane")!); await settle(); await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.find(c => c.name === "mobile_analyze_profile")?.arguments)), { path: "/external/react.json", profileType: "react" });
+  assert.match(text(), /Saved CPU/);
+  click(button("Back to profiles")); await settle();
+  assert.match(text(), /Your recorded profiles/);
+  assert.equal(doc.querySelector('.tracesift-focus-tabs [aria-selected="true"]')?.textContent, "Profiles");
+  click(tab("Import")); await settle();
+  assert.equal(doc.querySelector<HTMLSelectElement>("#tracesift-profile-type")!.value, "react", "import type survives opening a profile");
+  click(tab("Capture")); await settle();
+  assert.equal(doc.querySelector("#tracesift-running-target")?.tagName, "SELECT");
+  click(button("Start recording")); await settle();
+  assert.match(text(), /Stop and analyze/);
+  assert.ok(tabs().every(b => b.disabled || b.getAttribute("aria-disabled") === "true"));
+  click(button("Stop and analyze")); await settle(); await settle();
+  click(button("Back to profiles")); await settle();
+  assert.match(text(), /profile.json.gz/);
+  click(doc.querySelector<HTMLButtonElement>('button[aria-label="Delete profile.json.gz"]')!); await settle();
+  assert.match(text(), /No saved recordings yet/);
+  listFailed = true; await mounted.panel.controller.loadRecordedProfiles(); await settle();
+  assert.match(text(), /Saved profiles could not be listed/);
+  assert.doesNotMatch(text(), /private disk error/);
+  listFailed = false; click(button("Try again")); await settle();
+  assert.doesNotMatch(text(), /could not be listed/);
+  assert.match(text(), /No saved recordings yet/);
 });

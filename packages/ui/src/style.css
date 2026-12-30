@@ -322,204 +322,135 @@ html[data-theme="dark"] .tracesift-explorer { color-scheme: dark; }
 }
 .tracesift-pick-bar > span { flex: 1; min-width: 0; }
 
-/* Upload workspace shown until a profile is read; its inspector carries through to the results layout. */
-.tracesift-upload { --tracesift-blue: #85baff; --tracesift-blue-ink: #215f9f; --tracesift-note-ink: #a46313; --tracesift-note: #f7c777; display: grid; align-content: start; gap: 18px; width: 100%; padding: 20px; color: var(--foreground); font-size: 13px; }
-html[data-theme="dark"] .tracesift-upload { --tracesift-blue-ink: var(--tracesift-blue); --tracesift-note-ink: #ffd49a; }
-.tracesift-upload button:not(:disabled), .tracesift-upload select:not(:disabled) { cursor: pointer; }
-.tracesift-upload .results-header { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
-.tracesift-upload .intro { min-width: 0; text-align: left; }
-.tracesift-upload .eyebrow { display: inline-block; color: var(--primary); font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.tracesift-upload .results-title { margin: 6px 0; font-size: 15px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 600; }
-.tracesift-upload .intro p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
-.tracesift-upload .tracesift-workspace { position: relative; display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(250px, .9fr); min-height: 390px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; transition: grid-template-columns .22s ease; }
-.tracesift-upload .tracesift-workspace[data-inspector="hidden"] { grid-template-columns: minmax(0, 1fr) 0px; }
-.tracesift-upload .tracesift-workflow { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 18px; }
-.tracesift-upload .tracesift-workflow.is-disabled .workflow-label,
-.tracesift-upload .tracesift-workflow.is-disabled .tracesift-modes,
-.tracesift-upload .tracesift-workflow.is-disabled .capture-pane,
-.tracesift-upload .tracesift-workflow.is-disabled .profile-options { opacity: .58; }
-.tracesift-upload .tracesift-blocker { display: flex; align-items: center; min-height: 34px; margin: 0 0 4px; padding: 0 10px; border: 1px solid var(--ring); border-radius: 7px; background: color-mix(in srgb, var(--ring) 7%, transparent); color: var(--ring); font-size: 11.5px; font-weight: 600; }
-.tracesift-upload .workflow-label { display: flex; align-items: baseline; gap: 8px; }
-.tracesift-upload .workflow-label > span { display: grid; place-items: center; width: 18px; height: 18px; flex: none; align-self: center; border-radius: 50%; background: var(--accent); color: var(--primary); font-size: 10px; font-weight: 700; }
-.tracesift-upload .workflow-label strong { font-size: 13px; }
-.tracesift-upload .workflow-label small { color: var(--muted-foreground); font-size: 11.5px; }
-.tracesift-upload .tracesift-record-intro { display: flex; align-items: center; justify-content: center; gap: 9px; text-align: center; color: var(--muted-foreground); font-size: 11px; }
-.tracesift-upload .tracesift-rn-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--ring) 55%, var(--border)); border-radius: 999px; background: color-mix(in srgb, var(--ring) 10%, transparent); color: var(--ring); font-size: 10px; font-weight: 650; line-height: 1.2; }
-.tracesift-upload .tracesift-rn-badge::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
-.tracesift-upload .tracesift-record-section { border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
-.tracesift-upload .tracesift-record-section-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: color-mix(in srgb, var(--tracesift-blue) 6%, transparent); color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
-.tracesift-upload .tracesift-saved-profiles { display: grid; gap: 6px; }
-.tracesift-upload .tracesift-saved-profiles label { font-size: 12px; font-weight: 600; }
-.tracesift-upload .tracesift-saved-trigger { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-.tracesift-upload .tracesift-saved-trigger:disabled { opacity: .5; cursor: default; }
-.tracesift-upload .tracesift-saved-trigger svg { width: 14px; height: 14px; }
-.tracesift-saved-menu { width: var(--radix-popover-trigger-width); max-height: 300px; overflow-y: auto; padding: 4px; }
-.tracesift-saved-row { display: flex; align-items: center; gap: 4px; }
-.tracesift-saved-open { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px; border: 0; border-radius: 5px; background: transparent; color: var(--foreground); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-.tracesift-saved-open:hover, .tracesift-saved-open:focus-visible { background: var(--accent); }
-.tracesift-saved-open small { color: var(--muted-foreground); }
-.tracesift-upload .tracesift-record-section-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.tracesift-upload .tracesift-record-section-toggle > svg { width: 15px; height: 15px; flex: none; color: var(--muted-foreground); }
-.tracesift-upload .tracesift-record-section-body { display: grid; gap: 12px; padding: 14px; border-top: 1px solid var(--border); }
-.tracesift-upload .tracesift-section-hint { margin: 0; color: var(--muted-foreground); font-size: 11.5px; }
-.tracesift-upload .tracesift-run-steps { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.tracesift-upload .tracesift-run-step { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 12px; background: transparent; }
-.tracesift-upload .tracesift-run-step + .tracesift-run-step { border-top: 1px solid var(--border); }
-.tracesift-upload .tracesift-step-index { display: grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--accent); color: var(--primary); font-size: 10px; font-weight: 700; }
-.tracesift-upload .tracesift-run-step-content { display: grid; gap: 3px; min-width: 0; flex: 1; }
-.tracesift-upload .tracesift-run-step-content strong { font-size: 11.5px; }
-.tracesift-upload .tracesift-run-step-content small { color: var(--muted-foreground); font-size: 10.5px; line-height: 1.4; overflow-wrap: anywhere; }
-.tracesift-upload .tracesift-run-step-content code { font-family: var(--font-mono, monospace); }
-.tracesift-upload .tracesift-run-progress { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; color: var(--muted-foreground); font-size: 11px; }
-.tracesift-upload .tracesift-run-progress svg { width: 13px; height: 13px; }
-.tracesift-upload .tracesift-run-steps > .tracesift-notice, .tracesift-upload .tracesift-run-steps > .tracesift-error { margin: 8px; }
-@media (max-width: 560px) { .tracesift-upload .tracesift-run-step { flex-wrap: wrap; } .tracesift-upload .tracesift-run-step-content { flex-basis: calc(100% - 30px); } .tracesift-upload .tracesift-run-step > button, .tracesift-upload .tracesift-run-step > [data-slot="popover-trigger"] { margin-left: 28px; } }
-.tracesift-upload .profile-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tracesift-upload .profile-chip { display: grid; gap: 4px; min-width: 0; padding: 11px 12px; background: transparent; border: 1px solid var(--border); border-radius: 9px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.tracesift-upload .profile-chip > span { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.tracesift-upload .profile-chip strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
-.tracesift-upload .profile-chip small { color: var(--muted-foreground); font-size: 11px; line-height: 1.35; }
-.tracesift-upload .profile-chip:hover { background: var(--muted); }
-.tracesift-upload .profile-chip.selected { border-color: var(--ring); background: color-mix(in srgb, var(--ring) 14%, transparent); color: var(--foreground); }
-.tracesift-upload .profile-chip:disabled { opacity: 0.55; cursor: not-allowed; }
-.tracesift-upload .profile-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.tracesift-upload .profile-chip em { color: var(--muted-foreground); font-size: 10.5px; font-style: normal; font-weight: 500; font-family: var(--font-mono, monospace); }
-.tracesift-upload .profile-chip.selected em { color: var(--ring); }
-.tracesift-upload .tracesift-inspector { min-width: 0; padding: 18px; border-left: 1px solid var(--border); background: transparent; overflow: hidden; transition: opacity .18s ease, padding .22s ease; }
-.tracesift-upload .tracesift-workspace[data-inspector="hidden"] .tracesift-inspector { padding-inline: 0; border-left: 0; opacity: 0; pointer-events: none; }
-/* The one control that survives the close, pinned to the workspace edge. */
-.tracesift-upload .tracesift-inspector-toggle { position: absolute; top: 10px; right: 10px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; color: var(--muted-foreground); background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
-.tracesift-upload .tracesift-inspector-toggle:hover { color: var(--foreground); background: var(--muted); }
-.tracesift-upload .tracesift-inspector-toggle svg { width: 14px; height: 14px; }
-.tracesift-upload .tracesift-inspector-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.tracesift-upload .tracesift-inspector-status { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--muted-foreground); font-size: 11.5px; }
-.tracesift-upload .tracesift-inspector-status svg { width: 14px; height: 14px; }
-.tracesift-upload .tracesift-ready { display: inline-flex; align-items: center; justify-self: start; gap: 6px; margin: 0; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--ring) 48%, var(--border)); border-radius: 999px; background: color-mix(in srgb, var(--ring) 8%, transparent); color: var(--ring); font-size: 11.5px; font-weight: 600; }
-.tracesift-upload .tracesift-ready svg { width: 14px; height: 14px; }
-.tracesift-upload .tracesift-setup { display: grid; align-content: start; gap: 14px; height: 100%; }
-.tracesift-upload .tracesift-setup h2, .tracesift-upload .tracesift-setup p { margin: 0; }
-.tracesift-upload .tracesift-setup h2 { font-size: 14px; }
-.tracesift-upload .tracesift-setup p { color: var(--muted-foreground); line-height: 1.5; }
-.tracesift-upload .tracesift-action-required { display: inline-flex; margin-top: 8px !important; padding: 3px 7px; border: 1px solid color-mix(in srgb, var(--ring) 45%, var(--border)); border-radius: 999px; color: var(--ring); font-size: 10.5px; font-weight: 600; }
-.tracesift-upload .tracesift-commands, .tracesift-run-popup .tracesift-commands { display: grid; gap: 12px; }
-.tracesift-upload .tracesift-setup-step, .tracesift-run-popup .tracesift-setup-step { display: grid; gap: 6px; }
-.tracesift-upload .tracesift-setup-step-label, .tracesift-run-popup .tracesift-setup-step-label { display: flex; align-items: center; gap: 7px; font-size: 11.5px; }
-.tracesift-upload .tracesift-setup-step-label > span, .tracesift-run-popup .tracesift-setup-step-label > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--primary); font-size: 10px; font-weight: 700; }
-.tracesift-upload .tracesift-command, .tracesift-run-popup .tracesift-command { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; width: 100%; border: 1px solid var(--border); border-radius: 7px; background: var(--card); overflow: hidden; }
-.tracesift-upload .tracesift-command code, .tracesift-run-popup .tracesift-command code { min-width: 0; overflow-x: auto; padding: 8px 9px; font-family: var(--font-mono, monospace); font-size: 10.5px; white-space: nowrap; }
-.tracesift-upload .tracesift-command button, .tracesift-run-popup .tracesift-command button { width: 30px; height: 30px; border-left: 1px solid var(--border); border-radius: 0; }
-.tracesift-upload .tracesift-command-spinner, .tracesift-run-popup .tracesift-command-spinner { animation: tracesift-command-spin 900ms linear infinite; }
-@keyframes tracesift-command-spin { to { transform: rotate(360deg); } }
-.tracesift-upload .tracesift-setup-actions { display: grid; gap: 10px; margin-top: auto; text-align: center; }
-.tracesift-upload .tracesift-setup-actions button { width: 100%; }
-.tracesift-upload .tracesift-setup-actions a { color: var(--ring); font-size: 12px; font-weight: 600; text-decoration: none; }
-.tracesift-upload .tracesift-setup-actions a:hover { text-decoration: underline; }
-.tracesift-upload .tracesift-setup-actions a[aria-disabled="true"] { color: var(--muted-foreground); opacity: .55; pointer-events: none; }
-.tracesift-upload .tracesift-before { display: grid; align-content: start; gap: 16px; }
-.tracesift-upload .tracesift-before h2 { margin: 0; font-size: 14px; }
-.tracesift-upload .tracesift-before dl { display: grid; margin: 0; border-top: 1px solid var(--border); }
-.tracesift-upload .tracesift-before dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); }
-.tracesift-upload .tracesift-before dt { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11px; font-weight: 600; }
-.tracesift-upload .tracesift-before dt svg { width: 13px; height: 13px; color: var(--muted-foreground); }
-.tracesift-upload .tracesift-before dd { min-width: 0; margin: 0; color: var(--muted-foreground); font-size: 10.5px; line-height: 1.4; text-align: right; overflow-wrap: anywhere; }
-.tracesift-upload .tracesift-before a { color: var(--ring); font-size: 11.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.tracesift-upload .tracesift-before a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.tracesift-upload .upload-pane {
-  width: 100%;
-  min-height: 150px;
-  padding: 20px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  text-align: center;
-  color: inherit;
-  font: inherit;
-  background: transparent;
-  border: 1.5px dashed var(--border);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease;
+/* Focus keeps acquisition and the saved library in separate, quiet views. */
+.tracesift-focus { width: 100%; color: var(--foreground); font-size: 13px; }
+.tracesift-focus-header { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 12px 24px; border-bottom: 1px solid var(--border); }
+.tracesift-focus-header strong { font-size: 13px; font-weight: 600; }
+.tracesift-focus-header > span { color: var(--muted-foreground); }
+.tracesift-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tracesift-local { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; white-space: nowrap; font-size: 11px; }
+.tracesift-local svg { width: 12px; height: 12px; }
+.tracesift-focus .tracesift-focus-tabs { height: 45px; width: 100%; justify-content: flex-start; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--border); }
+.tracesift-focus-tabs [data-slot="tabs-trigger"] { flex: none; height: 100%; padding: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-size: 12px; }
+.tracesift-focus-tabs [data-slot="tabs-trigger"][data-active] { border-bottom-color: var(--foreground); background: transparent; box-shadow: none; }
+.tracesift-focus-tabs [data-slot="tabs-trigger"]::after { display: none; }
+.tracesift-upload.tracesift-focus-content { display: grid; align-content: start; gap: 20px; width: 100%; max-width: 620px; margin: 0 auto; padding: 34px 30px; }
+.tracesift-upload.tracesift-focus-content.is-library { max-width: 940px; }
+.tracesift-focus-content .intro { margin-bottom: 6px; text-align: left; }
+.tracesift-focus-content .results-title { margin: 0 0 6px; font-size: 21px; font-weight: 500; letter-spacing: -.025em; line-height: 1.3; }
+.tracesift-focus-content .intro p { color: var(--muted-foreground); font-size: 12px; }
+.tracesift-focus-content .tracesift-record-intro { display: flex; align-items: center; gap: 9px; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-focus-content .tracesift-rn-badge { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 10px; font-weight: 500; line-height: 1.2; }
+.tracesift-focus-content .tracesift-rn-badge::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.tracesift-focus .tracesift-muted { margin: 0; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
+.tracesift-focus-content button:not(:disabled), .tracesift-focus-content select:not(:disabled), .tracesift-build-details summary { cursor: pointer; }
+.tracesift-focus-content .tracesift-run-steps { display: grid; gap: 12px; }
+.tracesift-focus-content .tracesift-run-step { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.tracesift-focus-content .tracesift-run-step-content { flex: 1; min-width: 0; }
+.tracesift-run-step-content strong { font-size: 12px; font-weight: 500; }
+.tracesift-run-step-content small { display: block; color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
+.tracesift-focus-content [data-project-picker] { max-width: 100%; font-weight: 400; }
+.tracesift-focus-content .tracesift-run-step:first-child { align-items: stretch; flex-direction: column; gap: 8px; }
+.tracesift-focus-content .tracesift-run-step:first-child [data-project-picker] { width: 100%; max-width: none; justify-content: flex-start; }
+.tracesift-focus-content .tracesift-run-step:first-child [data-project-picker] svg { width: 14px; height: 14px; }
+.tracesift-focus-content .tracesift-run-step:not(:first-child) > button { height: auto; min-height: 27px; padding: 4px 0; border: 0; background: transparent; color: var(--muted-foreground); font-size: 11px; font-weight: 400; box-shadow: none; }
+.tracesift-focus-content .tracesift-run-progress { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-focus-content .tracesift-command-spinner { width: 13px; height: 13px; animation: spin 1s linear infinite; }
+.tracesift-focus-content .tracesift-running { display: grid; gap: 10px; }
+.tracesift-focus-content .tracesift-running h2, .tracesift-type-field label { font-size: 12px; font-weight: 500; }
+.tracesift-focus-content .capture-pane, .tracesift-focus-content .capture-pick { display: grid; gap: 8px; }
+.tracesift-focus-content select { width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--background); color: var(--foreground); font: inherit; font-size: 12px; }
+.tracesift-focus-content .capture-actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.tracesift-focus-content .capture-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 31px; padding: 6px 11px; border: 1px solid transparent; border-radius: 5px; background: var(--foreground); color: var(--background); font: inherit; font-size: 12px; font-weight: 500; }
+.tracesift-focus-content .capture-button svg { width: 12px; height: 12px; }
+.tracesift-focus-content .capture-button.is-recording { background: var(--foreground); }
+.tracesift-focus-content .capture-close { padding: 5px 0; border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; }
+.tracesift-focus-content .capture-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tracesift-focus-content .capture-status { flex-basis: 100%; color: var(--muted-foreground); font-size: 12px; }
+.tracesift-focus-content button:disabled, .tracesift-focus-content select:disabled { opacity: .5; cursor: not-allowed; }
+.tracesift-focus-content :is(select, .capture-button, .capture-close, .upload-pane, .tracesift-profile-open):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.tracesift-build-details { color: var(--muted-foreground); font-size: 11px; }
+.tracesift-build-details p { margin: 10px 0; line-height: 1.6; }
+.tracesift-build-details a, .tracesift-setup-actions a { text-decoration: underline; text-underline-offset: 3px; }
+.tracesift-type-field { display: grid; gap: 8px; }
+.tracesift-focus-content .upload-pane { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 177px; padding: 20px; border: 1px dashed var(--border); border-radius: 5px; background: transparent; color: var(--foreground); font: inherit; text-align: center; }
+.tracesift-focus-content .upload-pane:not(:disabled):hover, .tracesift-focus-content .upload-pane.is-dragging { background: var(--muted); border-color: var(--muted-foreground); }
+.tracesift-focus-content .upload-icon { color: var(--muted-foreground); }
+.tracesift-focus-content .upload-icon svg { width: 21px; height: 21px; }
+.tracesift-focus-content .upload-title { font-size: 13px; font-weight: 500; }
+.tracesift-focus-content .upload-detail { font-size: 11px; color: var(--muted-foreground); }
+.tracesift-focus-content .browse-button { margin-top: 4px; padding: 5px 11px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; }
+.tracesift-focus-content .upload-analyzing { color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
+.tracesift-recent { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 4px; }
+.tracesift-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tracesift-section-heading h2 { font-size: 12px; font-weight: 500; }
+.tracesift-section-heading button { padding-right: 0; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-profile-list { list-style: none; margin: 0; padding: 0; }
+.tracesift-profile-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+.tracesift-profile-open { display: flex; align-items: center; gap: 20px; flex: 1; min-width: 0; padding: 16px 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 12px; text-align: left; }
+.tracesift-profile-open:hover .tracesift-profile-name { text-decoration: underline; text-underline-offset: 3px; }
+.tracesift-profile-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tracesift-profile-name small { display: block; margin-top: 3px; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-profile-kind, .tracesift-profile-open time { flex-shrink: 0; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-profile-open svg { width: 13px; height: 13px; color: var(--muted-foreground); flex-shrink: 0; }
+.tracesift-library-count { margin-top: 18px !important; }
+.tracesift-focus-setup { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 5px; }
+.tracesift-focus-setup h2 { font-size: 13px; font-weight: 500; }
+.tracesift-focus-setup p { font-size: 12px; color: var(--muted-foreground); }
+.tracesift-setup-command { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; }
+.tracesift-setup-command > div { flex: 1; min-width: 0; }
+.tracesift-setup-command strong { display: block; font-size: 12px; font-weight: 500; }
+.tracesift-copy-command { margin-top: 6px; min-width: 0; }
+.tracesift-command-box { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 6px; background: var(--muted); color: var(--muted-foreground); overflow: hidden; }
+.tracesift-command-copy { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 7px 9px; text-align: left; }
+.tracesift-command-copy:hover, .tracesift-command-run:not(:disabled):hover { color: var(--foreground); background: var(--accent); }
+.tracesift-command-copy:focus-visible, .tracesift-command-run:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.tracesift-command-copy code { flex: 1; min-width: 0; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+.tracesift-command-box svg { flex: none; width: 12px; height: 12px; }
+.tracesift-command-run { display: flex; align-self: stretch; align-items: center; justify-content: center; flex: none; width: 32px; border-left: 1px solid var(--border); }
+.tracesift-command-run:disabled { opacity: .4; }
+.tracesift-command-status { display: block; font-size: 11px; color: var(--muted-foreground); }
+.tracesift-command-status:empty { display: none; }
+.tracesift-setup-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 11px; }
+/* The same reading layout is used in the workspace and standalone cards. */
+.tracesift-results { --series-1: light-dark(#536e91, #9aafcb); --series-2: light-dark(#7c7c7c, #b4b4b4); --series-3: light-dark(#747e88, #8e9ba7); --series-4: light-dark(#7c7891, #a5a0b8); --series-5: light-dark(#8c7777, #b5a0a0); --series-6: light-dark(#648080, #91abab); --series-7: light-dark(#8a816a, #b8af99); --series-8: light-dark(#737e93, #a0aabd); }
+.tracesift-results > .recording-overview { margin: 0; padding: 20px 24px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+.tracesift-results .recording-overview-bar { height: 26px; }
+.tracesift-results .tracesift-mark { background: var(--muted-foreground); border: 0; }
+.tracesift-results .tracesift-mark[aria-current="true"] { background: var(--series-1); }
+.tracesift-results .recording-body { display: grid; grid-template-columns: minmax(200px, 33%) minmax(0, 1fr); }
+.tracesift-results .recording-sidebar { padding: 22px 16px; border: 0; border-right: 1px solid var(--border); }
+.tracesift-reading-detail { min-width: 0; padding-bottom: 20px; }
+.tracesift-results .recording-charts { padding: 24px; }
+.tracesift-results .recording-actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 24px; padding-top: 16px; }
+.tracesift-results .recording-actions > button { width: auto; min-height: 30px; height: auto; padding: 5px 10px; font-size: 12px; gap: 6px; }
+.tracesift-results .recording-actions > p { flex-basis: 100%; }
+.tracesift-reading-detail > :is(.recording-footnote, .recording-error) { margin: 10px 24px; }
+.tracesift-results .recording-status { padding: 2px 0; border-radius: 0; background: transparent; color: var(--muted-foreground); font-size: 11px; }
+.tracesift-results .recording-heading h2 { font-size: 18px; font-weight: 500; }
+.tracesift-results .recording-section-heading h3 { font-size: 12px; font-weight: 500; }
+.tracesift-results .contribution-bar { height: 22px; }
+@media (max-width: 700px) {
+  .tracesift-local, .tracesift-profile-kind { display: none; }
+  .tracesift-results .recording-body { grid-template-columns: minmax(0, 1fr); }
+  .tracesift-results .recording-sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
 }
-.tracesift-upload .upload-pane:hover, .tracesift-upload .upload-pane.is-dragging { background: color-mix(in srgb, var(--ring) 14%, var(--muted)); border-color: var(--ring); }
-.tracesift-upload .upload-pane.is-disabled { opacity: 0.55; cursor: not-allowed; }
-.tracesift-upload .upload-pane.is-disabled:hover { background: var(--muted); border-color: var(--border); }
-.tracesift-upload .upload-pane:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.tracesift-upload .upload-icon { display: grid; place-items: center; width: 40px; height: 40px; color: var(--primary); background: var(--accent); border-radius: 50%; }
-.tracesift-upload .upload-icon svg { width: 20px; height: 20px; }
-.tracesift-upload .upload-title { max-width: 100%; margin-top: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
-.tracesift-upload .upload-detail { margin-top: 6px; color: var(--muted-foreground); font-size: 12px; }
-.tracesift-upload .browse-button { margin-top: 14px; padding: 6px 11px; color: var(--primary); background: var(--card); border: 1px solid var(--border); border-radius: 7px; font-size: 12px; font-weight: 650; }
-.tracesift-upload .upload-analyzing { padding: 10px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted-foreground); }
-@media (max-width: 760px) {
-  .tracesift-upload { padding: 14px; }
-  .tracesift-upload .tracesift-workspace { grid-template-columns: 1fr; }
-  .tracesift-upload .tracesift-inspector { border-top: 1px solid var(--border); border-left: 0; }
+@media (max-width: 480px) {
+  .tracesift-focus-header { padding-inline: 18px; }
+  .tracesift-focus .tracesift-focus-tabs { padding-inline: 18px; }
+  .tracesift-upload.tracesift-focus-content { padding: 26px 20px; }
+  .tracesift-profile-open { gap: 10px; flex-wrap: wrap; }
+  .tracesift-profile-name { flex-basis: calc(100% - 25px); }
+  .tracesift-profile-open time { flex: 1; }
+  .tracesift-setup-command { flex-wrap: wrap; }
+  .tracesift-results .recording-header { flex-wrap: wrap; }
+  .tracesift-results .recording-heading { flex-basis: 100%; }
 }
-@media (max-width: 560px) {
-  .tracesift-upload .profile-options { grid-template-columns: 1fr; }
-  .tracesift-upload .workflow-label { flex-wrap: wrap; }
-  .tracesift-upload .workflow-label small { width: 100%; padding-left: 26px; }
+@media (pointer: coarse) {
+  .tracesift-focus-content select, .tracesift-focus-content .capture-button, .tracesift-focus-content .capture-close, .tracesift-build-details summary { min-height: 44px; }
+  .tracesift-focus-content select { font-size: 16px; }
 }
-
-.tracesift-upload .tracesift-modes { display: inline-flex; gap: 2px; padding: 2px; background: transparent; border: 1px solid var(--border); border-radius: 9px; justify-self: start; }
-.tracesift-upload .tracesift-mode { padding: 6px 14px; color: var(--muted-foreground); background: transparent; border: 0; border-radius: 7px; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
-.tracesift-upload .tracesift-mode.selected { color: var(--primary); background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
-.tracesift-upload .tracesift-mode:disabled { opacity: .55; cursor: not-allowed; }
-.tracesift-upload .tracesift-mode:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-
-/* Inside the workflow card now, so it carries no frame of its own: the source
-   chips and the upload pane have to read as one column. */
-.tracesift-upload .capture-pane { display: grid; gap: 12px; }
-.tracesift-upload .capture-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tracesift-upload .capture-target { flex: 1 1 180px; min-width: 0; padding: 7px 10px; color: inherit; font: inherit; font-size: 13px; background: var(--card); border: 1px solid var(--border); border-radius: 7px; }
-.tracesift-upload .capture-target:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.tracesift-upload .capture-target:disabled { opacity: 0.55; cursor: not-allowed; }
-.tracesift-upload .capture-status small { color: var(--muted-foreground); font-size: 11px; }
-.tracesift-upload .capture-pick { display: grid; gap: 10px; padding: 12px; background: transparent; border: 1px solid var(--border); border-radius: 10px; }
-.tracesift-upload .capture-devices { display: grid; gap: 6px; }
-.tracesift-upload .capture-device { display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding: 9px 11px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.tracesift-upload .capture-device:hover { border-color: color-mix(in srgb, var(--ring) 40%, var(--border)); }
-.tracesift-upload .capture-device.selected { border-color: var(--ring); background: color-mix(in srgb, var(--ring) 12%, var(--card)); }
-.tracesift-upload .capture-device:disabled { opacity: .55; cursor: not-allowed; }
-.tracesift-upload .capture-device:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.tracesift-upload .capture-device-mark { flex: none; width: 13px; height: 13px; margin-top: 2px; border: 1px solid color-mix(in srgb, var(--muted-foreground) 70%, transparent); border-radius: 50%; }
-.tracesift-upload .capture-device.selected .capture-device-mark { border-color: var(--ring); border-width: 4px; }
-.tracesift-upload .capture-device-text { display: grid; gap: 2px; min-width: 0; }
-.tracesift-upload .capture-device-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 650; }
-.tracesift-upload .capture-device-text small { color: var(--muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
-.tracesift-upload .capture-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.tracesift-upload .capture-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; background: transparent; border: 1px solid var(--border); border-radius: 10px; }
-.tracesift-upload .capture-url { flex: 1 1 200px; min-width: 0; padding: 7px 10px; color: inherit; font: inherit; font-size: 13px; background: var(--card); border: 1px solid var(--border); border-radius: 7px; }
-.tracesift-upload .capture-url:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.tracesift-upload .capture-status { flex: 1 1 180px; margin: 0; color: var(--muted-foreground); font-size: 12px; }
-.tracesift-upload .capture-button { padding: 7px 12px; color: var(--primary-foreground); background: var(--primary); border: 1px solid transparent; border-radius: 7px; font-size: 12px; font-weight: 650; cursor: pointer; }
-/* Red while live, so the one button that is costing a trace is never the one
-   pressed by mistake. */
-.tracesift-upload .capture-button.is-recording { color: var(--destructive-foreground, #fff); background: var(--destructive); }
-.tracesift-upload .capture-close { padding: 7px 10px; color: var(--muted-foreground); background: var(--card); border: 1px solid var(--border); border-radius: 7px; font-size: 12px; cursor: pointer; }
-.tracesift-upload .capture-button:disabled, .tracesift-upload .capture-close:disabled, .tracesift-upload .capture-url:disabled { opacity: 0.55; cursor: not-allowed; }
-.tracesift-upload .capture-button:focus-visible, .tracesift-upload .capture-close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-
-/* Option A's blue is local to the TraceSift setup and capture workflow. */
-.tracesift-upload [data-slot="tabs-list"] { background: transparent; border: 1px solid var(--border); }
-.tracesift-upload [data-slot="tabs-trigger"][data-active] { background: color-mix(in srgb, var(--tracesift-blue) 7%, transparent); border-color: var(--border); box-shadow: none; }
-.tracesift-upload .eyebrow, .tracesift-upload .tracesift-before a, .tracesift-upload .tracesift-setup-actions a:not([aria-disabled="true"]) { color: var(--tracesift-blue-ink); }
-.tracesift-upload .tracesift-blocker { color: var(--tracesift-blue-ink); border-color: var(--tracesift-blue); background: color-mix(in srgb, var(--tracesift-blue) 11%, transparent); }
-.tracesift-upload .tracesift-rn-badge, .tracesift-upload .tracesift-ready, .tracesift-upload .tracesift-action-required { color: var(--tracesift-blue-ink); border-color: color-mix(in srgb, var(--tracesift-blue) 55%, var(--border)); background: color-mix(in srgb, var(--tracesift-blue) 12%, transparent); }
-.tracesift-upload .workflow-label > span, .tracesift-upload .tracesift-step-index, .tracesift-upload .tracesift-setup-step-label > span { color: var(--tracesift-blue-ink); background: color-mix(in srgb, var(--tracesift-blue) 20%, var(--accent)); }
-.tracesift-upload .profile-chip.selected, .tracesift-upload .capture-device.selected { border-color: var(--tracesift-blue); background: color-mix(in srgb, var(--tracesift-blue) 7%, transparent); }
-.tracesift-upload .upload-pane:not(.is-disabled):hover, .tracesift-upload .upload-pane.is-dragging { border-color: var(--tracesift-blue); background: color-mix(in srgb, var(--tracesift-blue) 14%, var(--muted)); }
-.tracesift-upload .profile-chip.selected em { color: var(--tracesift-blue-ink); }
-.tracesift-upload .capture-device.selected .capture-device-mark { border-color: var(--tracesift-blue); }
-.tracesift-upload .tracesift-primary-action, .tracesift-upload .capture-button:not(.is-recording) { color: #10233c; background: var(--tracesift-blue); border-color: var(--tracesift-blue); }
-.tracesift-upload .tracesift-primary-action:hover, .tracesift-upload .capture-button:not(.is-recording):hover { background: color-mix(in srgb, var(--tracesift-blue) 84%, white); }
-.tracesift-upload .tracesift-notice, .tracesift-upload .capture-empty { border-color: color-mix(in srgb, var(--tracesift-note) 42%, var(--border)); background: color-mix(in srgb, var(--tracesift-note) 6%, transparent); color: var(--tracesift-note-ink); }
-.tracesift-upload .capture-empty .capture-status { color: var(--tracesift-note-ink); }
-
-@media (prefers-reduced-motion: reduce) {
-  .tracesift-upload .upload-pane { transition: none; }
-}
+@media (prefers-reduced-motion: reduce) { .tracesift-focus-content .tracesift-command-spinner { animation: none; } }
 
 #simulator-panels .device-dock {
   /* Only the dock’s minimum size should make its parent scroll. Dockview rounds overlay bounds to whole pixels. */
