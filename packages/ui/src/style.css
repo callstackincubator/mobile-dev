@@ -353,7 +353,8 @@ html[data-theme="dark"] .tracesift-explorer { color-scheme: dark; }
 .tracesift-focus-content .tracesift-run-step:first-child { align-items: stretch; flex-direction: column; gap: 8px; }
 .tracesift-focus-content .tracesift-run-step:first-child [data-project-picker] { width: 100%; max-width: none; justify-content: flex-start; }
 .tracesift-focus-content .tracesift-run-step:first-child [data-project-picker] svg { width: 14px; height: 14px; }
-.tracesift-focus-content .tracesift-run-step:not(:first-child) > button { height: auto; min-height: 27px; padding: 4px 0; border: 0; background: transparent; color: var(--muted-foreground); font-size: 11px; font-weight: 400; box-shadow: none; }
+.tracesift-focus-content .tracesift-build-launch { background: #15803d; color: #fff; }
+.tracesift-focus-content .tracesift-build-launch:hover { background: #166534; }
 .tracesift-focus-content .tracesift-run-progress { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--muted-foreground); font-size: 11px; }
 .tracesift-focus-content .tracesift-command-spinner { width: 13px; height: 13px; animation: spin 1s linear infinite; }
 .tracesift-focus-content .tracesift-running { display: grid; gap: 10px; }

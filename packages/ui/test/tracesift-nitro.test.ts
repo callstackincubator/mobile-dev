@@ -62,7 +62,7 @@ test("TraceSift passes the project's framework on and describes a NitroUI app wi
   await mounted.panel.controller.pickRunProject();
   await settle();
   assert.deepEqual({ ...lastList() }, { projectPath: "/project/nitro", framework: "nitro" });
-  assert.deepEqual([...dom.window.document.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["NitroUI", "NitroUI", "NitroUI"]);
+  assert.deepEqual([...dom.window.document.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["NitroUI"]);
   assert.match(text(), /No NitroUI app dialled in on profiler port 9001\. Check that the app's entry imports @callstack\/tracesift-profiler-nitro/);
   assert.match(text(), /entry does not import @callstack\/tracesift-profiler-nitro/);
   assert.equal(dom.window.document.querySelector('[aria-label="TraceSift project"]')?.getAttribute("title"), "/project/nitro");
@@ -141,7 +141,7 @@ test("TraceSift badges and records the running app's framework when the project 
   await mounted.panel.controller.loadReactNativeTargets();
   await settle();
   // Capture intro, project step, then the running-app section.
-  assert.deepEqual([...dom.window.document.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["NitroUI", "React Native", "NitroUI"]);
+  assert.deepEqual([...dom.window.document.querySelectorAll(".tracesift-rn-badge")].map(badge => badge.textContent), ["NitroUI"]);
   assert.match(text(), /This app is NitroUI, but the chosen project is React Native/);
   await mounted.panel.controller.startReactNativeCapture();
   assert.equal(calls.find(call => call.name === "mobile_tracesift_record_react_native")?.arguments.framework, "nitro");

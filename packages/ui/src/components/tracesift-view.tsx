@@ -222,7 +222,6 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
   return <div className="tracesift-run-steps">
     <div className="tracesift-run-step">
       <div className="tracesift-run-step-content"><strong>Project</strong></div>
-      <FrameworkBadge framework={setup?.framework} />
       <Button type="button" variant="outline" size="sm" className="min-w-0 max-w-56 gap-1.5" data-project-picker
         aria-label="TraceSift project" title={run.projectPath || "Choose a React Native or NitroUI project"}
         disabled={busy || working || Boolean(run.building)} onClick={() => void controller.pickRunProject()}>
@@ -239,7 +238,7 @@ function RunWithTraceSift({ controller, busy }: { controller: TraceSiftControlle
       <div className="tracesift-run-step-content"><small>{setup?.installed ? "✓ Profiler installed" : "Install the profiler to build"}</small></div>
       <Popover open={run.open} onOpenChange={open => { if (open) void controller.openRun(); else controller.closeRun(); }}>
         <PopoverTrigger asChild>
-          <Button type="button" size="sm" variant="outline" disabled={busy || working || !setup?.installed || Boolean(run.building)}>
+          <Button type="button" size="sm" className="tracesift-build-launch" disabled={busy || working || !setup?.installed || Boolean(run.building)}>
             {run.building ? <LoaderCircleIcon className="tracesift-command-spinner" /> : <RocketIcon />}
             {run.building ? "Building…" : "Build & launch"}
           </Button>
@@ -362,7 +361,7 @@ export function TraceSiftView({ panel }: { panel: TraceSiftPanel }) {
       {mode === "record" ? <>
         <div className="tracesift-record-intro"><FrameworkBadge framework={framework} /><span>{framework === "nitro" ? "JavaScript CPU Profile" : "Hermes CPU Profile"}</span></div>
         <RunWithTraceSift controller={controller} busy={busy || capturing} />
-        <section className="tracesift-running" aria-label="Running app"><h2>Running app <FrameworkBadge framework={appFramework ?? projectFramework} /></h2>
+        <section className="tracesift-running" aria-label="Running app"><h2>Running app</h2>
           {state.run.notice && <p className="tracesift-muted" role="status">{state.run.notice}</p>}
           {state.analyzing ? <p className="upload-analyzing" role="status">Analyzing {state.analyzing.name} with TraceSift…</p> : <CapturePane controller={controller} busy={busy} />}
         </section>

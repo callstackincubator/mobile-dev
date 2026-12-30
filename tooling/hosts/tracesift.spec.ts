@@ -35,6 +35,8 @@ for (const theme of ["light", "dark"] as Theme[]) {
     await view.locator("#tool-select").click();
     await view.getByRole("option", { name: "TraceSift", exact: true }).click();
     await expect(view.locator(".tracesift-command-copy")).toHaveCount(3);
+    await expect(view.locator(".tracesift-rn-badge")).toHaveCount(1);
+    await expect(view.getByRole("button", { name: "Build & launch", exact: true })).toHaveCSS("background-color", "rgb(21, 128, 61)");
     await expect.soft(view.locator("body")).toHaveScreenshot(`tracesift-setup-${theme}.png`);
     await page.setViewportSize({ width: 360, height: 800 });
     await expect.soft(view.locator("body")).toHaveScreenshot(`tracesift-setup-narrow-${theme}.png`);
@@ -45,6 +47,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
     await view.getByRole("button", { name: "Install TraceSift profiler", exact: true }).click();
     await expect(view.getByRole("button", { name: "Start recording", exact: true })).toBeEnabled();
     await expect(view.getByRole("button", { name: "TraceSift project" })).toContainText("social-app");
+    await expect(view.getByRole("button", { name: "Build & launch", exact: true })).toHaveCSS("background-color", "rgb(21, 128, 61)");
     await expect(view.getByText("Recent profiles", { exact: true })).toHaveCount(0);
     await expect.soft(view.locator("body")).toHaveScreenshot(`tracesift-capture-${theme}.png`);
     await view.getByRole("tab", { name: "Import", exact: true }).click();
