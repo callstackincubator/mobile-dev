@@ -39,6 +39,8 @@ type RunState = {
 
 type State = {
   recordedProfiles: { path: string; name: string; recordedAt: string; sizeBytes: number; projectName?: string }[];
+  loadingProfiles: boolean;
+  profilesError: string;
   deletingProfile?: string;
   analysis?: TraceSiftAnalysis;
   canInvestigate: boolean;
@@ -114,7 +116,7 @@ function composerUnavailable(error: unknown) {
 }
 
 export class TraceSiftController {
-  private state: State = { recordedProfiles: [], canInvestigate: false, canCallTools: false, dark: false, error: "", notice: "", setupNotice: "", checkingReadiness: false, chartKind: "bar",
+  private state: State = { recordedProfiles: [], loadingProfiles: false, profilesError: "", canInvestigate: false, canCallTools: false, dark: false, error: "", notice: "", setupNotice: "", checkingReadiness: false, chartKind: "bar",
     capture: { source: "rn", step: "idle", url: "", targets: [], targetId: "", metro: "", targetsError: "", loadingTargets: false, error: "" },
     run: { open: false, projectPath: "", pickingProject: false, checking: false, installing: false, targets: [], error: "", notice: "" } };
   private listeners = new Set<() => void>();
@@ -619,15 +621,22 @@ export class TraceSiftController {
   };
 
   loadRecordedProfiles = async () => {
-    if (this.disposed) return;
+    if (this.disposed || this.state.loadingProfiles) return;
+    this.update({ loadingProfiles: true, profilesError: "" });
+    const startedAt = performance.now();
     try {
       const result = await this.app.callServerTool({ name: "mobile_tracesift_recorded_profiles", arguments: {} });
       if (result.isError) throw new Error("Saved profiles could not be listed.");
       const profiles = result.structuredContent?.profiles;
-      if (!Array.isArray(profiles) || !profiles.every(profile => typeof profile?.path === "string" && typeof profile?.name === "string" && typeof profile?.recordedAt === "string" && typeof profile?.sizeBytes === "number")) return;
+      if (!Array.isArray(profiles) || !profiles.every(profile => typeof profile?.path === "string" && typeof profile?.name === "string" && typeof profile?.recordedAt === "string" && typeof profile?.sizeBytes === "number")) throw new Error("Saved profiles could not be listed.");
       if (!this.disposed) this.update({ recordedProfiles: profiles });
     } catch {
-      // File picking and recording remain available if the local list cannot be read.
+      countUiEvent("ui.tracesift.profiles_failed");
+      // Do not capture a raw tool result or paths; the retry state uses a fixed message.
+      if (!this.disposed) this.update({ profilesError: "Saved profiles could not be listed." });
+    } finally {
+      recordUiTiming("ui.tracesift.profiles", performance.now() - startedAt);
+      if (!this.disposed) this.update({ loadingProfiles: false });
     }
   };
 

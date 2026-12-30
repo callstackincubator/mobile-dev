@@ -47,27 +47,20 @@ function Reading({ analysis, controller, onReset }: { analysis: TraceSiftAnalysi
       <span className="recording-status">{cpu ? "CPU profile" : "React profile"}</span>
       {onReset && <Button size="sm" variant="outline" onClick={onReset}><ChevronLeftIcon />Back to profiles</Button>}
     </header>
-    <div className="recording-body">
-      <div className="recording-charts tracesift-column">
-        {card === undefined
-          ? <p role="status">TraceSift found no carded performance issues.</p>
-          : analysis.profileType === "cpu"
-            ? <TaskFinding key={card.id} card={analysis.cards[index]} rank={index + 1} kind={state.chartKind} onKind={controller.setChartKind} onFocus={nodeId => void controller.openExplore(card.id, nodeId)} />
-            : <ReactFinding key={card.id} card={analysis.cards[index]} rank={index + 1} kind={state.chartKind} onKind={controller.setChartKind} onExplore={() => void controller.openExplore(card.id)} />}
+    {cards.length > 0 && <section className="recording-overview" aria-label="Profile timeline">
+      <div className="recording-section-heading"><h3>Profile</h3>
+        <InfoPopover label="profile timeline">{cpu ? "Each mark is a long task, placed where it ran in the profile." : "Each mark is a slow commit, placed where it happened in the recording."} Click one to open it.{overhead}</InfoPopover>
       </div>
-      <aside className="recording-sidebar" aria-label="Findings and actions">
-        {cards.length > 0 && <section className="recording-overview" aria-label="Profile timeline">
-          <div className="recording-section-heading"><h3>Profile</h3>
-            <InfoPopover label="profile timeline">{cpu ? "Each mark is a long task, placed where it ran in the profile." : "Each mark is a slow commit, placed where it happened in the recording."} Click one to open it.{overhead}</InfoPopover>
-          </div>
-          <div className="recording-overview-bar">
-            {cards.map((entry, at) => <button key={entry.id} type="button" className="tracesift-mark" aria-current={at === index}
-              aria-label={`${noun} ${at + 1}, ${format(entry.durationMs)} at ${formatMs(entry.startMs)}`}
-              style={{ left: `${position(entry.startMs)}%`, width: `${position(entry.startMs + entry.durationMs) - position(entry.startMs)}%` }}
-              onClick={() => choose(at)} />)}
-          </div>
-          <div className="recording-overview-labels"><span>0 s</span><span>{formatMs(extent)}</span></div>
-        </section>}
+      <div className="recording-overview-bar">
+        {cards.map((entry, at) => <button key={entry.id} type="button" className="tracesift-mark" aria-current={at === index}
+          aria-label={`${noun} ${at + 1}, ${format(entry.durationMs)} at ${formatMs(entry.startMs)}`}
+          style={{ left: `${position(entry.startMs)}%`, width: `${position(entry.startMs + entry.durationMs) - position(entry.startMs)}%` }}
+          onClick={() => choose(at)} />)}
+      </div>
+      <div className="recording-overview-labels"><span>0 s</span><span>{formatMs(extent)}</span></div>
+    </section>}
+    <div className="recording-body">
+      <aside className="recording-sidebar" aria-label="Findings">
         {cards.length > 0 && <section className="tracesift-list" aria-label={cpu ? "Long tasks" : "Slow commits"}>
           <div className="recording-section-heading"><h3>{cpu ? "Long tasks" : "Slow commits"}</h3>
             <InfoPopover label={cpu ? "long tasks" : "slow commits"}>{cpu ? "The tasks that held the JavaScript thread longest, longest first." : "The commits that took longest to render, slowest first. The dot marks a commit over its frame budget."}</InfoPopover>
@@ -79,6 +72,15 @@ function Reading({ analysis, controller, onReset }: { analysis: TraceSiftAnalysi
             <span className="tracesift-list-ms">{format(entry.durationMs)}</span>
           </button>)}
         </section>}
+      </aside>
+      <div className="tracesift-reading-detail">
+        <div className="recording-charts tracesift-column">
+          {card === undefined
+            ? <p role="status">TraceSift found no carded performance issues.</p>
+            : analysis.profileType === "cpu"
+              ? <TaskFinding key={card.id} card={analysis.cards[index]} rank={index + 1} kind={state.chartKind} onKind={controller.setChartKind} onFocus={nodeId => void controller.openExplore(card.id, nodeId)} />
+              : <ReactFinding key={card.id} card={analysis.cards[index]} rank={index + 1} kind={state.chartKind} onKind={controller.setChartKind} onExplore={() => void controller.openExplore(card.id)} />}
+        </div>
         {/* Every action reads from the server; hosts that do not let cards call it get the findings only. */}
         {card !== undefined && !state.canCallTools && <p className="recording-footnote" role="status">
           This app shows TraceSift's findings, but does not let the card investigate or explore them. Ask the agent to investigate one, for example “investigate {noun} #{index + 1}”.
@@ -98,7 +100,7 @@ function Reading({ analysis, controller, onReset }: { analysis: TraceSiftAnalysi
         </div>}
         {state.error && <p className="recording-error" role="alert">{state.error}</p>}
         {state.notice && <p className="recording-footnote" role="status">{state.notice}</p>}
-      </aside>
+      </div>
     </div>
   </article>;
 }

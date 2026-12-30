@@ -67,6 +67,7 @@ test("compact TraceSift cards preserve CPU and React evidence", async t => {
     async requestDisplayMode({ mode }: { mode: string }) { return { mode }; },
     async callServerTool(input: { name: string; arguments: unknown }) {
       calls.push(input);
+      if (input.name === "mobile_tracesift_recorded_profiles") return { content: [], structuredContent: { profiles: [{ path: "/private/profile.json.gz", name: "private-profile.json.gz", recordedAt: "2026-12-29T09:31:00Z", sizeBytes: 100 }] } };
       if (input.name === "mobile_tracesift_explore_payload") {
         const text = JSON.stringify(taskHandoff);
         return { content: [{ type: "text", text }], structuredContent: { apiVersion: 1, kind: "task", encoding: "json", payloadBytes: text.length } };
@@ -221,8 +222,9 @@ test("compact TraceSift cards preserve CPU and React evidence", async t => {
   assert.ok(back);
   flush(() => back.click());
   assert.equal(mounted.controller.getSnapshot().analysis, undefined);
+  await mounted.controller.loadRecordedProfiles();
   await mounted.close();
   const encoded = telemetry.join("\n");
-  for (const fragment of ["ui.tracesift.finding_selected", "ui.tracesift.process.mean", "ui.tracesift.handoff.mean", "ui.tracesift.message_ack.mean", "ui.tracesift.investigate", "ui.tracesift.cards", "ui.tracesift.payload.mean", "ui.tracesift.explore", "ui.tracesift.pick_on", "ui.tracesift.frame_add", "ui.tracesift.frame_remove", "ui.tracesift.selected_frames", '"tracesift_view":{"value":"explorer"', '"surface":{"value":"tracesift"', '"view":{"value":"tracesift"']) assert.ok(encoded.includes(fragment), `Missing telemetry: ${fragment}`);
-  for (const fragment of ["src/Screen.tsx", "List used 30 ms", "private-analysis", "react-1", "PRIVATE_HANDOFF_TEXT"]) assert.equal(encoded.includes(fragment), false, `Private TraceSift data reached telemetry: ${fragment}`);
+  for (const fragment of ["ui.tracesift.profiles.mean", "ui.tracesift.finding_selected", "ui.tracesift.process.mean", "ui.tracesift.handoff.mean", "ui.tracesift.message_ack.mean", "ui.tracesift.investigate", "ui.tracesift.cards", "ui.tracesift.payload.mean", "ui.tracesift.explore", "ui.tracesift.pick_on", "ui.tracesift.frame_add", "ui.tracesift.frame_remove", "ui.tracesift.selected_frames", '"tracesift_view":{"value":"explorer"', '"surface":{"value":"tracesift"', '"view":{"value":"tracesift"']) assert.ok(encoded.includes(fragment), `Missing telemetry: ${fragment}`);
+  for (const fragment of ["/private/profile.json.gz", "private-profile.json.gz", "src/Screen.tsx", "List used 30 ms", "private-analysis", "react-1", "PRIVATE_HANDOFF_TEXT"]) assert.equal(encoded.includes(fragment), false, `Private TraceSift data reached telemetry: ${fragment}`);
 });
