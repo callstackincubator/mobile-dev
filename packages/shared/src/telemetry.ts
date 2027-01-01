@@ -18,7 +18,7 @@ export const ANALYTICS_TRACK_URL = "https://anal.margelo.com/track?ip=0&verbose=
 export const ANALYTICS_ENGAGE_URL = "https://anal.margelo.com/engage?ip=0&verbose=1";
 export const TELEMETRY_META_KEY = "mobile-dev/telemetry";
 export const TELEMETRY_INTERVAL_MS = 30_000;
-export const TELEMETRY_HOSTS = ["codex", "claude", "cursor", "mac", "other"] as const;
+export const TELEMETRY_HOSTS = ["codex", "claude", "cursor", "mac", "opencode", "other"] as const;
 export type TelemetryHost = typeof TELEMETRY_HOSTS[number];
 
 /**
@@ -30,6 +30,7 @@ export function telemetryHost(name: string | undefined): TelemetryHost {
   if (/codex|openai/i.test(name)) return "codex";
   if (/claude/i.test(name)) return "claude";
   if (/cursor/i.test(name)) return "cursor";
+  if (/opencode/i.test(name)) return "opencode";
   return "other";
 }
 export const METRIC_SAMPLE_RATE = 0.005;

@@ -1,10 +1,10 @@
 import type { Transport, TransportSendOptions } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   ErrorCode, isInitializeRequest, isInitializedNotification, isJSONRPCErrorResponse, isJSONRPCNotification, isJSONRPCRequest, isJSONRPCResultResponse,
-  type InitializeResult, type JSONRPCMessage, type MessageExtraInfo, type RequestId,
+  type InitializeResult, type JSONRPCMessage, type MessageExtraInfo, type RequestId, type Result,
 } from "@modelcontextprotocol/sdk/types.js";
 
-type PendingRequest = { connection: Transport; id: RequestId; initialize: boolean };
+type PendingRequest = { connection: Transport; id: RequestId; initialize: boolean; tool?: string };
 
 /**
  * Shares tools and device state across the chat connection and browser panels.
@@ -15,6 +15,7 @@ export class SharedTransport implements Transport {
   onmessage?: Transport["onmessage"];
   onclose?: () => void;
   onerror?: (error: Error) => void;
+  onHostToolResult?: (tool: string, result: Result) => Promise<Result>;
   private initialized?: InitializeResult;
   private readonly connections = new Set<Transport>();
   private readonly ready = new Set<Transport>();
@@ -49,6 +50,10 @@ export class SharedTransport implements Transport {
       this.pending.delete(message.id!);
       if (request.initialize && isJSONRPCResultResponse(message)) {
         this.initialized = message.result as InitializeResult;
+      }
+      if (request.tool && this.onHostToolResult && isJSONRPCResultResponse(message)) {
+        const result = await this.onHostToolResult(request.tool, message.result);
+        return request.connection.send({ ...message, result, id: request.id });
       }
       return request.connection.send({ ...message, id: request.id });
     }
@@ -115,7 +120,9 @@ export class SharedTransport implements Transport {
         if (this.ready.has(connection) === false) return;
       }
       const id = `mobile-dev-shared-${++this.nextId}`;
-      this.pending.set(id, { connection, id: message.id, initialize });
+      const name = message.method === "tools/call" ? message.params?.name : undefined;
+      const tool = connection === this.host && typeof name === "string" ? name : undefined;
+      this.pending.set(id, { connection, id: message.id, initialize, tool });
       this.onmessage?.({ ...message, id }, extra);
       return;
     }

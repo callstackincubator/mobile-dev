@@ -10,7 +10,7 @@ redaction, retaining the release's debug ID. Android FPS, input acknowledgement,
 screen inspection and chat attachment measurements use the existing boundaries.
 
 Since 0.1.165, UI and server telemetry carry a `host` tag and attribute with one of
-`codex`, `claude`, `cursor`, `mac` or `other`. Codex, Claude, Cursor and other MCP
+`codex`, `claude`, `cursor`, `mac`, `opencode` or `other`. Codex, Claude, Cursor and other MCP
 Apps hosts load the same panel and server; the Mac app runs the same server and shared UI.
 Behavior never depends on this value; it only attributes measurements and errors.
 
@@ -36,6 +36,9 @@ Behavior never depends on this value; it only attributes measurements and errors
   model context updates by `outcome` (`stored`, `invalid` or `too_large`), and
   `browser_panel.context_bytes` records the size of stored updates in bytes; the
   context's text and images are never sent.
+- OpenCode uses the same browser bridge and existing surface timings. Card
+  preparation and explicit chat handoff failures use `browser_panel.card` and
+  `browser_panel.message`. Card results and message text stay out of telemetry.
 - Codex measures its Testing Studio runtime download. Claude measures its combined
   device and Testing Studio runtime download. `panel_runtime.ready` records, in milliseconds, how long the runtime took to be
   ready on its first use in a server, by `outcome`: `cached` when a
